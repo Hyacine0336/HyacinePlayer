@@ -61,9 +61,29 @@ data class KugouPlaylist(
     val albumId: String = "",
     /** 上游标记：`is_def == 2` 就是「我喜欢」默认歌单（对齐 md3Music）。 */
     val isDef: Int = 0,
+    /** 收藏歌单副本记录的来源歌单 global_collection_id（服务端 list_create_gid，和副本自己的 gcid 不同时才有值）。 */
+    val originGlobalCollectionId: String = "",
+    /** 收藏歌单副本记录的来源歌单创建者用户 id（list_create_userid）。 */
+    val sourceUserId: String = "",
+    /** 收藏歌单副本记录的来源歌单 listid（list_create_listid，和自己的 listid 不同时才有值）。 */
+    val sourceListId: String = "",
 ) {
     /** 收藏的专辑会混在用户歌单列表里（type=1 且 source=2）。 */
     val isCollectedAlbum: Boolean get() = type == 1 && source == 2
+    /** 收藏来的歌单副本：type=1，或带来源元数据（即使上游偶尔把 type 回成 0）。 */
+    val isCollectedCopy: Boolean
+        get() = !isLiked && !isCollectedAlbum &&
+            (type == 1 || originGlobalCollectionId.isNotBlank() || sourceListId.isNotBlank())
+
+    /** 判断这条用户歌单记录是不是 [globalCollectionId] 收藏出来的副本。 */
+    fun matchesCollectedOrigin(globalCollectionId: String): Boolean {
+        val origin = globalCollectionId.trim()
+        if (origin.isBlank()) return false
+        if (originGlobalCollectionId.isNotBlank() && originGlobalCollectionId == origin) return true
+        val parts = origin.split('_')
+        return parts.size >= 4 && sourceUserId.isNotBlank() && sourceListId.isNotBlank() &&
+            parts[2] == sourceUserId && parts[3] == sourceListId
+    }
     // 对齐 md3Music：能否加歌只看 type == 0（自建）。source 不能参与判断：
     // 新建歌单请求本身带 source=1，若服务端原样回显，source==0 会把刚建的歌单也排除掉。
     val isOwn: Boolean get() = type == 0
@@ -97,6 +117,45 @@ data class KugouPlaylist(
             remoteId = id,
         )
     }
+}
+
+/** 收藏歌单副本的来源信息；只保留和副本自身不同的值，避免自建歌单被误判成收藏。 */
+internal fun parseKugouPlaylistOrigin(
+    item: JSONObject,
+    ownCollectionId: String,
+    ownListId: String,
+): Triple<String, String, String> {
+    fun clean(key: String): String = item.opt(key)?.toString()?.trim().orEmpty().let {
+        if (it == "null") "" else it
+    }
+    val createGid = clean("list_create_gid").takeIf { it.isNotBlank() && it != ownCollectionId }.orEmpty()
+    val createListId = clean("list_create_listid")
+        .takeIf { it.isNotBlank() && it != "0" && it != ownListId }.orEmpty()
+    val createUserId = clean("list_create_userid")
+    return Triple(createGid, createUserId, createListId)
+}
+
+/** 从 `/playlist/add` 响应里取新歌单 listid（本地服务放在 data.info.listid）。 */
+internal fun parseKugouCollectedListId(json: JSONObject): String {
+    fun clean(obj: JSONObject?, key: String): String {
+        val raw = obj?.opt(key)?.toString()?.trim().orEmpty()
+        return if (raw == "null") "" else raw
+    }
+    val data = json.optJSONObject("data")
+    val info = data?.optJSONObject("info") ?: json.optJSONObject("info")
+    return clean(info, "listid").ifBlank { clean(info, "list_id") }
+        .ifBlank { clean(data, "listid") }.ifBlank { clean(data, "list_id") }
+        .ifBlank { clean(json, "listid") }
+}
+
+/** 批量复制歌单曲目时 `/playlist/tracks/add` 的 data 串：`歌名|hash|专辑id|album_audio_id`。 */
+internal fun buildKugouTrackAddData(songs: List<KugouSong>): String = songs.joinToString(",") { song ->
+    listOf(
+        song.title.replace('|', ' ').replace(',', ' '),
+        song.hash,
+        song.albumId.ifBlank { "0" },
+        song.albumAudioId.ifBlank { "0" },
+    ).joinToString("|")
 }
 
 data class KugouAlbum(

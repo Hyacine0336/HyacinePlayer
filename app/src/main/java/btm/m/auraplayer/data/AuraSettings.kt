@@ -468,6 +468,7 @@ data class Appearance(
     /** 只展示酷狗概念版。 */
     val kugouOnly: Boolean = true,
     val kugouShowVipBadge: Boolean = false,
+    val kugouAutoSign: Boolean = true,
     val cloudShowVipLevel: Boolean = false,
     val localAvatarPath: String = "",
     val localUserName: String = "",
@@ -637,6 +638,7 @@ class AuraSettings(context: Context) {
             heartbeatEnabled = prefs.getBoolean("heartbeatEnabled", true),
             kugouOnly = prefs.getBoolean("kugouOnly", true),
             kugouShowVipBadge = prefs.getBoolean("kugouShowVipBadge", false),
+            kugouAutoSign = prefs.getBoolean("kugouAutoSign", true),
             cloudShowVipLevel = prefs.getBoolean("cloudShowVipLevel", false),
             localAvatarPath = prefs.getString("localAvatarPath", "").orEmpty(),
             localUserName = prefs.getString("localUserName", "").orEmpty(),
@@ -750,6 +752,7 @@ class AuraSettings(context: Context) {
             .putString("kugouHomeLayout", encodeHomeSectionLayout(v.kugouHomeLayout, HomeSectionTarget.KUGOU))
             .putBoolean("kugouOnly", v.kugouOnly)
             .putBoolean("kugouShowVipBadge", v.kugouShowVipBadge)
+            .putBoolean("kugouAutoSign", v.kugouAutoSign)
             .putString("homeSidebarConfig", encodeHomeSidebarConfig(v.homeSidebar))
             .putString("searchSettingsConfig", encodeSearchSettingsConfig(v.search))
             .putString("notificationLeftButton", v.notificationLeftButton.prefValue)

@@ -46,24 +46,35 @@ internal fun LazyListScope.kugouCloudItems(model: AuraViewModel, open: (String) 
     if (account == null) item(key = "kugou_login_prewarm") {
         LaunchedEffect(Unit) { model.prewarmKugouQr() }
     }
+    // 隐藏 QQ 与微信入口：当前聚焦酷狗概念版 App 扫码 + 手机号验证码登录
     if (account == null) item(key = "kugou_login_entry") {
         SeamlessCard(Modifier.fillMaxWidth(), cornerRadius = 22.5.dp, insideMargin = PaddingValues(0.dp)) {
-            Preference(
-                tr("kugou_login_phone", "手机号验证码登录"),
-                tr("kugou_login_phone_summary", "使用手机号 + 短信验证码登录酷狗概念版"),
-            ) { model.startKugouLogin("phone") }
             Preference(
                 tr("kugou_login_kugou", "酷狗概念版 App 扫码"),
                 tr("kugou_login_kugou_summary", "使用已安装的酷狗概念版 App 扫码"),
             ) { model.startKugouLogin("kugou") }
             Preference(
-                tr("kugou_login_qq", "QQ 扫码登录"),
-                tr("kugou_login_qq_summary", "使用手机 QQ 扫码授权登录"),
-            ) { model.startKugouLogin("qq") }
-            Preference(
-                tr("kugou_login_wx", "微信扫码登录"),
-                tr("kugou_login_wx_summary", "使用微信扫码授权登录"),
-            ) { model.startKugouLogin("wx") }
+                tr("kugou_login_phone", "手机号验证码登录"),
+                tr("kugou_login_phone_summary", "使用手机号 + 短信验证码登录酷狗概念版"),
+            ) { model.startKugouLogin("phone") }
+        }
+    }
+    if (model.kugouSessionNotice.isNotBlank()) item(key = "kugou_session_notice") {
+        SeamlessCard(Modifier.fillMaxWidth(), cornerRadius = 22.5.dp, insideMargin = PaddingValues(20.dp)) {
+            Column(Modifier.fillMaxWidth()) {
+                Text(model.kugouSessionNotice, color = MiuixTheme.colorScheme.primary)
+                if (model.kugouSessionState == btm.m.auraplayer.KugouSessionState.EXPIRED) {
+                    GlassDialogButton(
+                        { model.startKugouLogin("kugou") },
+                        Modifier.padding(top = 12.dp).fillMaxWidth(),
+                    ) { Text(tr("kugou_relogin", "重新扫码登录")) }
+                } else if (model.kugouSessionState == btm.m.auraplayer.KugouSessionState.OFFLINE) {
+                    GlassDialogButton(
+                        { model.validateSessions(force = true) },
+                        Modifier.padding(top = 12.dp).fillMaxWidth(),
+                    ) { Text(tr("retry", "重试连接")) }
+                }
+            }
         }
     }
     if (account != null) item(key = "kugou_account") {
@@ -136,6 +147,13 @@ internal fun LazyListScope.kugouCloudItems(model: AuraViewModel, open: (String) 
                 checked = model.settings.value.kugouShowVipBadge,
                 onCheckedChange = { enabled ->
                     model.updateSettings { it.copy(kugouShowVipBadge = enabled) }
+                },
+            )
+            SwitchPreference(
+                title = tr("kugou_auto_sign", "每日自动签到领取概念版 VIP"),
+                checked = model.settings.value.kugouAutoSign,
+                onCheckedChange = { enabled ->
+                    model.updateSettings { it.copy(kugouAutoSign = enabled) }
                 },
             )
         }

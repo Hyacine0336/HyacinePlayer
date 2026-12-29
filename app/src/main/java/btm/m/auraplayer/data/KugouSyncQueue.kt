@@ -5,10 +5,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * 未同步到酷狗「我喜欢」的本地操作队列。
+ * 未同步到酷狗「我喜欢」的本地操作队列，按账号 scope 分区隔离。
  *
- * 语义对齐 md3Music：本地先落地、后台同步，网络抖动/接口失败不回滚；
- * 失败的操作落到这里，下次登录或喜欢列表刷新成功后自动重试，重试成功再清除。
+ * 语义：本地先落地、后台同步，网络抖动/接口失败不回滚；
+ * 失败的操作落到当前账号对应的分区键下，仅在同账号认证通过并刷新喜欢列表后重试。
  */
 data class PendingKugouLike(
     val hash: String,
@@ -17,52 +17,79 @@ data class PendingKugouLike(
 )
 
 object KugouSyncQueue {
-    private const val PREFS = "aura.cloud"
-    private const val KEY = "kugouPendingLikes"
+    private const val LEGACY_KEY = "kugouPendingLikes"
+    private const val KEY_PREFIX = "kugouPendingLikes_"
 
-    fun pending(prefs: SharedPreferences): List<PendingKugouLike> {
-        val raw = prefs.getString(KEY, "").orEmpty()
+    private fun keyFor(accountScope: String): String? {
+        val scope = accountScope.trim()
+        if (scope.isEmpty() || scope == "guest") return null
+        return "$KEY_PREFIX$scope"
+    }
+
+    fun pending(prefs: SharedPreferences, accountScope: String): List<PendingKugouLike> {
+        val key = keyFor(accountScope) ?: return emptyList()
+        val raw = prefs.getString(key, "").orEmpty()
         if (raw.isBlank()) return emptyList()
         return runCatching {
             val arr = JSONArray(raw)
             buildList {
                 for (i in 0 until arr.length()) {
                     val o = arr.optJSONObject(i) ?: continue
+                    val hash = o.optString("hash")
+                    if (hash.isBlank()) continue
                     val song = o.optJSONObject("song")?.let(::songFromJson)
-                    add(PendingKugouLike(o.optString("hash"), o.optBoolean("liked"), song))
+                    add(PendingKugouLike(hash, o.optBoolean("liked"), song))
                 }
             }
         }.getOrDefault(emptyList())
     }
 
     /** 同一 hash 只保留最新意图；song 快照缺省时沿用队列里已有的快照。 */
-    fun enqueue(prefs: SharedPreferences, hash: String, liked: Boolean, song: Song?) {
+    fun enqueue(prefs: SharedPreferences, accountScope: String, hash: String, liked: Boolean, song: Song?) {
+        val key = keyFor(accountScope) ?: return
         if (hash.isBlank()) return
-        val current = pending(prefs).toMutableList()
+        val current = pending(prefs, accountScope).toMutableList()
         val existing = current.firstOrNull { it.hash == hash }
         val snapshot = song ?: existing?.song
         current.removeAll { it.hash == hash }
         current.add(PendingKugouLike(hash, liked, snapshot))
-        persist(prefs, current)
+        persist(prefs, key, current)
     }
 
-    fun markSynced(prefs: SharedPreferences, hash: String) {
-        val current = pending(prefs).filterNot { it.hash == hash }
-        persist(prefs, current)
+    fun markSynced(prefs: SharedPreferences, accountScope: String, hash: String) {
+        val key = keyFor(accountScope) ?: return
+        val current = pending(prefs, accountScope).filterNot { it.hash == hash }
+        persist(prefs, key, current)
     }
 
-    fun clearAll(prefs: SharedPreferences) = prefs.edit().remove(KEY).apply()
+    fun clearAccount(prefs: SharedPreferences, accountScope: String) {
+        val key = keyFor(accountScope) ?: return
+        prefs.edit().remove(key).apply()
+    }
 
-    private fun persist(prefs: SharedPreferences, items: List<PendingKugouLike>) {
+    /** 清理旧版未分区的全局队列，绝不自动重放到任何账号。 */
+    fun purgeLegacyUnscoped(prefs: SharedPreferences) {
+        if (prefs.contains(LEGACY_KEY)) {
+            prefs.edit().remove(LEGACY_KEY).apply()
+        }
+    }
+
+    private fun persist(prefs: SharedPreferences, key: String, items: List<PendingKugouLike>) {
+        if (items.isEmpty()) {
+            prefs.edit().remove(key).apply()
+            return
+        }
         val arr = JSONArray()
         items.forEach { op ->
-            arr.put(JSONObject().apply {
-                put("hash", op.hash)
-                put("liked", op.liked)
-                op.song?.let { put("song", songToJson(it)) }
-            })
+            arr.put(
+                JSONObject().apply {
+                    put("hash", op.hash)
+                    put("liked", op.liked)
+                    op.song?.let { put("song", songToJson(it)) }
+                },
+            )
         }
-        prefs.edit().putString(KEY, arr.toString()).apply()
+        prefs.edit().putString(key, arr.toString()).apply()
     }
 
     private fun songToJson(song: Song) = JSONObject().apply {

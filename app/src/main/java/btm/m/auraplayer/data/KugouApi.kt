@@ -6,6 +6,7 @@ import com.md3music.premium.KugouApiService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
@@ -142,6 +143,7 @@ data class KugouLoginResult(
     val nickname: String = "",
     val avatar: String = "",
     val cookie: String = "",
+    val state: KugouQrPollState = if (ok) KugouQrPollState.CONFIRMED else KugouQrPollState.WAITING,
 )
 
 /** 手机号绑定多个酷狗账号时的候选项。 */
@@ -167,13 +169,37 @@ data class KugouPhoneLoginResult(
  * 本类只负责启动本地端口、拼 query、解析酷狗原始 JSON，并转换成 Aura 的模型。
  * 登录态以 cookie 字符串形式由 [cookieProvider] 提供，原样塞进 query 的 cookie 参数。
  */
-class KugouApi(
-    private val context: Context,
+class KugouApi internal constructor(
     private val cookieProvider: () -> String,
+    private val serverBridge: KugouServerBridge,
+    private val dataDir: File,
+    private val clock: () -> Long,
+    httpClient: OkHttpClient?,
+    private val logSink: (Int, String, String) -> Unit,
 ) {
+    constructor(context: Context, cookieProvider: () -> String) : this(
+        cookieProvider = cookieProvider,
+        serverBridge = NativeKugouServerBridge(),
+        dataDir = File(context.applicationContext.filesDir, "kugou-server"),
+        clock = { System.currentTimeMillis() },
+        httpClient = null,
+        logSink = { priority, tag, msg -> Log.println(priority, tag, msg) },
+    )
+
+    internal data class KugouHttpResult(
+        val code: Int,
+        val json: JSONObject?,
+        val kind: KugouErrorKind = KugouErrorKind.NONE,
+        val retryAfterMs: Long = 0L,
+    )
+
     companion object {
         private const val TAG = "AuraKugou"
         private const val DEFAULT_TIMEOUT_SECONDS = 20L
+        private const val START_RETRY_COOLDOWN_MS = 15_000L
+        private const val DFID_RETRY_COOLDOWN_MS = 60_000L
+        private const val SESSION_CACHE_BYPASS_WINDOW_MS = 125_000L
+
         /** 酷狗接口的 quality 参数：128 / 320 / flac。 */
         fun qualityParam(level: String): String = when (level) {
             "standard" -> "128"
@@ -184,10 +210,16 @@ class KugouApi(
 
         /** 歌名候选，按可信度从高到低；末尾几项在专辑块里也会同名出现。 */
         val songTitleKeys = listOf(
-            "SongName", "songname", "song_name", "songName", "title",
-            "ori_audio_name", "FileName", "filename", "audio_name", "audioName",
+            // 原始歌名优先：部分歌单/会员接口会把 SongName/title 替换为中文译名，
+            // 而 ori_audio_name / songname_original 仍保留原始（外文）歌名。
+            "ori_audio_name", "oriSongName", "songname_original", "original_songname",
+            "original_name", "originalName",
+            "SongName", "songname", "song_name", "songName", "title", "originalNameCn",
+            "FileName", "filename", "audio_name", "audioName",
             "song_title", "songTitle", "songtitle", "audio_title", "title_name",
-            "remark", "oriSongName", "name",
+            // `/playlist/track/all` 的推荐歌单行只给 name（"歌手 - 原始歌名"）和 remark
+            // （中文译名/备注，如 name=Ne-Yo - So Sick、remark=受不了），remark 必须靠后。
+            "name", "remark",
         )
 
         /**
@@ -199,25 +231,88 @@ class KugouApi(
 
         /** 只含音频块与顶层的顺序，用来捞「肯定不是专辑信息」的歌名。 */
         val audioOnlyBlocks = listOf("audio", "audio_info", "song_info", "base")
+
+        internal fun isPrivateOrWritePath(path: String): Boolean {
+            val p = path.substringBefore('?')
+            return p.startsWith("/login/") ||
+                p.startsWith("/register/") ||
+                p.startsWith("/captcha/") ||
+                p.startsWith("/user/") ||
+                p.startsWith("/youth/") ||
+                p == "/playlist/add" ||
+                p == "/playlist/del" ||
+                p == "/playlist/update" ||
+                p.startsWith("/playlist/tracks/") ||
+                p == "/import/playlist" ||
+                p == "/playlist/track/all/new"
+        }
+
+        internal fun isWritePath(path: String): Boolean {
+            val p = path.substringBefore('?')
+            return p == "/playlist/add" ||
+                p == "/playlist/del" ||
+                p == "/playlist/update" ||
+                p.startsWith("/playlist/tracks/") ||
+                p == "/youth/day/vip" ||
+                p == "/youth/day/vip/upgrade" ||
+                p == "/captcha/sent" ||
+                p == "/import/playlist"
+        }
+
+        private fun classifyBusinessError(httpCode: Int, json: JSONObject?): KugouErrorKind {
+            if (httpCode == 429) return KugouErrorKind.RATE_LIMITED
+            if (httpCode == 401 || httpCode == 403) return KugouErrorKind.AUTH_EXPIRED
+            if (json == null) return if (httpCode >= 500) KugouErrorKind.SERVER_ERROR else KugouErrorKind.PARSE_ERROR
+            val code = json.optInt("error_code", json.optInt("errcode", 0))
+            val msg = listOf("error_msg", "msg", "message")
+                .firstNotNullOfOrNull { key -> json.optString(key).takeIf { it.isNotBlank() && it != "null" } }
+                .orEmpty()
+            return when {
+                code in setOf(20010, 20011, 20012, 30001) ||
+                    msg.contains("重新登录") ||
+                    msg.contains("登录已过期") ||
+                    (msg.contains("token", ignoreCase = true) && (msg.contains("失效") || msg.contains("过期"))) ->
+                    KugouErrorKind.AUTH_EXPIRED
+                code == 20028 || msg.contains("安全验证") || msg.contains("滑块") || msg.contains("风控") ->
+                    KugouErrorKind.CHALLENGE_REQUIRED
+                httpCode >= 500 && code == 0 -> KugouErrorKind.SERVER_ERROR
+                code != 0 -> KugouErrorKind.BIZ_ERROR
+                else -> KugouErrorKind.NONE
+            }
+        }
     }
 
-    private val service = KugouApiService()
+    private val serverLock = Any()
+    private val dfidLock = Any()
+    private val readSemaphore = kotlinx.coroutines.sync.Semaphore(3)
 
     @Volatile
     private var port: Int = 0
 
     @Volatile
-    private var startFailed = false
+    private var nativeLoadFailed = false
+
+    @Volatile
+    private var nextStartAttemptAtMs: Long = 0L
+
+    @Volatile
+    private var nextDfidAttemptAtMs: Long = 0L
 
     @Volatile
     private var dfid: String = ""
+
+    @Volatile
+    private var sessionChangedAtMs: Long = 0L
+
+    @Volatile
+    var lastErrorKind: KugouErrorKind = KugouErrorKind.NONE; private set
 
     /** 云端歌单总版本号（乐观锁），/playlist/update 必填。 */
     @Volatile
     private var playlistTotalVer: Long = 0L
 
-    private val client by lazy {
-        CloudHttpClient.api.newBuilder()
+    private val client: OkHttpClient by lazy {
+        httpClient ?: CloudHttpClient.api.newBuilder()
             // 本地 Rust 服务只监听 127.0.0.1：绝不能走系统代理/VPN（否则环回会被代理黑洞，取源卡到超时），
             // 并用 callTimeout 给整次调用（含服务端内部重试）封顶，避免单次请求占住取源线程几十秒。
             .proxy(java.net.Proxy.NO_PROXY)
@@ -228,32 +323,47 @@ class KugouApi(
             .build()
     }
 
-    /** 启动（或复用）本地服务器；返回端口，0 表示不可用。 */
+    fun notifySessionChanged() {
+        sessionChangedAtMs = clock()
+    }
+
+    fun resetStartCooldown() {
+        synchronized(serverLock) {
+            nextStartAttemptAtMs = 0L
+        }
+    }
+
+    /** 启动（或复用）本地服务器；检测 nativeIsNodeRunning() 并在崩溃后可重新拉起。 */
     private fun ensureStarted(): Int {
         val current = port
-        if (current > 0) return current
-        if (startFailed) return 0
-        synchronized(this) {
-            if (port > 0) return port
-            if (startFailed) return 0
-            if (!KugouApiService.ensureLoaded()) {
-                startFailed = true
+        if (current > 0 && serverBridge.isRunning()) return current
+        synchronized(serverLock) {
+            if (port > 0) {
+                if (serverBridge.isRunning()) return port
+                logSink(Log.WARN, TAG, "酷狗本地服务已退出，准备重新启动")
+                port = 0
+            }
+            if (nativeLoadFailed) return 0
+            if (clock() < nextStartAttemptAtMs) return 0
+            if (!serverBridge.ensureLoaded()) {
+                nativeLoadFailed = true
                 return 0
             }
-            val dataDir = File(context.filesDir, "kugou-server").apply { mkdirs() }
+            dataDir.mkdirs()
             val started = try {
-                service.nativeStartNode(0, dataDir.absolutePath)
+                serverBridge.start(0, dataDir.absolutePath)
             } catch (e: Throwable) {
-                Log.e(TAG, "酷狗本地服务启动异常", e)
+                logSink(Log.ERROR, TAG, "酷狗本地服务启动异常: ${e.javaClass.simpleName}")
                 0
             }
             if (started <= 0) {
-                startFailed = true
-                Log.e(TAG, "酷狗本地服务启动失败")
+                nextStartAttemptAtMs = clock() + START_RETRY_COOLDOWN_MS
+                logSink(Log.ERROR, TAG, "酷狗本地服务启动失败，冷却 ${START_RETRY_COOLDOWN_MS / 1000}s")
                 return 0
             }
             port = started
-            Log.i(TAG, "酷狗本地服务已启动，端口 $started")
+            nextStartAttemptAtMs = 0L
+            logSink(Log.INFO, TAG, "酷狗本地服务已启动，端口 $started")
             return started
         }
     }
@@ -263,38 +373,64 @@ class KugouApi(
         return if (p > 0) "http://127.0.0.1:$p" else null
     }
 
-    /** 未登录态也要带 dfid：酷狗的搜索/试听接口按设备维度限流。进程内只注册一次。 */
+    /**
+     * 读取 Rust 管理的 `device_info.json` 复用已有 dfid；仅在缺失时调用一次 `/register/dev`（带冷却）。
+     * 绝不再误调 `/login/device`（那是登录设备列表接口）。
+     */
     private fun ensureDfid() {
-        if (dfid.isNotBlank()) return
-        synchronized(this) {
-            if (dfid.isNotBlank()) return
-            val prefs = context.getSharedPreferences("aura.cloud", android.content.Context.MODE_PRIVATE)
-            val saved = prefs.getString("kugouDfid", "").orEmpty()
-            if (saved.isNotBlank()) {
-                dfid = saved
+        val existing = dfid
+        if (existing.isNotBlank() && existing != "-") return
+        synchronized(dfidLock) {
+            if (dfid.isNotBlank() && dfid != "-") return
+            val savedFromFile = readDeviceInfoDfid()
+            if (savedFromFile.isNotBlank()) {
+                dfid = savedFromFile
                 return
             }
+            if (clock() < nextDfidAttemptAtMs) return
             val base = baseUrl() ?: return
-            runCatching {
-                val request = Request.Builder().url("$base/login/device").get().build()
+            val request = Request.Builder()
+                .url("$base/register/dev")
+                .header("Accept", "application/json")
+                .header("x-apicache-bypass", "1")
+                .header("Cache-Control", "no-cache")
+                .get()
+                .build()
+            var registered = false
+            try {
                 client.newCall(request).execute().use { response ->
                     val body = response.body?.string().orEmpty()
-                    if (!response.isSuccessful || body.isBlank()) return@use
-                    val json = JSONObject(body)
+                    if (!response.isSuccessful || body.isBlank()) {
+                        logSink(Log.WARN, TAG, KugouLogRedactor.safeErrorSummary("/register/dev", response.code))
+                        return@use
+                    }
+                    val json = runCatching { JSONObject(body) }.getOrNull() ?: return@use
                     val data = json.optJSONObject("data") ?: json
-                    val value = data.optString("dfid").ifBlank { data.optString("deviceid") }
+                    val value = data.optString("dfid").trim().takeIf { it.isNotBlank() && it != "-" }.orEmpty()
                     if (value.isNotBlank()) {
                         dfid = value
-                        prefs.edit().putString("kugouDfid", value).apply()
+                        registered = true
                     }
                 }
+            } catch (e: Exception) {
+                logSink(Log.WARN, TAG, "GET /register/dev 失败: ${e.javaClass.simpleName}")
+            }
+            if (!registered) {
+                nextDfidAttemptAtMs = clock() + DFID_RETRY_COOLDOWN_MS
             }
         }
     }
 
+    private fun readDeviceInfoDfid(): String = runCatching {
+        val file = File(dataDir, "device_info.json")
+        if (!file.isFile) return ""
+        val json = JSONObject(file.readText(Charsets.UTF_8))
+        json.optString("dfid").trim().takeIf { it.isNotBlank() && it != "-" }.orEmpty()
+    }.getOrDefault("")
+
     private fun effectiveCookie(): String {
         val base = cookieProvider().trim()
-        val device = dfid.trim()
+        val device = dfid.trim().takeIf { it.isNotBlank() && it != "-" }.orEmpty()
         if (device.isEmpty() || base.contains("dfid=")) return base
         return if (base.isEmpty()) "dfid=$device" else "$base; dfid=$device"
     }
@@ -312,37 +448,112 @@ class KugouApi(
         params: Map<String, String> = emptyMap(),
         noCache: Boolean = false,
         acceptAnyStatus: Boolean = false,
-    ): Pair<Int, JSONObject?> =
-        withContext(Dispatchers.IO) {
-            val base = baseUrl() ?: return@withContext 0 to null
-            val builder = "$base$path".toHttpUrl().newBuilder()
-            params.forEach { (k, v) -> if (v.isNotEmpty()) builder.addQueryParameter(k, v) }
-            // 本地服务对 GET 响应有 120s 缓存（apicache）；写操作与登录流程必须绕过，
-            // 否则同一首歌重复收藏 / 刚建歌单后立刻加歌会读到旧响应（表现为「添加失败」）。
-            if (noCache) builder.addQueryParameter("t", System.currentTimeMillis().toString())
-            ensureDfid()
-            val cookie = effectiveCookie()
-            if (cookie.isNotEmpty()) builder.addQueryParameter("cookie", cookie)
-            val requestBuilder = Request.Builder()
-                .url(builder.build())
-                .header("Accept", "application/json")
-            if (noCache) {
-                requestBuilder.header("x-apicache-bypass", "1").header("Cache-Control", "no-cache")
-            }
+        bypassConcurrencyLimit: Boolean = false,
+    ): Pair<Int, JSONObject?> {
+        val result = getWithDetails(path, params, noCache, acceptAnyStatus, bypassConcurrencyLimit)
+        return result.code to result.json
+    }
+
+    internal suspend fun getWithDetails(
+        path: String,
+        params: Map<String, String> = emptyMap(),
+        noCache: Boolean = false,
+        acceptAnyStatus: Boolean = false,
+        bypassConcurrencyLimit: Boolean = false,
+    ): KugouHttpResult = withContext(Dispatchers.IO) {
+        val execute = suspend {
+            executeGetWithRecovery(path, params, noCache, acceptAnyStatus, allowRestartRetry = !isWritePath(path))
+        }
+        if (bypassConcurrencyLimit || isWritePath(path) || path.startsWith("/login/")) {
+            execute()
+        } else {
+            readSemaphore.acquire()
             try {
-                client.newCall(requestBuilder.get().build()).execute().use { response ->
-                    val body = response.body?.string().orEmpty()
-                    if ((!response.isSuccessful && !acceptAnyStatus) || body.isBlank()) {
-                        Log.w(TAG, "GET $path -> HTTP ${response.code}, body=${body.take(200)}")
-                        return@use response.code to null
-                    }
-                    response.code to runCatching { JSONObject(body) }.getOrNull()
-                }
-            } catch (e: Exception) {
-                Log.w(TAG, "GET $path 失败: ${e.message}")
-                0 to null
+                execute()
+            } finally {
+                readSemaphore.release()
             }
         }
+    }
+
+    private fun executeGetWithRecovery(
+        path: String,
+        params: Map<String, String>,
+        noCache: Boolean,
+        acceptAnyStatus: Boolean,
+        allowRestartRetry: Boolean,
+    ): KugouHttpResult {
+        val base = baseUrl() ?: run {
+            lastErrorKind = KugouErrorKind.SERVER_UNAVAILABLE
+            return KugouHttpResult(0, null, KugouErrorKind.SERVER_UNAVAILABLE)
+        }
+        val builder = "$base$path".toHttpUrl().newBuilder()
+        params.forEach { (k, v) -> if (v.isNotEmpty()) builder.addQueryParameter(k, v) }
+        val shouldBypassCache = noCache ||
+            isPrivateOrWritePath(path) ||
+            (sessionChangedAtMs > 0L && clock() - sessionChangedAtMs < SESSION_CACHE_BYPASS_WINDOW_MS)
+        if (noCache) builder.addQueryParameter("t", clock().toString())
+        if (path != "/register/dev") ensureDfid()
+        val cookie = effectiveCookie()
+        val requestBuilder = Request.Builder()
+            .url(builder.build())
+            .header("Accept", "application/json")
+        if (cookie.isNotEmpty()) {
+            requestBuilder.header("Cookie", cookie)
+        }
+        if (shouldBypassCache) {
+            requestBuilder.header("x-apicache-bypass", "1").header("Cache-Control", "no-cache")
+        }
+        try {
+            client.newCall(requestBuilder.get().build()).execute().use { response ->
+                if (response.code == 429) {
+                    val retryAfterSec = response.header("Retry-After")?.trim()?.toLongOrNull() ?: 30L
+                    val retryAfterMs = retryAfterSec.coerceIn(1L, 300L) * 1000L
+                    lastErrorKind = KugouErrorKind.RATE_LIMITED
+                    logSink(Log.WARN, TAG, KugouLogRedactor.safeErrorSummary(path, 429, kind = KugouErrorKind.RATE_LIMITED))
+                    return KugouHttpResult(429, null, KugouErrorKind.RATE_LIMITED, retryAfterMs)
+                }
+                val body = response.body?.string().orEmpty()
+                if ((!response.isSuccessful && !acceptAnyStatus) || body.isBlank()) {
+                    val kind = when {
+                        response.code == 401 || response.code == 403 -> KugouErrorKind.AUTH_EXPIRED
+                        response.code >= 500 -> KugouErrorKind.SERVER_ERROR
+                        else -> KugouErrorKind.BIZ_ERROR
+                    }
+                    lastErrorKind = kind
+                    logSink(Log.WARN, TAG, KugouLogRedactor.safeErrorSummary(path, response.code, kind = kind))
+                    return KugouHttpResult(response.code, null, kind)
+                }
+                val json = runCatching { JSONObject(body) }.getOrNull()
+                if (json == null) {
+                    lastErrorKind = KugouErrorKind.PARSE_ERROR
+                    logSink(Log.WARN, TAG, KugouLogRedactor.safeErrorSummary(path, response.code, kind = KugouErrorKind.PARSE_ERROR))
+                    return KugouHttpResult(response.code, null, KugouErrorKind.PARSE_ERROR)
+                }
+                val kind = classifyBusinessError(response.code, json)
+                lastErrorKind = kind
+                return KugouHttpResult(response.code, json, kind)
+            }
+        } catch (e: java.net.SocketTimeoutException) {
+            lastErrorKind = KugouErrorKind.TIMEOUT
+            logSink(Log.WARN, TAG, KugouLogRedactor.safeErrorSummary(path, 0, kind = KugouErrorKind.TIMEOUT))
+            return KugouHttpResult(0, null, KugouErrorKind.TIMEOUT)
+        } catch (e: java.net.ConnectException) {
+            if (allowRestartRetry && !serverBridge.isRunning()) {
+                synchronized(serverLock) { port = 0 }
+                if (ensureStarted() > 0) {
+                    return executeGetWithRecovery(path, params, noCache, acceptAnyStatus, allowRestartRetry = false)
+                }
+            }
+            lastErrorKind = KugouErrorKind.NETWORK
+            logSink(Log.WARN, TAG, KugouLogRedactor.safeErrorSummary(path, 0, kind = KugouErrorKind.NETWORK))
+            return KugouHttpResult(0, null, KugouErrorKind.NETWORK)
+        } catch (e: Exception) {
+            lastErrorKind = KugouErrorKind.NETWORK
+            logSink(Log.WARN, TAG, "GET $path 失败: ${e.javaClass.simpleName}")
+            return KugouHttpResult(0, null, KugouErrorKind.NETWORK)
+        }
+    }
 
     // ------------------------------------------------------------------
     // 搜索
@@ -419,10 +630,12 @@ class KugouApi(
             firstNonBlank(merged, "SingerName", "singername", "author_name", "authorName", "singer_name", "author", "artist_name")
                 .orEmpty()
         }.ifBlank { artistFromTitle }.ifBlank { "未知歌手" }
-        val title = rawTitle.removePrefix("$artist - ").removePrefix("$artistFromTitle - ")
-            .stripAudioSuffix()
-            .ifBlank { rawTitle.substringAfter(" - ").stripAudioSuffix() }
-            .ifBlank { rawTitle.stripAudioSuffix() }
+        val title = stripTranslatedTitleSuffix(
+            rawTitle.removePrefix("$artist - ").removePrefix("$artistFromTitle - ")
+                .stripAudioSuffix()
+                .ifBlank { rawTitle.substringAfter(" - ").stripAudioSuffix() }
+                .ifBlank { rawTitle.stripAudioSuffix() },
+        )
         val albumName = firstNonBlank(merged, "AlbumName", "album_name", "albumname").orEmpty()
             // 收藏的专辑/部分歌单行只把专辑名放在专辑块的 name/title 里，顶层没有 album_name。
             // 只补空、不覆盖，且只读专辑块，避免把歌名误当专辑名。
@@ -581,7 +794,7 @@ class KugouApi(
         level: String,
         path: String = "/song/url",
     ): Pair<KugouStream?, Boolean> {
-        val (code, json) = getWithCode(
+        val result = getWithDetails(
             path,
             mapOf(
                 "hash" to hash,
@@ -589,10 +802,19 @@ class KugouApi(
                 "quality" to qualityParam(level),
                 "ppage_id" to "356753938,823673182,967485191",
             ),
+            bypassConcurrencyLimit = true,
         )
-        // code == 0 表示网络层/本地取源服务异常（没有拿到任何 HTTP 响应），区别于“该档位无音源”。
-        if (code == 0) return null to true
-        if (json == null) return null to false
+        // 网络/超时/限流/登录失效/服务不可用时立刻中止后续档位探测
+        val stopProbing = result.code == 0 ||
+            result.kind in setOf(
+                KugouErrorKind.RATE_LIMITED,
+                KugouErrorKind.AUTH_EXPIRED,
+                KugouErrorKind.NETWORK,
+                KugouErrorKind.TIMEOUT,
+                KugouErrorKind.SERVER_UNAVAILABLE,
+            )
+        if (stopProbing) return null to true
+        val json = result.json ?: return null to false
         val data = json.opt("data").let { if (it is JSONObject) it else json }
         val url = when (val raw = data.opt("url")) {
             is String -> raw
@@ -607,14 +829,19 @@ class KugouApi(
             }
         }
         if (url.isBlank()) {
-            Log.w(TAG, "$path 无可用地址: hash=$hash, fail=${data.opt("fail_process")}")
+            logSink(Log.WARN, TAG, "$path 无可用地址: hash=$hash, fail=${data.opt("fail_process")}")
             return null to false
         }
-        // fail_process 含 buy、或文件过小，说明只拿到试听片段
+        // fail_process 含 buy/vip、明确 is_free_part/free_part 标记、或文件过小，说明只拿到试听片段
         val fail = data.optJSONArray("fail_process")
-        val trial = (fail != null && (0 until fail.length()).any { fail.optString(it) == "buy" }) ||
+        val trial = (fail != null && (0 until fail.length()).any {
+            val f = fail.optString(it)
+            f == "buy" || f == "vip"
+        }) ||
+            data.optInt("is_free_part", 0) == 1 ||
+            data.optInt("free_part", 0) == 1 ||
             data.optLong("fileSize", data.optLong("file_size", 0L)) in 1 until 200 * 1024
-        if (trial) Log.w(TAG, "酷狗返回试听片段: hash=$hash")
+        if (trial) logSink(Log.WARN, TAG, "酷狗返回试听片段: hash=$hash")
         return KugouStream(url, trial, level) to false
     }
 
@@ -712,8 +939,12 @@ class KugouApi(
     }
 
     suspend fun qrCheck(key: String): KugouLoginResult {
-        val json = get("/login/qr/check", mapOf("key" to key)) ?: return KugouLoginResult(false, "网络错误")
-        return parseLoginJson(json)
+        val res = getWithDetails("/login/qr/check", mapOf("key" to key), noCache = true)
+        return when {
+            res.kind == KugouErrorKind.RATE_LIMITED -> KugouLoginResult(false, "请求过于频繁，请稍后重试", state = KugouQrPollState.RATE_LIMITED)
+            res.json == null -> KugouLoginResult(false, "网络错误", state = KugouQrPollState.NETWORK_ERROR)
+            else -> parseLoginJson(res.json)
+        }
     }
 
     // ---- QQ / 微信扫码登录（会话字段由本地 Rust 服务原样回传给上游） ----
@@ -843,22 +1074,30 @@ class KugouApi(
         val token = data.optString("token").ifBlank { json.optString("token") }
         val userId = data.optString("userid").ifBlank { json.optString("userid") }
         if (token.isBlank() || userId.isBlank()) {
-            val status = data.optInt("status", json.optInt("status", 0))
-            val message = json.optString("message").ifBlank {
-                when (status) {
-                    1 -> "等待扫码"
-                    2 -> "已扫码，请在手机上确认"
-                    5 -> "已过期"
-                    else -> "等待扫码"
+            val status = data.optInt("status", json.optInt("status", -1))
+            val state = when (status) {
+                1 -> KugouQrPollState.WAITING
+                2 -> KugouQrPollState.SCANNED
+                0, 5 -> KugouQrPollState.EXPIRED
+                3 -> KugouQrPollState.REJECTED
+                else -> KugouQrPollState.UNKNOWN_ERROR
+            }
+            val message = KugouLogRedactor.redact(json.optString("message")).ifBlank {
+                when (state) {
+                    KugouQrPollState.WAITING -> "等待扫码"
+                    KugouQrPollState.SCANNED -> "已扫码，请在手机上确认"
+                    KugouQrPollState.EXPIRED -> "二维码已过期，请重新获取"
+                    KugouQrPollState.REJECTED -> "已取消或拒绝登录"
+                    else -> "登录状态异常（$status）"
                 }
             }
-            return KugouLoginResult(false, message)
+            return KugouLoginResult(false, message, state = state)
         }
-        data.optString("dfid").takeIf { it.isNotBlank() }?.let { dfid = it }
+        data.optString("dfid").takeIf { it.isNotBlank() && it != "-" }?.let { dfid = it }
         val cookieText = buildString {
             append("token=").append(token)
             append("; userid=").append(userId)
-            dfid.takeIf { it.isNotBlank() }?.let { append("; dfid=").append(it) }
+            dfid.takeIf { it.isNotBlank() && it != "-" }?.let { append("; dfid=").append(it) }
         }
         return KugouLoginResult(
             ok = true,
@@ -867,24 +1106,41 @@ class KugouApi(
             nickname = data.optString("nickname").ifBlank { "酷狗用户" },
             avatar = data.optString("avatar"),
             cookie = cookieText,
+            state = KugouQrPollState.CONFIRMED,
         )
     }
 
-    private fun nowMs(): String = System.currentTimeMillis().toString()
+    private fun nowMs(): String = clock().toString()
 
     // ------------------------------------------------------------------
     // 账号
     // ------------------------------------------------------------------
 
-    suspend fun account(): CloudAccount? {
-        val json = get("/user/detail") ?: return null
+    suspend fun checkAccount(): KugouAccountCheckResult {
+        val res = getWithDetails("/user/detail", noCache = true)
+        if (res.kind == KugouErrorKind.RATE_LIMITED) {
+            return KugouAccountCheckResult.RateLimited(res.retryAfterMs)
+        }
+        if (res.kind == KugouErrorKind.AUTH_EXPIRED) {
+            return KugouAccountCheckResult.Expired("登录已过期，请重新登录")
+        }
+        val json = res.json ?: return KugouAccountCheckResult.Offline(res.kind, "无法连接酷狗服务")
         val data = json.optJSONObject("data") ?: json
         val userId = firstNonBlank(data, "userid", "user_id", "uid")?.toLongOrNull() ?: 0L
         val nickname = stripHtml(firstNonBlank(data, "nickname", "nick_name", "username", "name").orEmpty())
         val avatar = data.kugouImage("pic", "avatar", "head_img", "user_pic", "imgurl")
-        if (userId <= 0L && nickname.isBlank()) return null
-        return CloudAccount(userId, nickname.ifBlank { "酷狗用户" }, avatar)
+        if (userId <= 0L && nickname.isBlank()) {
+            return if (res.kind == KugouErrorKind.BIZ_ERROR) {
+                KugouAccountCheckResult.Expired("登录状态已失效，请重新登录")
+            } else {
+                KugouAccountCheckResult.Offline(res.kind, "账号信息解析失败")
+            }
+        }
+        return KugouAccountCheckResult.Authenticated(CloudAccount(userId, nickname.ifBlank { "酷狗用户" }, avatar))
     }
+
+    suspend fun account(): CloudAccount? =
+        (checkAccount() as? KugouAccountCheckResult.Authenticated)?.account
 
     /**
      * 会员状态。上游真实结构是 `data.is_vip` 总开关 + `data.busi_vip[]` 各业务线
@@ -1012,28 +1268,38 @@ class KugouApi(
         ).joinToString("|")
     }
 
+    private fun kugouTrackAddData(songs: List<KugouSong>): String = buildKugouTrackAddData(songs)
+
     /** 收藏到指定歌单：data 是 `歌名|hash|专辑id|album_audio_id` 的裸串。 */
     suspend fun addLikedTrack(listId: String, song: Song): Boolean {
         lastAddError = ""
         if (listId.isBlank()) { lastAddError = "歌单 id 为空"; return false }
         val hash = song.kugouHash
         if (hash.isBlank()) { lastAddError = "歌曲 hash 为空"; return false }
-        val data = trackAddData(listOf(song))
+        return addTracksToPlaylist(listId, trackAddData(listOf(song)))
+    }
+
+    private suspend fun addTracksToPlaylist(listId: String, data: String): Boolean {
+        if (listId.isBlank()) { lastAddError = "歌单 id 为空"; return false }
         var lastMessage = ""
-        // 本地服务有 GET 缓存，且上游偶发限流 / 短暂超时；写操作绕过缓存并重试一次。
-        // acceptAnyStatus：本地服务把上游业务失败包成 HTTP 502 + JSON（带 error_code/msg），
-        // 必须把 body 读出来才能判定与提示，不能直接当网络失败丢掉。
         repeat(2) { attempt ->
-            val (http, json) = getWithCode("/playlist/tracks/add", mapOf("listid" to listId, "data" to data),
-                noCache = true, acceptAnyStatus = true)
+            val (http, json) = getWithCode(
+                "/playlist/tracks/add",
+                mapOf("listid" to listId, "data" to data),
+                noCache = true,
+                acceptAnyStatus = true,
+            )
             val httpOk = http in 200..299
             if (json != null) {
                 if (httpOk && isBizOk(json)) return true
                 val message = firstNonBlank(json, "error_msg", "msg", "message", "info", "error").orEmpty()
                 val code = json.optInt("error_code", json.optInt("errcode", 0))
-                // 歌曲已经在歌单里时上游会返回非 1 的状态；目标已达成，按成功处理。
                 if (message.contains("已在") || message.contains("已存在") || message.contains("已经")) return true
-                Log.w(TAG, "playlist/tracks/add listid=$listId 失败 HTTP=$http status=${json.opt("status")} code=$code msg=$message body=${json.toString().take(300)}")
+                logSink(
+                    Log.WARN,
+                    TAG,
+                    KugouLogRedactor.safeErrorSummary("/playlist/tracks/add", http, code, lastErrorKind),
+                )
                 lastMessage = when {
                     code != 0 -> "[$code] $message".trim()
                     message.isNotBlank() -> message
@@ -1041,13 +1307,54 @@ class KugouApi(
                 }
                 if (code != 0 && code !in setOf(3, 500, 503)) { lastAddError = lastMessage; return false }
             } else {
-                Log.w(TAG, "playlist/tracks/add listid=$listId 未拿到响应 HTTP=$http")
+                logSink(Log.WARN, TAG, KugouLogRedactor.safeErrorSummary("/playlist/tracks/add", http, kind = lastErrorKind))
                 lastMessage = if (http == 0) "本地服务无响应" else "HTTP $http"
             }
             if (attempt == 0) kotlinx.coroutines.delay(350)
         }
         lastAddError = lastMessage
         return false
+    }
+
+    /**
+     * 酷狗的「收藏歌单」只会在我的歌单里建一个空副本（`/playlist/add` 不复制歌曲），
+     * 必须再把原歌单曲目通过 `/playlist/tracks/add` 写入新 listid。
+     */
+    suspend fun copyPlaylistSongsToMyList(
+        sourceGlobalCollectionId: String,
+        targetListId: String,
+        expectedSongCount: Int = 0,
+    ): Boolean {
+        if (sourceGlobalCollectionId.isBlank() || targetListId.isBlank()) return false
+        var page = 1
+        var added = 0
+        var retriesOnEmpty = 0
+        while (page <= 200) {
+            val source = playlistSongs(sourceGlobalCollectionId, page, 100, refresh = true)
+            if (source.items.isEmpty()) {
+                val expectedPages = if (expectedSongCount > 0) (expectedSongCount + 99) / 100 else 1
+                if (page <= expectedPages && retriesOnEmpty < 2) {
+                    retriesOnEmpty++
+                    kotlinx.coroutines.delay(300)
+                    continue
+                }
+                if (added == 0 && expectedSongCount > 0) return false
+                break
+            }
+            retriesOnEmpty = 0
+            for (chunk in source.items.chunked(30)) {
+                if (addTracksToPlaylist(targetListId, kugouTrackAddData(chunk))) {
+                    added += chunk.size
+                } else {
+                    for (song in chunk) {
+                        if (addTracksToPlaylist(targetListId, kugouTrackAddData(listOf(song)))) added++
+                    }
+                }
+            }
+            if (!source.hasMore) break
+            page++
+        }
+        return added > 0 || expectedSongCount <= 0
     }
 
     /** 取消收藏：上游按歌单记录 fileid 匹配，先反查 hash 对应的记录 id，找不到才退回 hash。 */
@@ -1143,8 +1450,8 @@ class KugouApi(
             noCache = true,
         ) ?: return null
         if (!isBizOk(json)) return null
-        val data = json.optJSONObject("data") ?: json
-        return firstNonBlank(data, "listid", "list_id", "global_collection_id") ?: ""
+        // 本地服务把新歌单的 listid 放在 data.info 里
+        return parseKugouCollectedListId(json)
     }
 
     /** 删除歌单。删除端点的 type 语义与 update 相反：1 = 自建、0 = 取消收藏。 */
@@ -1686,6 +1993,7 @@ class KugouApi(
         val artwork = item.kugouImage("sizable_cover", "imgurl", "img", "pic", "cover_url", "cover")
             .ifBlank { trans?.kugouImage("union_cover").orEmpty() }
         val count = firstPositiveLong(item, "songcount", "song_count", "count", "total").toInt()
+        val (originGcid, sourceUserId, sourceListId) = parseKugouPlaylistOrigin(item, gcid, listId)
         return KugouPlaylist(
             globalCollectionId = gcid,
             listId = listId,
@@ -1698,6 +2006,9 @@ class KugouApi(
             creatorId = firstNonBlank(item, "list_create_userid", "userid", "create_userid").orEmpty(),
             albumId = firstNonBlank(item, "album_id", "albumid", "musiclib_id").orEmpty(),
             isDef = item.optInt("is_def", 0),
+            originGlobalCollectionId = originGcid,
+            sourceUserId = sourceUserId,
+            sourceListId = sourceListId,
         )
     }
 

@@ -64,8 +64,10 @@ class AuraApplication : Application(), SingletonImageLoader.Factory {
     lateinit var session: SecureSession; private set
     lateinit var kugou: KugouApi; private set
     @Volatile var kugouCookie: String = ""; private set
+    @Volatile var kugouUserId: Long = 0L; private set
     @Volatile var kugouNickname: String = ""; private set
     @Volatile var kugouAvatar: String = ""; private set
+    @Volatile var kugouSessionLoadResult: KugouSessionLoadResult = KugouSessionLoadResult.Empty; private set
     /**
      * 通知栏自定义按钮（收藏 / 播放模式）与界面状态之间的轻量桥：由 AuraViewModel 存活期间注册，
      * 这样在通知栏点按钮时也能走与页面完全一致的收藏/播放模式逻辑并同步界面状态。
@@ -97,11 +99,21 @@ class AuraApplication : Application(), SingletonImageLoader.Factory {
         lyricBookmarks = LyricBookmarkStore(this)
         listeningProfileStore = ListeningProfileStore(this)
         session = SecureSession(this)
-        getSharedPreferences("aura.cloud", MODE_PRIVATE).let { prefs ->
-            kugouCookie = prefs.getString("kugouCookie", "").orEmpty()
-            kugouNickname = prefs.getString("kugouNickname", "").orEmpty()
-            kugouAvatar = prefs.getString("kugouAvatar", "").orEmpty()
+        val loadedSession = session.loadKugouSession()
+        kugouSessionLoadResult = loadedSession
+        if (loadedSession is KugouSessionLoadResult.Loaded) {
+            kugouCookie = loadedSession.session.cookie
+            kugouUserId = loadedSession.session.userId
+            kugouNickname = loadedSession.session.nickname
+            kugouAvatar = loadedSession.session.avatar
         }
+        // HyacinePlayer 不保留任何明文凭据副本
+        getSharedPreferences("aura.cloud", MODE_PRIVATE).edit()
+            .remove("kugouCookie")
+            .remove("kugouNickname")
+            .remove("kugouAvatar")
+            .remove("kugouDfid")
+            .apply()
         kugou = KugouApi(this) { kugouCookie }
         I18n.initialize(this, settings.value.language)
         cutoutRing = CutoutRingSettings(this)
@@ -159,30 +171,83 @@ class AuraApplication : Application(), SingletonImageLoader.Factory {
             .fetcherCoroutineContext(Dispatchers.IO.limitedParallelism(3))
             .build()
     }
-    /** 酷狗概念版登录态：整段 cookie（token; userid; dfid）原样保存，供本地服务器透传。 */
-    fun saveKugouSession(cookieValue: String) {
-        kugouCookie = cookieValue.trim()
-        getSharedPreferences("aura.cloud", MODE_PRIVATE).edit().putString("kugouCookie", kugouCookie).apply()
+    /** 酷狗概念版登录态：整段 cookie 加密保存至 AndroidKeyStore 保护的 SecureSession。 */
+    fun saveKugouSession(
+        cookieValue: String,
+        userId: Long = 0L,
+        nickname: String = kugouNickname,
+        avatar: String = kugouAvatar,
+    ): Boolean {
+        val clean = cookieValue.trim()
+        if (clean.isEmpty()) {
+            clearKugouSession()
+            return true
+        }
+        val parsedId = parseKugouCookieParts(clean)["userid"]?.toLongOrNull() ?: 0L
+        val effectiveId = userId.takeIf { it > 0L } ?: parsedId
+        val ok = session.saveKugouSession(
+            KugouStoredSession(
+                cookie = clean,
+                userId = effectiveId,
+                nickname = nickname,
+                avatar = avatar,
+            ),
+        )
+        if (!ok) return false
+        kugouCookie = clean
+        kugouUserId = effectiveId
+        kugouNickname = nickname
+        kugouAvatar = avatar
+        kugouSessionLoadResult = KugouSessionLoadResult.Loaded(
+            KugouStoredSession(clean, effectiveId, nickname, avatar),
+        )
+        getSharedPreferences("aura.cloud", MODE_PRIVATE).edit()
+            .remove("kugouCookie")
+            .remove("kugouNickname")
+            .remove("kugouAvatar")
+            .remove("kugouDfid")
+            .apply()
+        kugou.notifySessionChanged()
+        return true
     }
+
     fun clearKugouSession() {
-        saveKugouSession("")
+        session.clearKugouSession()
+        kugouCookie = ""
+        kugouUserId = 0L
         kugouNickname = ""
         kugouAvatar = ""
+        kugouSessionLoadResult = KugouSessionLoadResult.Empty
         getSharedPreferences("aura.cloud", MODE_PRIVATE).edit()
-            .remove("kugouNickname").remove("kugouAvatar").apply()
+            .remove("kugouCookie")
+            .remove("kugouNickname")
+            .remove("kugouAvatar")
+            .remove("kugouDfid")
+            .apply()
+        kugou.notifySessionChanged()
     }
 
     fun saveKugouProfile(nickname: String, avatar: String) {
         kugouNickname = nickname
         kugouAvatar = avatar
-        getSharedPreferences("aura.cloud", MODE_PRIVATE).edit()
-            .putString("kugouNickname", nickname).putString("kugouAvatar", avatar).apply()
+        val active = kugouCookie.trim()
+        if (active.isNotEmpty()) {
+            session.saveKugouSession(
+                KugouStoredSession(
+                    cookie = active,
+                    userId = kugouUserId,
+                    nickname = nickname,
+                    avatar = avatar,
+                ),
+            )
+        }
     }
+
     fun kugouAudioCacheScope(): String {
         val active = kugouCookie.trim()
         if (active.isEmpty()) return "guest"
-        val userId = active.split(';').map { it.trim() }
-            .firstOrNull { it.startsWith("userid=") }?.substringAfter('=')?.trim().orEmpty()
+        if (kugouUserId > 0L) return "k$kugouUserId"
+        val userId = parseKugouCookieParts(active)["userid"].orEmpty()
         return if (userId.isNotBlank()) "k$userId" else "c${CloudMetadataCache.digest(active).take(12)}"
     }
 }

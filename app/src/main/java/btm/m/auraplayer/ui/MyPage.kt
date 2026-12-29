@@ -387,7 +387,11 @@ private fun KugouSignCard(model: AuraViewModel, open: (String) -> Unit) {
                 Column(Modifier.weight(1f)) {
                     Text(tr("kugou_sign_title", "每日签到"), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                     Text(
-                        tr("kugou_sign_subtitle", "自动签到已开启 · 领取畅听与概念版会员"),
+                        if (model.settings.value.kugouAutoSign) {
+                            tr("kugou_sign_subtitle", "自动签到已开启 · 领取畅听与概念版会员")
+                        } else {
+                            tr("kugou_sign_subtitle_manual", "手动签到 · 领取畅听与概念版会员")
+                        },
                         fontSize = 12.sp,
                         color = colors.onSurfaceVariantSummary,
                         maxLines = 1,
