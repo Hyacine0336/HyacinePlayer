@@ -117,7 +117,6 @@ internal fun PlayerThemeBackground(
     seed: Int? = null,
     ambientFps: Int = PLAYER_FRAME_30_FPS,
     lowPower: Boolean = false,
-    blackout: Boolean = false,
 ) {
     val advancedMaterial = btm.m.auraplayer.ui.LocalAdvancedMaterialEnabled.current
     // Keep decoded pixels outside the theme Crossfade and outside Coil's loading state. A new
@@ -167,7 +166,7 @@ internal fun PlayerThemeBackground(
                 loadedArtwork = artwork
                 if (backgroundVisible && previousBackground != null) {
                     artworkBlend.snapTo(0f)
-                    artworkBlend.animateTo(1f, tween(400))
+                    artworkBlend.animateTo(1f, tween(260, easing = FastOutSlowInEasing))
                 }
                 previousBackground = null
             }
@@ -197,17 +196,12 @@ internal fun PlayerThemeBackground(
             loadedArtwork = artwork
             if (backgroundVisible && previousBackground != null) {
                 artworkBlend.snapTo(0f)
-                artworkBlend.animateTo(1f, tween(400))
+                artworkBlend.animateTo(1f, tween(260, easing = FastOutSlowInEasing))
             }
             previousBackground = null
         }
     }
     if (!visible && !prepare) return
-    if (blackout) {
-        // 模拟 AOD：不组合极光/封面/天气/模糊等背景层，仅保留纯黑底，降低 GPU 合成负担。
-        Box(modifier.fillMaxSize().background(Color.Black))
-        return
-    }
     val usesFlowingArt = advancedMaterial && (config.theme == PlayerTheme.AURORA_BLUR ||
         (config.theme == PlayerTheme.MATERIAL && config.materialBackground == MaterialPlayerBackground.AURORA_BLUR))
     val usesMaterialWash = advancedMaterial && config.theme == PlayerTheme.MATERIAL && config.materialBackground == MaterialPlayerBackground.MATERIAL
@@ -263,7 +257,7 @@ internal fun PlayerThemeBackground(
                     }
                 },
         ) {
-        Crossfade(config.theme to config.materialBackground, animationSpec = if (visible) tween(380) else snap(), label = "playerTheme") { (theme, materialBg) ->
+        Crossfade(config.theme to config.materialBackground, animationSpec = if (visible) tween(240) else snap(), label = "playerTheme") { (theme, materialBg) ->
             val materialMode = theme == PlayerTheme.MATERIAL
             val baseColor = resolvePlayerBaseColor(theme, materialBg, palette, isDark, expressive, oklabAmbient?.surface)
             val showAurora = advancedMaterial && (theme == PlayerTheme.AURORA ||

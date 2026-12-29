@@ -495,7 +495,7 @@ internal fun PlayerAmbientBackground(
     isDark: Boolean = true,
     oklabAmbient: btm.m.auraplayer.ui.OklabPlayerAmbientPalette? = null,
 ) {
-    val colorSpec: FiniteAnimationSpec<Color> = if (visible) tween(1000) else snap()
+    val colorSpec: FiniteAnimationSpec<Color> = if (visible) tween(420, easing = FastOutSlowInEasing) else snap()
     val targetPrimary = oklabAmbient?.orbPrimary ?: Color(palette.primary.tone(if (isDark) 70 else 84))
     val targetSecondary = oklabAmbient?.orbSecondary ?: Color(palette.secondary.tone(if (isDark) 70 else 86))
     val targetTertiary = oklabAmbient?.orbTertiary ?: Color(palette.tertiary.tone(if (isDark) 70 else 84))

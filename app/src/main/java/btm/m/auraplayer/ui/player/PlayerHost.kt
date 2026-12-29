@@ -453,7 +453,7 @@ internal fun PlayerHost(model: AuraViewModel, backdrop: Backdrop, miniVisible: B
     }
     LaunchedEffect(open, gesturing, shareOpening) {
         // 展开/收起速率与手机端统一在 240，避免平板上「一按就弹到底」的突兀感。
-        if (!gesturing && !shareOpening) expansion.animateTo(if (open) 1f else 0f, spring(dampingRatio = .86f, stiffness = 240f, visibilityThreshold = .0002f))
+        if (!gesturing && !shareOpening) expansion.animateTo(if (open) 1f else 0f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 420f, visibilityThreshold = .002f))
     }
     // 平板/横屏：每次展开全屏播放器都从歌词页开始（用户手动收起后不会再被弹回来）。
     LaunchedEffect(open) {
@@ -469,10 +469,10 @@ internal fun PlayerHost(model: AuraViewModel, backdrop: Backdrop, miniVisible: B
         }
     }
     LaunchedEffect(compactOpen, shareOpening) {
-        if (!gesturing && !shareOpening) lyricProgress.animateTo(if (compactOpen) 1f else 0f, spring(.86f, 280f, visibilityThreshold = .0005f))
+        if (!gesturing && !shareOpening) lyricProgress.animateTo(if (compactOpen) 1f else 0f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 460f, visibilityThreshold = .002f))
     }
     LaunchedEffect(queueOpen, lyricsOpen) {
-        queueBlend.animateTo(if (queueOpen) 1f else 0f, tween(280, easing = FastOutSlowInEasing))
+        queueBlend.animateTo(if (queueOpen) 1f else 0f, tween(190, easing = FastOutSlowInEasing))
     }
     LaunchedEffect(restoreLyricsRequest) {
         if (restoreLyricsRequest > 0) {
@@ -660,7 +660,7 @@ internal fun PlayerHost(model: AuraViewModel, backdrop: Backdrop, miniVisible: B
             prepareBackground = true
         }
     }
-    val hostAlpha by animateFloatAsState(if (miniVisible || open) 1f else 0f, tween(280, easing = FastOutSlowInEasing), label = "playerHostVisibility")
+    val hostAlpha by animateFloatAsState(if (miniVisible || open) 1f else 0f, tween(180, easing = FastOutSlowInEasing), label = "playerHostVisibility")
     val chromeExitDistance = PlayerNavigationGeometry.barHeight +
         WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 24.dp
     BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { hostWindowRect = it.boundsInWindow() }.graphicsLayer {
@@ -774,7 +774,7 @@ internal fun PlayerHost(model: AuraViewModel, backdrop: Backdrop, miniVisible: B
                 try {
                     expansion.snapTo(releaseExpansion)
                     swipeDistance = 0f
-                    expansion.animateTo(if (dismiss) 0f else 1f, spring(.88f, 320f, visibilityThreshold = .0005f))
+                    expansion.animateTo(if (dismiss) 0f else 1f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 460f, visibilityThreshold = .002f))
                     if (dismiss) onOpenChange(false)
                 } finally { settlingSwipe = false; gesturing = false; playerSwipeGesturing = false }
             }
@@ -964,7 +964,7 @@ internal fun PlayerHost(model: AuraViewModel, backdrop: Backdrop, miniVisible: B
                                     (released || releaseProgress >= 0.5f)
                                 if (commit) onOpenChange(true)
                                 // 没过阈值就回弹为迷你条；过了才吸附到全屏，形成"有阻尼的吸附"手感。
-                                expansion.animateTo(if (commit || open) 1f else 0f, spring(.86f, 440f))
+                                expansion.animateTo(if (commit || open) 1f else 0f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 460f, visibilityThreshold = .002f))
                             } finally {
                                 miniDrag.reset()
                                 settlingSwipe = false

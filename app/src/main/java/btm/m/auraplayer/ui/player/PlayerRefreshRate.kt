@@ -12,12 +12,9 @@ import androidx.compose.ui.platform.LocalView
 
 internal const val PLAYER_LOW_REFRESH_RATE_HZ = 60f
 internal const val PLAYER_IMMERSIVE_REFRESH_RATE_HZ = 30f
-internal const val PLAYER_SIMULATED_AOD_REFRESH_RATE_HZ = 10f
-internal const val PLAYER_AOD_REFRESH_RATE_HZ = 30f
 
 /** 按当前场景统一决定窗口刷新率目标；null 表示交给系统最高可用刷新率。 */
 internal enum class PlayerRefreshScene {
-    SIMULATED_AOD,
     IMMERSIVE_LOW_POWER,
     IMMERSIVE,
     LYRICS_IDLE,
@@ -29,7 +26,6 @@ internal fun playerRefreshTargetForScene(
     scene: PlayerRefreshScene,
     immersiveRefreshRateHz: Float,
 ): Float? = when (scene) {
-    PlayerRefreshScene.SIMULATED_AOD -> PLAYER_SIMULATED_AOD_REFRESH_RATE_HZ
     PlayerRefreshScene.IMMERSIVE_LOW_POWER -> PLAYER_IMMERSIVE_REFRESH_RATE_HZ
     PlayerRefreshScene.IMMERSIVE -> immersiveRefreshRateHz
     PlayerRefreshScene.LYRICS_IDLE,

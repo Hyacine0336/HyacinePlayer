@@ -149,29 +149,13 @@ fun AuraRoot(model: AuraViewModel) {
             AnimatedContent(
                 targetState = showOobe,
                 transitionSpec = {
-                    if (targetState) {
-                        (slideInHorizontally(tween(520, easing = FastOutSlowInEasing)) { -it / 3 } + fadeIn(tween(380)) + scaleIn(tween(520), initialScale = .975f)) togetherWith
-                            (slideOutHorizontally(tween(420, easing = FastOutSlowInEasing)) { it / 7 } + fadeOut(tween(320)) + scaleOut(tween(420), targetScale = .985f))
-                    } else {
-                        (slideInHorizontally(tween(560, easing = FastOutSlowInEasing)) { it / 7 } + fadeIn(tween(420)) + scaleIn(tween(560), initialScale = .985f)) togetherWith
-                            (slideOutHorizontally(tween(460, easing = FastOutSlowInEasing)) { -it / 3 } + fadeOut(tween(360)) + scaleOut(tween(460), targetScale = .975f))
-                    }
+                    fadeIn(tween(240, easing = FastOutSlowInEasing)) togetherWith
+                        fadeOut(tween(180, easing = FastOutSlowInEasing))
                 },
                 label = "oobeRootTransition",
                 modifier = Modifier.fillMaxSize().background(surface),
             ) { oobeVisible ->
-                val rootBlurRadius by transition.animateFloat(
-                    transitionSpec = { tween(560, easing = FastOutSlowInEasing) },
-                    label = "oobeRootBlur",
-                ) { state ->
-                    if (!advancedMaterial) 0f
-                    else if (showOobe) {
-                        if (state == EnterExitState.PostExit) 14f else 0f
-                    } else {
-                        if (state == EnterExitState.PreEnter) 14f else 0f
-                    }
-                }
-                Box(Modifier.fillMaxSize().then(if (rootBlurRadius > 0.1f) Modifier.blur(rootBlurRadius.dp) else Modifier)) {
+                Box(Modifier.fillMaxSize()) {
                     if (oobeVisible) {
                         OobeFlow(
                             model = model,
@@ -1167,37 +1151,14 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                         val coveredDynamic = !revealing && index == pages.lastIndex - 1 && (topEntry != null || backState.isSwiping)
                         val nestedSwipe = topEntry == null && !revealing &&
                             index == pages.lastIndex - 1 && backState.isSwiping
-                        val coveredBlur by animateFloatAsState(when {
-                            smoothMaterial -> 0f
-                            revealing -> 0f
-                            coveredDynamic -> 0f
-                            else -> 8f
-                        }, animationSpec = if (coveredDynamic) snap() else tween(252, easing = FastOutSlowInEasing))
                         val visible = remember { MutableTransitionState(false).apply { targetState = true } }
                         if (closingIndex == index) visible.targetState = false
                         val seamlessLyricEntry = stackPage == "lyricShare" && lyricShareTransition.active
                         AnimatedVisibility(visibleState = visible,
-                            enter = if (entry != null || seamlessLyricEntry) EnterTransition.None else slideInHorizontally(tween(252, easing = FastOutSlowInEasing)) { it / 7 } + fadeIn(tween(189)),
-                            exit = if (entry != null) ExitTransition.None else slideOutHorizontally(tween(240, easing = FastOutSlowInEasing)) { exitDirection * it / 5 } + fadeOut(tween(180)),
+                            enter = if (entry != null || seamlessLyricEntry) EnterTransition.None else slideInHorizontally(tween(200, easing = FastOutSlowInEasing)) { it / 10 } + fadeIn(tween(150)),
+                            exit = if (entry != null) ExitTransition.None else slideOutHorizontally(tween(170, easing = FastOutSlowInEasing)) { exitDirection * it / 8 } + fadeOut(tween(140)),
                             modifier = Modifier.fillMaxSize()) {
-                            val transitionBlur by transition.animateFloat(transitionSpec = { tween(207, easing = FastOutSlowInEasing) }) { state ->
-                                if (smoothMaterial || entry != null || seamlessLyricEntry || state == EnterExitState.Visible) 0f else 8f
-                            }
-                            val pageTransitionBlur = coveredBlur + transitionBlur
                             Box(Modifier.fillMaxSize()
-                                .then(if (smoothMaterial || entry != null) Modifier else Modifier.graphicsLayer {
-                                    val radiusDp = if (index == pages.lastIndex - 1 && topEntry != null) {
-                                        8f * topEntry.progress.value.coerceIn(0f, 1f)
-                                    } else if (nestedSwipe) {
-                                        12f - 8f * (backState.gestureProgress / settings.maxBackProgress).coerceIn(0f, 1f)
-                                    } else {
-                                        pageTransitionBlur
-                                    }
-                                    renderEffect = if (radiusDp > .01f) {
-                                        val r = radiusDp.dp.toPx()
-                                        BlurEffect(r, r, TileMode.Clamp)
-                                    } else null
-                                })
                                 .then(
                                 if (isTop && entry == null && momentumOwner == (index to stackPage)) Modifier.momentumBackTransform(backState) else Modifier)) {
                                 SeamlessPageFrame(
@@ -1583,37 +1544,28 @@ private fun AnimatedMainTabs(
             // 出画页先保持不透明，等滑走大半再淡出，配合逐帧 blur 把交叠期糊掉，残影就看不出来了。
             // 与设置页压栈完全同一套：入场 252ms 滑 1/7 + 189ms 淡入，出场 240ms 滑 1/5 + 180ms 淡出。
             val enter = if (verticalTransition) {
-                slideInVertically(tween(252, easing = FastOutSlowInEasing)) { direction * it / 7 } +
-                    fadeIn(tween(189, easing = FastOutSlowInEasing))
+                slideInVertically(tween(180, easing = FastOutSlowInEasing)) { direction * it / 10 } +
+                    fadeIn(tween(140, easing = FastOutSlowInEasing))
             } else {
-                slideInHorizontally(tween(252, easing = FastOutSlowInEasing)) { direction * it / 7 } +
-                    fadeIn(tween(189, easing = FastOutSlowInEasing))
+                slideInHorizontally(tween(180, easing = FastOutSlowInEasing)) { direction * it / 10 } +
+                    fadeIn(tween(140, easing = FastOutSlowInEasing))
             }
             val exit = if (verticalTransition) {
-                slideOutVertically(tween(240, easing = FastOutSlowInEasing)) { -direction * it / 5 } +
-                    fadeOut(tween(180, easing = FastOutSlowInEasing))
+                slideOutVertically(tween(150, easing = FastOutSlowInEasing)) { -direction * it / 10 } +
+                    fadeOut(tween(120, easing = FastOutSlowInEasing))
             } else {
-                slideOutHorizontally(tween(240, easing = FastOutSlowInEasing)) { -direction * it / 5 } +
-                    fadeOut(tween(180, easing = FastOutSlowInEasing))
+                slideOutHorizontally(tween(150, easing = FastOutSlowInEasing)) { -direction * it / 10 } +
+                    fadeOut(tween(120, easing = FastOutSlowInEasing))
             }
             (enter togetherWith exit).using(SizeTransform(clip = true))
         },
         modifier = Modifier.fillMaxSize(),
         label = "mainTabNavigation",
     ) { visibleTab ->
-        val tabBlur by transition.animateFloat(transitionSpec = { tween(207, easing = FastOutSlowInEasing) }) { state ->
-            if (!transitionBlurEnabled || state == EnterExitState.Visible) 0f else 5f
-        }
         saveableTabs.SaveableStateProvider(visibleTab) {
             val compositeHome = mochi && visibleTab == BottomNavigationTab.ONLINE.ordinal
-            // Observe the animated radius in the layer so the page does not recompose each frame.
             Box(Modifier.fillMaxSize().graphicsLayer {
-                val radius = tabBlur.dp.toPx()
-                // The shell and glass sample one rasterized home tab. Keep the same layer
-                // while the outgoing tab is still visible during the slide and blur.
                 compositingStrategy = if (compositeHome) CompositingStrategy.Offscreen else CompositingStrategy.Auto
-                clip = radius > 0f
-                renderEffect = if (clip) BlurEffect(radius, radius, TileMode.Clamp) else null
             }) {
                 AuraWideCenteredBox(Modifier.fillMaxSize(), startInsetOverride = startInsetOverride) { content(visibleTab) }
             }

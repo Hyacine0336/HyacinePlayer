@@ -83,6 +83,57 @@ internal data class CutoutRingPlaybackSnapshot(
     val artworkUri: String?,
 )
 
+internal data class CutoutRingSchedule(
+    val pollIntervalMs: Long?,
+    val needsAudioLevel: Boolean,
+)
+
+/**
+ * Pure power-aware scheduling policy for the camera cutout ring.
+ * - Volume mode is strictly broadcast/event-driven (0 Hz polling).
+ * - Song progress polls at 3 Hz only while playing (0 Hz when paused).
+ * - Audio level taps PCM at 25 Hz only while playing or calibrating (0 Hz & tap off otherwise).
+ * - Sleep timer polls at 1 Hz only while a timer deadline is active.
+ */
+internal object CutoutRingPollingPolicy {
+    const val PROGRESS_POLL_MS = 333L
+    const val AUDIO_LEVEL_POLL_MS = 40L
+    const val SLEEP_TIMER_POLL_MS = 1_000L
+
+    fun resolve(
+        enabled: Boolean,
+        screenInteractive: Boolean,
+        activeSurface: Boolean,
+        hideForLandscape: Boolean,
+        content: CutoutRingContent,
+        isPlaying: Boolean,
+        calibrationPreview: Boolean,
+        sleepTimerActive: Boolean,
+    ): CutoutRingSchedule {
+        if (!enabled || !screenInteractive || !activeSurface || hideForLandscape) {
+            return CutoutRingSchedule(pollIntervalMs = null, needsAudioLevel = false)
+        }
+        return when (content) {
+            CutoutRingContent.VOLUME -> CutoutRingSchedule(pollIntervalMs = null, needsAudioLevel = false)
+            CutoutRingContent.SONG_PROGRESS -> CutoutRingSchedule(
+                pollIntervalMs = if (isPlaying) PROGRESS_POLL_MS else null,
+                needsAudioLevel = false,
+            )
+            CutoutRingContent.AUDIO_LEVEL -> {
+                val active = isPlaying || calibrationPreview
+                CutoutRingSchedule(
+                    pollIntervalMs = if (active) AUDIO_LEVEL_POLL_MS else null,
+                    needsAudioLevel = active,
+                )
+            }
+            CutoutRingContent.SLEEP_TIMER -> CutoutRingSchedule(
+                pollIntervalMs = if (sleepTimerActive) SLEEP_TIMER_POLL_MS else null,
+                needsAudioLevel = false,
+            )
+        }
+    }
+}
+
 internal data class CutoutRingRenderState(
     val visible: Boolean = false,
     val progress: Float = 0f,
@@ -118,6 +169,7 @@ class CutoutRingOverlayController(
 
     private var receiversRegistered = false
     private var tickJob: Job? = null
+    private var tempVolumeExpireJob: Job? = null
     private var coverExtractJob: Job? = null
     private var windowContext: Context? = null
     private var overlayWindowManager: WindowManager? = null
@@ -256,7 +308,12 @@ class CutoutRingOverlayController(
         val config = store.state.value
         if (config.enabled && config.content != CutoutRingContent.VOLUME && config.temporarilyShowVolume) {
             tempVolumeUntilMs = SystemClock.elapsedRealtime() + TEMP_VOLUME_DURATION_MS
-            ensureTickLoopIfNeeded()
+            tempVolumeExpireJob?.cancel()
+            tempVolumeExpireJob = scope.launch {
+                delay(TEMP_VOLUME_DURATION_MS)
+                refreshRenderState()
+                ensureTickLoopIfNeeded()
+            }
         }
     }
 
@@ -264,6 +321,10 @@ class CutoutRingOverlayController(
         val config = store.state.value
         if (!config.enabled) {
             app.effects.outputWaveform.levelEnabled = false
+            tempVolumeExpireJob?.cancel()
+            tempVolumeExpireJob = null
+            coverExtractJob?.cancel()
+            coverExtractJob = null
             stopTickLoop()
             unregisterReceivers()
             detachSystemOverlay()
@@ -283,33 +344,42 @@ class CutoutRingOverlayController(
         ensureTickLoopIfNeeded()
     }
 
-    private fun ensureTickLoopIfNeeded() {
-        val config = store.state.value
+    private fun currentSchedule(config: CutoutRingConfig): CutoutRingSchedule {
         val activeSurface = mutableSystemOverlayActive.value || mainActivityForeground
-        val shouldPoll = config.enabled && screenInteractive && activeSurface
-        val needsAudioLevel = shouldPoll && config.content == CutoutRingContent.AUDIO_LEVEL
-        app.effects.outputWaveform.levelEnabled = needsAudioLevel
+        val playback = PlaybackService.activeInstance?.currentCutoutRingPlayback() ?: uiPlaybackFallback
+        val isPlaying = playback?.isPlaying == true
+        val hideForLandscape = config.hideInLandscape && isCurrentDisplayLandscape() && !calibrationPreview
+        val sleepTimerActive = playbackPrefs.sleepDeadline > SystemClock.elapsedRealtime()
+        return CutoutRingPollingPolicy.resolve(
+            enabled = config.enabled,
+            screenInteractive = screenInteractive,
+            activeSurface = activeSurface,
+            hideForLandscape = hideForLandscape,
+            content = config.content,
+            isPlaying = isPlaying,
+            calibrationPreview = calibrationPreview,
+            sleepTimerActive = sleepTimerActive,
+        )
+    }
 
-        if (!shouldPoll) {
+    private fun ensureTickLoopIfNeeded() {
+        val schedule = currentSchedule(store.state.value)
+        app.effects.outputWaveform.levelEnabled = schedule.needsAudioLevel
+
+        if (schedule.pollIntervalMs == null) {
             stopTickLoop()
             return
         }
         if (tickJob?.isActive == true) return
         tickJob = scope.launch {
             while (true) {
+                val step = currentSchedule(store.state.value)
+                app.effects.outputWaveform.levelEnabled = step.needsAudioLevel
+                val delayMs = step.pollIntervalMs ?: break
                 refreshRenderState()
-                val currentConfig = store.state.value
-                val inTempVol = SystemClock.elapsedRealtime() < tempVolumeUntilMs
-                val delayMs = when {
-                    !currentConfig.enabled || !screenInteractive -> 500L
-                    inTempVol -> 80L
-                    currentConfig.content == CutoutRingContent.AUDIO_LEVEL -> 33L
-                    currentConfig.content == CutoutRingContent.SONG_PROGRESS -> 100L
-                    currentConfig.content == CutoutRingContent.SLEEP_TIMER -> 400L
-                    else -> 250L
-                }
                 delay(delayMs)
             }
+            app.effects.outputWaveform.levelEnabled = false
         }
     }
 
@@ -609,7 +679,7 @@ private class CutoutRingOverlayView(context: Context) : View(context) {
 
     init {
         setWillNotDraw(false)
-        setLayerType(LAYER_TYPE_SOFTWARE, null)
+        // minSdk 33+: BlurMaskFilter & Path strokes are natively hardware-accelerated.
     }
 
     private val frameRunnable = Runnable {
@@ -618,19 +688,19 @@ private class CutoutRingOverlayView(context: Context) : View(context) {
     }
 
     fun updateConfigAndLayout(nextConfig: CutoutRingConfig, nextLayout: CutoutRingLayout) {
-        val glowChanged = config.glowEnabled != nextConfig.glowEnabled
+        if (config == nextConfig && layout == nextLayout && !animating) return
         config = nextConfig
         layout = nextLayout
-        if (glowChanged) {
-            setLayerType(if (nextConfig.glowEnabled) LAYER_TYPE_SOFTWARE else LAYER_TYPE_HARDWARE, null)
-        }
         scheduleAnimation()
     }
 
     fun updateTarget(nextConfig: CutoutRingConfig, nextTarget: CutoutRingRenderState) {
-        if (config.glowEnabled != nextConfig.glowEnabled) {
-            setLayerType(if (nextConfig.glowEnabled) LAYER_TYPE_SOFTWARE else LAYER_TYPE_HARDWARE, null)
+        if (!nextTarget.visible && !target.visible && currentAlpha <= 0.002f && visibility == GONE) {
+            config = nextConfig
+            target = nextTarget
+            return
         }
+        if (nextConfig == config && nextTarget == target && !animating) return
         config = nextConfig
         target = nextTarget
         if (nextTarget.visible && visibility != VISIBLE) {
@@ -707,6 +777,12 @@ private class CutoutRingOverlayView(context: Context) : View(context) {
     }
 }
 
+private class InAppRingAnimState(initial: CutoutRingRenderState) {
+    var alpha = if (initial.visible) 1f else 0f
+    var progress = initial.progress
+    var color = initial.accentArgb
+}
+
 @Composable
 internal fun InAppCutoutRingOverlay() {
     val context = LocalContext.current
@@ -719,22 +795,24 @@ internal fun InAppCutoutRingOverlay() {
     val configuration = LocalConfiguration.current
     val density = LocalDensity.current.density
     val drawer = remember { CutoutRingDrawer() }
-
-    var displayedAlpha by remember { mutableFloatStateOf(if (target.visible) 1f else 0f) }
-    var displayedProgress by remember { mutableFloatStateOf(target.progress) }
-    var displayedColor by remember { mutableIntStateOf(target.accentArgb) }
+    val animState = remember { InAppRingAnimState(target) }
+    var drawnVisible by remember { androidx.compose.runtime.mutableStateOf(target.visible) }
+    var drawTick by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(target) {
+        if (target.visible) drawnVisible = true
         var lastNanos = 0L
         while (true) {
             val targetAlpha = if (target.visible) 1f else 0f
-            val alphaSettled = abs(displayedAlpha - targetAlpha) < 0.004f
-            val progressSettled = abs(displayedProgress - target.progress) < 0.0015f
-            val colorSettled = displayedColor == target.accentArgb
+            val alphaSettled = abs(animState.alpha - targetAlpha) < 0.004f
+            val progressSettled = abs(animState.progress - target.progress) < 0.0015f
+            val colorSettled = animState.color == target.accentArgb
             if (alphaSettled && progressSettled && colorSettled) {
-                displayedAlpha = targetAlpha
-                displayedProgress = target.progress
-                displayedColor = target.accentArgb
+                animState.alpha = targetAlpha
+                animState.progress = target.progress
+                animState.color = target.accentArgb
+                drawTick++
+                if (!target.visible && animState.alpha <= 0.003f) drawnVisible = false
                 break
             }
             withFrameNanos { frameNanos ->
@@ -743,16 +821,20 @@ internal fun InAppCutoutRingOverlay() {
                 lastNanos = frameNanos
                 val alphaRate = if (target.visible) 14f else 11f
                 val progressRate = if (target.fastTransition) 20f else 12f
-                displayedAlpha = expLerp(displayedAlpha, targetAlpha, alphaRate, dt)
-                displayedProgress = expLerp(displayedProgress, target.progress, progressRate, dt)
-                displayedColor = lerpArgb(displayedColor, target.accentArgb, 1f - exp(-10f * dt))
+                animState.alpha = expLerp(animState.alpha, targetAlpha, alphaRate, dt)
+                animState.progress = expLerp(animState.progress, target.progress, progressRate, dt)
+                animState.color = lerpArgb(animState.color, target.accentArgb, 1f - exp(-10f * dt))
+                drawTick++
             }
         }
     }
 
-    if (displayedAlpha <= 0.003f) return
+    if (!drawnVisible) return
 
     ComposeCanvas(modifier = Modifier.fillMaxSize()) {
+        // Read drawTick only in draw phase so animation frames never trigger recomposition.
+        drawTick
+        if (animState.alpha <= 0.003f) return@ComposeCanvas
         val screenWidthPx = size.width.roundToInt().coerceAtLeast(1)
         val ringLayout = computeCutoutRingLayout(config, screenWidthPx, density)
         // Touch configuration so rotation forces layout recomputation.
@@ -766,9 +848,9 @@ internal fun InAppCutoutRingOverlay() {
                 width = ringLayout.widthPx,
                 height = ringLayout.heightPx,
                 strokePx = ringLayout.strokePx,
-                progress = displayedProgress,
-                accentArgb = displayedColor,
-                alphaMultiplier = displayedAlpha,
+                progress = animState.progress,
+                accentArgb = animState.color,
+                alphaMultiplier = animState.alpha,
             )
         }
     }

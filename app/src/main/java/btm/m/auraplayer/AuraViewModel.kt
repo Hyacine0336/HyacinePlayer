@@ -144,7 +144,6 @@ class AuraViewModel(application: Application) : AndroidViewModel(application) {
     /** 播放页是否展开且处于前台；不可见时进度轮询放宽到 1s，避免后台空转。 */
     @Volatile internal var playerPageVisible: Boolean = false
     /** 模拟 AOD 期间页面画面静止，进度轮询同样放宽到 1s。 */
-    @Volatile internal var playerAodPolling: Boolean = false
     var queue by mutableStateOf<List<Song>>(emptyList()); private set
     var queueIndex by mutableIntStateOf(-1); private set
     /** 最近实际播放过的歌曲（最新在前，最多 30 首），供队列到头时上一首回退。 */
@@ -1642,7 +1641,7 @@ class AuraViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     val playbackActive = player.isPlaying ||
                         player.playbackState == androidx.media3.common.Player.STATE_BUFFERING
-                    val quietPolling = !playerPageVisible || playerAodPolling
+                    val quietPolling = !playerPageVisible
                     delay(
                         when {
                             quietPolling && playbackActive -> 1_000L

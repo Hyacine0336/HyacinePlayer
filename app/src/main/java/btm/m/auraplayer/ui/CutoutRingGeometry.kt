@@ -148,6 +148,13 @@ internal class CutoutRingDrawer {
         strokeJoin = Paint.Join.ROUND
     }
     private var lastGlowRadius = -1f
+    private var lastLeft = Float.NaN
+    private var lastTop = Float.NaN
+    private var lastRight = Float.NaN
+    private var lastBottom = Float.NaN
+    private var lastSmoothness = -1
+    private var lastClockwise = false
+    private var cachedTotalLength = 0f
 
     fun draw(
         canvas: Canvas,
@@ -169,16 +176,29 @@ internal class CutoutRingDrawer {
         val t = top + inset
         val r = (left + width - inset).coerceAtLeast(l + 1f)
         val b = (top + height - inset).coerceAtLeast(t + 1f)
+        val clockwise = config.direction == CutoutRingDirection.CLOCKWISE
 
-        buildCutoutRingPath(
-            outPath = fullPath,
-            left = l,
-            top = t,
-            right = r,
-            bottom = b,
-            cornerSmoothnessPercent = config.cornerSmoothness,
-            clockwise = config.direction == CutoutRingDirection.CLOCKWISE,
-        )
+        if (l != lastLeft || t != lastTop || r != lastRight || b != lastBottom ||
+            config.cornerSmoothness != lastSmoothness || clockwise != lastClockwise
+        ) {
+            buildCutoutRingPath(
+                outPath = fullPath,
+                left = l,
+                top = t,
+                right = r,
+                bottom = b,
+                cornerSmoothnessPercent = config.cornerSmoothness,
+                clockwise = clockwise,
+            )
+            pathMeasure.setPath(fullPath, false)
+            cachedTotalLength = pathMeasure.length
+            lastLeft = l
+            lastTop = t
+            lastRight = r
+            lastBottom = b
+            lastSmoothness = config.cornerSmoothness
+            lastClockwise = clockwise
+        }
 
         val cap = if (config.roundCap) Paint.Cap.ROUND else Paint.Cap.BUTT
         val baseOpacity = (config.opacityPercent / 100f).coerceIn(0.05f, 1f) * clampedAlpha
@@ -208,11 +228,9 @@ internal class CutoutRingDrawer {
         val targetPath: Path = if (clampedProgress >= 0.999f) {
             fullPath
         } else {
-            pathMeasure.setPath(fullPath, false)
-            val totalLen = pathMeasure.length
             progressPath.rewind()
-            if (totalLen > 0f) {
-                pathMeasure.getSegment(0f, totalLen * clampedProgress, progressPath, true)
+            if (cachedTotalLength > 0f) {
+                pathMeasure.getSegment(0f, cachedTotalLength * clampedProgress, progressPath, true)
             }
             progressPath
         }
