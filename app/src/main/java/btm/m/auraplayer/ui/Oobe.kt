@@ -146,7 +146,6 @@ internal fun OobeFlow(
     val context = LocalContext.current
     val isDark = MiuixTheme.colorScheme.background.luminance() < .5f
     val background = if (isDark) Color.Black else MiuixTheme.colorScheme.surface
-    val advancedMaterial = LocalAdvancedMaterialEnabled.current
 
     SideEffect {
         val activity = context as? MainActivity ?: return@SideEffect
@@ -164,25 +163,21 @@ internal fun OobeFlow(
     var completionVisit by remember { mutableIntStateOf(0) }
     var legalPage by remember { mutableStateOf<OobeLegalPage?>(null) }
     var agreementsAccepted by rememberSaveable { mutableStateOf(false) }
-    var navigatingForward by remember { mutableStateOf(true) }
     var predictiveHandoffDestination by remember { mutableStateOf<OobeDestination?>(null) }
 
     val go: (OobePage) -> Unit = { next ->
         if (next == OobePage.COMPLETE && page != OobePage.COMPLETE) completionVisit++
-        navigatingForward = next.ordinal >= page.ordinal
         predictiveHandoffDestination = null
         page = next
     }
     val canNavigateBack = page != OobePage.WELCOME || legalPage != null
     val navigateBack: () -> Unit = {
-        navigatingForward = false
         if (legalPage != null) legalPage = null else go(OobePage.entries[page.ordinal - 1])
     }
 
     val renderDestination: @Composable (OobeDestination) -> Unit = { destination ->
         destination.legalPage?.let { legal ->
             OobeLegalDocumentPage(legal) {
-                navigatingForward = false
                 predictiveHandoffDestination = null
                 legalPage = null
             }
@@ -197,7 +192,6 @@ internal fun OobeFlow(
                 accepted = agreementsAccepted,
                 back = { go(OobePage.PREPARATION) },
                 open = {
-                    navigatingForward = true
                     predictiveHandoffDestination = null
                     legalPage = it
                 },
@@ -218,13 +212,11 @@ internal fun OobeFlow(
 
     val currentDestination = OobeDestination(page, legalPage)
     val predictiveProgress = remember { Animatable(0f) }
-    val predictivePreviewBlur = remember { Animatable(14f) }
     var predictivePreview by remember { mutableStateOf<OobeDestination?>(null) }
     var predictiveSwipeEdge by remember { mutableIntStateOf(BackEventCompat.EDGE_LEFT) }
     var predictiveGestureActive by remember { mutableStateOf(false) }
 
     PredictiveBackHandler(enabled = canNavigateBack) { events ->
-        predictivePreviewBlur.snapTo(14f)
         predictivePreview = if (legalPage != null) {
             OobeDestination(page)
         } else {
@@ -237,26 +229,12 @@ internal fun OobeFlow(
                 predictiveProgress.snapTo(
                     event.progress.coerceAtMost(OOBE_PREDICTIVE_BACK_MAX_PROGRESS),
                 )
-                predictivePreviewBlur.snapTo(
-                    14f - 10f *
-                        (predictiveProgress.value / OOBE_PREDICTIVE_BACK_MAX_PROGRESS).coerceIn(0f, 1f),
-                )
             }
             val completionDuration = ((1f - predictiveProgress.value) * 240f).toInt().coerceAtLeast(1)
-            coroutineScope {
-                launch {
-                    predictiveProgress.animateTo(
-                        1f,
-                        tween(completionDuration, easing = FastOutSlowInEasing),
-                    )
-                }
-                launch {
-                    predictivePreviewBlur.animateTo(
-                        0f,
-                        tween(300, easing = FastOutSlowInEasing),
-                    )
-                }
-            }
+            predictiveProgress.animateTo(
+                1f,
+                tween(completionDuration, easing = FastOutSlowInEasing),
+            )
             val handoffDestination = predictivePreview
             navigateBack()
             predictiveHandoffDestination = handoffDestination
@@ -267,7 +245,6 @@ internal fun OobeFlow(
             predictiveGestureActive = false
             predictivePreview = null
             predictiveProgress.snapTo(0f)
-            predictivePreviewBlur.snapTo(14f)
         }
     }
 
@@ -276,7 +253,6 @@ internal fun OobeFlow(
         val swipeDirection = if (predictiveSwipeEdge == BackEventCompat.EDGE_LEFT) 1f else -1f
         if (predictiveGestureActive) {
             predictivePreview?.let { preview ->
-                val previewBlur = if (advancedMaterial) predictivePreviewBlur.value else 0f
                 Box(
                     Modifier
                         .fillMaxSize()
@@ -286,7 +262,9 @@ internal fun OobeFlow(
                             scaleY = scaleX
                             alpha = progress
                         }
-                        .then(if (previewBlur > 0.1f) Modifier.blur(previewBlur.dp) else Modifier),
+                        .hardwareTransitionBlur(enabled = LocalAdvancedMaterialEnabled.current, maxBlurDp = 8f) {
+                            (1f - progress) * 8f
+                        },
                 ) {
                     renderDestination(preview)
                 }
@@ -313,30 +291,30 @@ internal fun OobeFlow(
                         }
                         if (forward) {
                             (slideInHorizontally(
-                                animationSpec = tween(560, easing = FastOutSlowInEasing),
+                                animationSpec = tween(280, easing = FastOutSlowInEasing),
                                 initialOffsetX = { it / 7 },
-                            ) + fadeIn(tween(420)) + scaleIn(
-                                animationSpec = tween(560, easing = FastOutSlowInEasing),
+                            ) + fadeIn(tween(280, easing = FastOutSlowInEasing)) + scaleIn(
+                                animationSpec = tween(280, easing = FastOutSlowInEasing),
                                 initialScale = .985f,
                             )) togetherWith (slideOutHorizontally(
-                                animationSpec = tween(460, easing = FastOutSlowInEasing),
+                                animationSpec = tween(220, easing = FastOutSlowInEasing),
                                 targetOffsetX = { -it / 3 },
-                            ) + fadeOut(tween(360)) + scaleOut(
-                                animationSpec = tween(460, easing = FastOutSlowInEasing),
+                            ) + fadeOut(tween(220, easing = FastOutSlowInEasing)) + scaleOut(
+                                animationSpec = tween(220, easing = FastOutSlowInEasing),
                                 targetScale = .975f,
                             ))
                         } else {
                             (slideInHorizontally(
-                                animationSpec = tween(520, easing = FastOutSlowInEasing),
+                                animationSpec = tween(280, easing = FastOutSlowInEasing),
                                 initialOffsetX = { -it / 3 },
-                            ) + fadeIn(tween(380)) + scaleIn(
-                                animationSpec = tween(520, easing = FastOutSlowInEasing),
+                            ) + fadeIn(tween(280, easing = FastOutSlowInEasing)) + scaleIn(
+                                animationSpec = tween(280, easing = FastOutSlowInEasing),
                                 initialScale = .975f,
                             )) togetherWith (slideOutHorizontally(
-                                animationSpec = tween(420, easing = FastOutSlowInEasing),
+                                animationSpec = tween(220, easing = FastOutSlowInEasing),
                                 targetOffsetX = { it / 7 },
-                            ) + fadeOut(tween(320)) + scaleOut(
-                                animationSpec = tween(420, easing = FastOutSlowInEasing),
+                            ) + fadeOut(tween(220, easing = FastOutSlowInEasing)) + scaleOut(
+                                animationSpec = tween(220, easing = FastOutSlowInEasing),
                                 targetScale = .985f,
                             ))
                         }
@@ -345,22 +323,19 @@ internal fun OobeFlow(
                 label = "oobeNavigation",
                 modifier = Modifier.fillMaxSize().background(background),
             ) { destination ->
-                val navigationBlurRadius by transition.animateFloat(
-                    transitionSpec = { tween(520, easing = FastOutSlowInEasing) },
-                    label = "oobeNavigationBlur",
+                val advanced = LocalAdvancedMaterialEnabled.current
+                val blurState = transition.animateFloat(
+                    transitionSpec = { tween(260, easing = FastOutSlowInEasing) },
+                    label = "oobeHwBlur",
                 ) { state ->
-                    if (!advancedMaterial) 0f
-                    else if (navigatingForward) {
-                        if (state == EnterExitState.PostExit) 12f else 0f
-                    } else {
-                        if (state == EnterExitState.PreEnter) 12f else 0f
-                    }
+                    if (!advanced || state == EnterExitState.Visible) 0f else 6f
                 }
-                val appliedBlur = if (destination == predictiveHandoffDestination) 0f else navigationBlurRadius
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .then(if (appliedBlur > 0.1f) Modifier.blur(appliedBlur.dp) else Modifier),
+                        .hardwareTransitionBlur(enabled = advanced, maxBlurDp = 6f) {
+                            if (destination == predictiveHandoffDestination) 0f else blurState.value
+                        },
                 ) {
                     renderDestination(destination)
                 }

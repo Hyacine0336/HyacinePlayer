@@ -89,11 +89,7 @@ internal fun AppPage(
     val surface = MiuixTheme.colorScheme.surface
     val materialTint = topBarTint ?: surface
     val backdrop = rememberLayerBackdrop { drawRect(materialTint); drawContent() }
-    val progressiveRecording = if (!rasterizeBackdropContent) rememberMiuixLayerBackdrop {
-        drawRect(materialTint)
-        drawContent()
-    } else null
-    val progressiveBackdrop = progressiveRecording ?: rememberMiuixBackdropFromKyant(backdrop)
+    val progressiveBackdrop = rememberMiuixBackdropFromKyant(backdrop)
     // 只有「正常」模式且确实渲染了大标题的页面，Miuix 才会设置大标题收起范围；
     // 收缩/隐藏/小标题页没有大标题，不能依赖 heightOffsetLimit（切换模式后它还会残留旧值）。
     val usesLargeTitleCollapse = largeTitleVisible && !compactBar
@@ -144,7 +140,10 @@ internal fun AppPage(
         Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) { it() }
     }
     Scaffold(
-        modifier = Modifier.blur(coveredBlur),
+        modifier = Modifier.hardwareTransitionBlur(
+            enabled = LocalAdvancedMaterialEnabled.current,
+            maxBlurDp = 10f,
+        ) { coveredBlur.value },
         containerColor = ComposeColor.Transparent,
         floatingToolbar = floatingToolbar,
         floatingToolbarPosition = floatingToolbarPosition,
@@ -154,7 +153,7 @@ internal fun AppPage(
                 // 和必要的一行导航/操作按钮，页面内容整体上移补上空位。
                 val collapsedFraction = toolbarCollapseState.value
                 val topBarMaterialProgress by animateFloatAsState(
-                    collapsedFraction, tween(280, easing = FastOutSlowInEasing), label = "topBarMaterialProgress",
+                    collapsedFraction, tween(180, easing = FastOutSlowInEasing), label = "topBarMaterialProgress",
                 )
                 val hiddenTopBarContent: @Composable () -> Unit = {
                     Column(Modifier.fillMaxWidth().padding(start = railInset)) {
@@ -207,7 +206,7 @@ internal fun AppPage(
             } else {
             val collapsedFraction = toolbarCollapseState.value
             val topBarMaterialProgress by animateFloatAsState(
-                collapsedFraction, tween(280, easing = FastOutSlowInEasing), label = "topBarMaterialProgress",
+                collapsedFraction, tween(180, easing = FastOutSlowInEasing), label = "topBarMaterialProgress",
             )
             // 小标题与材质共用一个进度，缓入缓出，避免标题先跳出来、材质再跟上。
             val titleReveal = ((topBarMaterialProgress - 0.14f) / 0.52f).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
@@ -397,12 +396,15 @@ internal fun AppPage(
     ) { padding ->
         // Legacy pages already record their background above. A LayerBackdrop must
         // have a single writer; recording content into it too includes its readers.
-        val baseContentModifier = if (liteChrome) Modifier.fillMaxSize() else Modifier.fillMaxSize().then(
-            if (useLegacyTopBarBackdrop && pageBackground != null) Modifier else Modifier.layerBackdrop(backdrop)
-        )
+        val baseContentModifier = if (liteChrome || uiStyle == AppUiStyle.MATERIAL || !LocalAdvancedMaterialEnabled.current) {
+            Modifier.fillMaxSize()
+        } else {
+            Modifier.fillMaxSize().then(
+                if (useLegacyTopBarBackdrop && pageBackground != null) Modifier else Modifier.layerBackdrop(backdrop)
+            )
+        }
         val contentModifier = baseContentModifier
-        val backdropModifier = if (!liteChrome && recordProgressiveBackdrop && progressiveRecording != null) contentModifier.miuixLayerBackdrop(progressiveRecording)
-            else contentModifier
+        val backdropModifier = contentModifier
         Box(
             // Both the toolbar glass and the scroll-edge blur read the same list and artwork.
             when {

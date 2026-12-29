@@ -14,7 +14,6 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.Canvas
@@ -29,7 +28,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -540,9 +538,7 @@ private fun decimal(v: Double) = String.format(Locale.ROOT, "%.1f", v)
         onDispose { runCatching { context.unregisterReceiver(receiver) } }
     }
     val transition = updateTransition(state.fade, label = "audio-fade-setting")
-    val blur by transition.animateFloat(transitionSpec = { tween(220) }, label = "blur") { if (it) 0f else 8f }
     val usbTransition = updateTransition(state.usbExclusive, label = "audio-usb-exclusive-setting")
-    val usbBlur by usbTransition.animateFloat(transitionSpec = { tween(220) }, label = "usb-blur") { if (it) 0f else 8f }
     val usbBufferOptions = listOf(40, 100, 200)
     val usbBufferLabels = listOf(
         tr("audio_usb_buffer_low", "低延迟 (40 ms)"),
@@ -579,10 +575,8 @@ private fun decimal(v: Double) = String.format(Locale.ROOT, "%.1f", v)
                 store.audio(fade = it)
             }
             transition.AnimatedVisibility(visible = { it }, enter = fadeIn(tween(220)) + expandVertically(tween(220)), exit = fadeOut(tween(220)) + shrinkVertically(tween(220))) {
-                Box(Modifier.blur(blur.dp)) {
-                    SliderPreference(tr("audio_fade_duration", "播放/暂停淡入淡出时长"), state.fadeMs.toFloat(), 100f..3000f, "${state.fadeMs} ms", steps = 28, defaultValue = 600f) { value ->
-                        store.audio(ms = value.roundToInt())
-                    }
+                SliderPreference(tr("audio_fade_duration", "播放/暂停淡入淡出时长"), state.fadeMs.toFloat(), 100f..3000f, "${state.fadeMs} ms", steps = 28, defaultValue = 600f) { value ->
+                    store.audio(ms = value.roundToInt())
                 }
             }
             SwitchPreference(
@@ -784,8 +778,7 @@ private fun decimal(v: Double) = String.format(Locale.ROOT, "%.1f", v)
                 enter = fadeIn(tween(220)) + expandVertically(tween(220)),
                 exit = fadeOut(tween(220)) + shrinkVertically(tween(220)),
             ) {
-                Box(Modifier.blur(usbBlur.dp)) {
-                    Column {
+                Column {
                         GlassDropdownPreference(
                             title = tr("audio_usb_buffer_size", "USB 缓冲区大小"),
                             items = usbBufferLabels,
@@ -870,7 +863,6 @@ private fun decimal(v: Double) = String.format(Locale.ROOT, "%.1f", v)
                             store.audio(usbVolumeWidthScale = value.roundToInt())
                             store.previewUsbVolumeHud()
                         }
-                    }
                 }
             }
         } }

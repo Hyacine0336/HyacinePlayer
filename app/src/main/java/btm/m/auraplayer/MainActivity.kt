@@ -32,7 +32,7 @@ class MainActivity : ComponentActivity() {
         }
         mediaPlayerRequest = savedInstanceState?.getInt("mediaPlayerRequest", 0) ?: 0
         if (savedInstanceState == null) acceptMediaIntent(intent)
-        PlayerRefreshRateController.reapply(this)
+        btm.m.auraplayer.data.WindowRefreshRateCoordinator.ensureRegistered(this)
         setContent { AuraRoot(model) }
     }
     override fun onNewIntent(intent: Intent) {
@@ -43,7 +43,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         // 回前台时重新应用当前场景的刷新率偏好，避免被 ROM 降回 60Hz 后未恢复。
-        PlayerRefreshRateController.reapply(this)
+        btm.m.auraplayer.data.WindowRefreshRateCoordinator.ensureRegistered(this)
         // 回前台时校验登录态：Cookie 过期后能主动提示，而不是等接口 401 才显示空列表。
         model.validateSessions()
     }

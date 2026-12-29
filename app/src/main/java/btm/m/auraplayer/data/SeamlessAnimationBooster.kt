@@ -71,6 +71,11 @@ internal object SeamlessAnimationBooster {
         val activity = findActivity(view.context)
         val deadline = System.nanoTime() + durationMs * 1_000_000L
         if (activity != null) {
+            val fps = runCatching { activity.windowManager.defaultDisplay?.mode?.refreshRate ?: 120f }
+                .getOrDefault(120f)
+            if (fps > 0f) {
+                targetNanos = (1_000_000_000L / fps).toLong().coerceIn(5_000_000L, 16_666_666L)
+            }
             val previous = boostUntilByActivity[activity]
             boostUntilByActivity[activity] = if (previous == null) deadline else maxOf(previous, deadline)
             WindowRefreshRateCoordinator.setBoost(activity, true)

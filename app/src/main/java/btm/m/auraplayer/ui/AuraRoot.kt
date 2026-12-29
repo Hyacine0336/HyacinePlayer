@@ -149,8 +149,9 @@ fun AuraRoot(model: AuraViewModel) {
             AnimatedContent(
                 targetState = showOobe,
                 transitionSpec = {
-                    fadeIn(tween(240, easing = FastOutSlowInEasing)) togetherWith
-                        fadeOut(tween(180, easing = FastOutSlowInEasing))
+                    (fadeIn(tween(300, easing = FastOutSlowInEasing)) +
+                        scaleIn(tween(300, easing = FastOutSlowInEasing), initialScale = 0.985f)) togetherWith
+                        fadeOut(tween(220, easing = FastOutSlowInEasing))
                 },
                 label = "oobeRootTransition",
                 modifier = Modifier.fillMaxSize().background(surface),
@@ -206,7 +207,7 @@ private fun AuraSourceSwitchHost(model: AuraViewModel, content: @Composable () -
             Modifier
                 .fillMaxSize()
                 .graphicsLayer { alpha = 1f - 0.46f * progress }
-                .then(if (progress > 0.01f && !sourceSmooth) Modifier.blur((8f * progress).dp) else Modifier),
+                .hardwareTransitionBlur(enabled = !sourceSmooth, maxBlurDp = 8f) { progress * 8f },
         ) {
             content()
         }
@@ -625,13 +626,13 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
     SeamlessPredictiveBack(seamless.entries[pages.lastIndex], page != null && settings.predictive && !closing && !searchOwnsBack && !playerOpen,
         settings.maxBackProgress, dismissPage)
     val surface = MiuixTheme.colorScheme.surface
+    val needsShellBackdrop = !smoothMaterial &&
+        LocalAppUiStyle.current != AppUiStyle.MATERIAL &&
+        LocalAdvancedMaterialEnabled.current &&
+        isRuntimeShaderSupported()
     val backdrop = rememberLayerBackdrop { drawRect(surface); drawContent() }
-    val navigationBackdrop = if (
-        !smoothMaterial &&
-        (settings.navigation == NavigationStyle.HYPER_OS.preferenceValue || settings.homeSidebar.enabled) &&
-        LocalAdvancedMaterialEnabled.current && isRuntimeShaderSupported()
-    ) {
-        rememberMiuixLayerBackdrop { drawRect(surface); drawContent() }
+    val navigationBackdrop = if (needsShellBackdrop) {
+        rememberMiuixBackdropFromKyant(backdrop)
     } else null
     // Legacy ColorOS backdrop removed.
     val topEntry = seamless.entries[pages.lastIndex]
@@ -760,31 +761,27 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                     Modifier.fillMaxSize()
                 } else {
                     Modifier.fillMaxSize().graphicsLayer {
-                        // Keep page state, but stop rendering its blur/captures while
-                        // the fully opaque player covers the shell. Restore on drag.
                         val covered = playerExpansion >= 1f
                         alpha = if (covered) 0f else 1f
-                        // Read progress in the draw layer, without recomposing the whole page stack
-                        // for each spring/gesture frame. Clamp keeps the screen edges filled.
-                        val fullScreenBlurDp = (12f + settings.homeSidebar.fullScreenBlurOffset * 0.18f).coerceIn(0f, 28f)
+                        val fullScreenBlurDp = (10f + settings.homeSidebar.fullScreenBlurOffset * 0.12f).coerceIn(0f, 12f)
                         val sidebarBlur = if (settings.homeSidebar.backdropBlur) homeSidebarProgress * fullScreenBlurDp else 0f
-                        // 一镜展开/收起时恢复底层页面的渐变模糊；可在设置中关闭以降低绘制负载。
-                        // 半径随 playerExpansion 从 0 平滑增至迷你播放器材质的 80%，完全覆盖后停下。
                         val expansionBlur = if (settings.seamlessBackdropBlur) {
-                            playerTransitionBlurRadius(miniBlurRadius, playerExpansion)
+                            playerTransitionBlurRadius(miniBlurRadius, playerExpansion).value.coerceAtMost(10f)
                         } else {
-                            0.dp
+                            0f
                         }
-                        val radius = if (smoothMaterial) 0f else ((searchProgress * searchBlurDp + bannerOverviewProgress * 18f + sidebarBlur).dp + expansionBlur).toPx()
-                        renderEffect = if (!covered && radius > .01f) BlurEffect(radius, radius, TileMode.Clamp) else null
+                        val radiusDp = if (smoothMaterial) 0f else (searchProgress * searchBlurDp + bannerOverviewProgress * 10f + sidebarBlur + expansionBlur).coerceAtMost(12f)
+                        renderEffect = if (!covered && radiusDp > 0.4f) {
+                            HardwareBlurCache.get(radiusDp * density, maxPx = 12f * density)
+                        } else {
+                            null
+                        }
                     }
                 }
-                val pageBackdropModifier = if (bypassShellBackdropLayer) {
+                val pageBackdropModifier = if (bypassShellBackdropLayer || !needsShellBackdrop) {
                     Modifier.fillMaxSize()
                 } else {
                     Modifier.fillMaxSize().layerBackdrop(backdrop)
-                        .then(if (navigationBackdrop != null) Modifier.miuixLayerBackdrop(navigationBackdrop) else Modifier)
-                        .then(if (usesMochiGlass()) Modifier.graphicsLayer() else Modifier)
                 }
                 // Search samples the page after the fullscreen blur. Shell controls keep their original source.
                 // 播放器完全覆盖后直接短路页面栈绘制，不再遍历首页列表/横幅/背景层。
@@ -813,20 +810,6 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                     Modifier
                         .fillMaxSize()
                         .seamlessFreezeDraw(homeFrozenState, homeFreezeArmed, homeFreezeHolder)
-                        .then(if (smoothMaterial || (topEntry != null && pages.size == 1)) Modifier else Modifier.graphicsLayer {
-                            val radiusDp = when {
-                                // Seamless expansion uses a cheap dim scrim below instead of a
-                                // full-screen live blur every spring frame.
-                                topEntry != null && pages.size == 1 -> 0f
-                                rootBackGesture ->
-                                    12f - 8f * (backState.gestureProgress / settings.maxBackProgress).coerceIn(0f, 1f)
-                                else -> baseBlur
-                            }
-                            renderEffect = if (radiusDp > .01f) {
-                                val r = radiusDp.dp.toPx()
-                                BlurEffect(r, r, TileMode.Clamp)
-                            } else null
-                        })
                         .then(
                             if (settings.homeSidebar.enabled &&
                                 homeSwipeGesture != btm.m.auraplayer.data.SidebarSwipeGesture.DISABLED &&
@@ -1182,10 +1165,6 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                     val playerHide = ((playerExpansion - 0.08f) / 0.42f).coerceIn(0f, 1f)
                     val covered = playerHide >= 1f && searchProgress <= .001f && bannerOverviewProgress <= .001f && homeSidebarProgress <= .001f
                     alpha = if (covered) 0f else (1f - playerHide) * (1f - bannerOverviewProgress * 0.45f) * (1f - homeSidebarProgress * 0.25f)
-                    val fullScreenBlurDp = (12f + settings.homeSidebar.fullScreenBlurOffset * 0.18f).coerceIn(0f, 28f)
-                    val sidebarBlur = if (settings.homeSidebar.backdropBlur) homeSidebarProgress * fullScreenBlurDp else 0f
-                    val radius = if (smoothMaterial) 0f else (searchProgress * searchBlurDp + bannerOverviewProgress * 18f + sidebarBlur).dp.toPx()
-                    renderEffect = if (!covered && radius > .01f) BlurEffect(radius, radius, TileMode.Clamp) else null
                 }.drawWithContent {
                     if (playerExpansion < 0.50f || searchProgress > .001f || bannerOverviewProgress > .001f || homeSidebarProgress > .001f) drawContent()
                 },
@@ -1206,8 +1185,6 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                     Modifier
                         .fillMaxSize()
                         .graphicsLayer {
-                            val radius = if (smoothMaterial) 0f else (bannerOverviewProgress * 18f).dp.toPx()
-                            renderEffect = if (radius > .01f) BlurEffect(radius, radius, TileMode.Clamp) else null
                             alpha = 1f - bannerOverviewProgress * 0.35f
                         },
                 ) {

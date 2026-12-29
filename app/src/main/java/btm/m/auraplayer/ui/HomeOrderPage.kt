@@ -6,7 +6,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -29,7 +28,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -498,27 +496,21 @@ private fun HomeOrderCardRow(
             )
         }
         val hideTransition = updateTransition(!hidden, label = "hide_btn_$title")
-        val hideBlur by hideTransition.animateFloat(
-            transitionSpec = { tween(220, easing = FastOutSlowInEasing) },
-            label = "hide_btn_blur_$title",
-        ) { visible -> if (visible) 0f else 8f }
         hideTransition.AnimatedVisibility(
             visible = { it },
             enter = fadeIn(tween(220)) + scaleIn(tween(220), initialScale = 0.82f),
             exit = fadeOut(tween(200)) + scaleOut(tween(200), targetScale = 0.82f),
         ) {
-            Box(Modifier.blur(hideBlur.dp)) {
-                IconButton(
-                    onClick = onHide,
-                    modifier = Modifier.size(36.dp).clip(CircleShape),
-                ) {
-                    Image(
-                        imageVector = MiuixIcons.Symbol.Hide.toImageVector(),
-                        contentDescription = tr("hide", "隐藏"),
-                        modifier = Modifier.size(20.dp),
-                        colorFilter = ColorFilter.tint(hideIconColor),
-                    )
-                }
+            IconButton(
+                onClick = onHide,
+                modifier = Modifier.size(36.dp).clip(CircleShape),
+            ) {
+                Image(
+                    imageVector = MiuixIcons.Symbol.Hide.toImageVector(),
+                    contentDescription = tr("hide", "隐藏"),
+                    modifier = Modifier.size(20.dp),
+                    colorFilter = ColorFilter.tint(hideIconColor),
+                )
             }
         }
     }

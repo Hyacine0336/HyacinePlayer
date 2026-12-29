@@ -23,7 +23,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
@@ -266,16 +265,6 @@ private fun UnifiedFavoritesContent(
     )
 
     var tab by rememberSaveable(source) { mutableIntStateOf(0) }
-    val tabBlur = remember { Animatable(0f) }
-    var tabReady by remember(source) { mutableStateOf(false) }
-    LaunchedEffect(tab, source) {
-        if (!tabReady) {
-            tabReady = true
-        } else {
-            tabBlur.snapTo(7f)
-            tabBlur.animateTo(0f, tween(260, easing = FastOutSlowInEasing))
-        }
-    }
 
     Column(
         Modifier.fillMaxWidth().padding(horizontal = pageMargin),
@@ -421,19 +410,17 @@ private fun UnifiedFavoritesContent(
                     label = "favoriteTabContent",
                 ) { _ ->
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Box(Modifier.blur(tabBlur.value.dp)) {
-                            if (entries.isEmpty()) {
-                                FavoriteStateCard(
-                                    when (tab) {
-                                        0 -> tr("no_created_playlists", "暂无自建歌单")
-                                        1 -> tr("no_collected_playlists", "暂无收藏歌单")
-                                        else -> tr("no_saved_albums", "暂无收藏的专辑")
-                                    },
-                                    cardShape, container, showBorder, borderColor, navigationStyle, onClick = {},
-                                )
-                            } else {
-                                FavoriteGrid(entries, gridShape, gridRadius, container, showBorder, borderColor, navigationStyle, scrolling)
-                            }
+                        if (entries.isEmpty()) {
+                            FavoriteStateCard(
+                                when (tab) {
+                                    0 -> tr("no_created_playlists", "暂无自建歌单")
+                                    1 -> tr("no_collected_playlists", "暂无收藏歌单")
+                                    else -> tr("no_saved_albums", "暂无收藏的专辑")
+                                },
+                                cardShape, container, showBorder, borderColor, navigationStyle, onClick = {},
+                            )
+                        } else {
+                            FavoriteGrid(entries, gridShape, gridRadius, container, showBorder, borderColor, navigationStyle, scrolling)
                         }
                     }
                 }

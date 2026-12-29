@@ -70,11 +70,19 @@ internal object WindowRefreshRateCoordinator {
         apply(activity, state)
     }
 
+    /** Ensures the activity is registered and immediately applies highest same-resolution refresh rate. */
+    @Synchronized
+    fun ensureRegistered(activity: Activity?) {
+        if (activity == null) return
+        val state = states.getOrPut(activity) { State() }
+        apply(activity, state)
+    }
+
     /** Re-applies the already-known target after the window regains focus. */
     @Synchronized
     fun reapply(activity: Activity?) {
         if (activity == null) return
-        val state = states[activity] ?: return
+        val state = states.getOrPut(activity) { State() }
         apply(activity, state)
     }
 

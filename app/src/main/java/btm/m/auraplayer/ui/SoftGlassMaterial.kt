@@ -94,7 +94,7 @@ internal fun Modifier.softGlassSurface(
             alpha = (alpha * 0.78f).coerceIn(0f, 0.86f),
             thickness = 144f,
             refractionScale = 1.3f * refractionScale,
-            smallBlurRadius = preset.smallBlurRadius * blurScale,
+            smallBlurRadius = preset.smallBlurRadius * blurScale * 1.15f,
             bigBlurRadius = preset.bigBlurRadius * blurScale,
             innerColorMix = 0.68f,
             bodyDensity = 0.62f,
@@ -135,13 +135,6 @@ internal fun Modifier.softGlassSurface(
             )
         }
     }
-    val miuixBlurRadius = if (thick) 5.2f else 4.2f
-    val miuixBlur = if (blurScale == 0f) Modifier else Modifier.textureBlur(
-        backdrop = rememberMiuixBackdropSource(backdrop),
-        shape = shape,
-        blurRadius = miuixBlurRadius * blurScale,
-        noiseCoefficient = 0f,
-    )
     return this
         .materialSurfaceShadow(shape, surfaceShadow, shadowScale)
         .materialOptics(
@@ -151,7 +144,6 @@ internal fun Modifier.softGlassSurface(
             innerGlow = false,
             followLight = opticsFollowLight,
         )
-        .then(miuixBlur)
         .then(drawBackdrop(
             backdrop = source,
             shape = { shape },

@@ -60,8 +60,8 @@ import kotlin.math.sqrt
 // Open/close curves follow HyperChanger's seamless container expansion (also used by YJappV6):
 // 0.94/340 open, 0.96/390 close. Slightly softer than 0.99/620 so the card-to-page handoff
 // reads as one continuous surface instead of a quick snap.
-private const val SEAMLESS_OPEN_STIFFNESS = 340f
-private const val SEAMLESS_CLOSE_STIFFNESS = 390f
+private const val SEAMLESS_OPEN_STIFFNESS = 460f
+private const val SEAMLESS_CLOSE_STIFFNESS = 520f
 // Progress maps to a screen-sized rect. The default 0.01 threshold can snap tens of pixels.
 private const val SEAMLESS_VISIBILITY_THRESHOLD = .0002f
 private const val SEAMLESS_TILT_MAX_X = 5.0f
@@ -71,12 +71,12 @@ private const val SEAMLESS_CAMERA_DISTANCE = 8.5f
 
 /** 自定义速率：倍率越大弹簧刚度按平方放大，整体时长近似按 1/speed 缩放。 */
 private fun seamlessOpenSpec(speed: Float) = spring<Float>(
-    dampingRatio = .94f,
+    dampingRatio = .92f,
     stiffness = (SEAMLESS_OPEN_STIFFNESS * speed * speed).coerceIn(90f, 1600f),
     visibilityThreshold = SEAMLESS_VISIBILITY_THRESHOLD,
 )
 private fun seamlessCloseSpec(speed: Float) = spring<Float>(
-    dampingRatio = .96f,
+    dampingRatio = .94f,
     stiffness = (SEAMLESS_CLOSE_STIFFNESS * speed * speed).coerceIn(100f, 1800f),
     visibilityThreshold = SEAMLESS_VISIBILITY_THRESHOLD,
 )

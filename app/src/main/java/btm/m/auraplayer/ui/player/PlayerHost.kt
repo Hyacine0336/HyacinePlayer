@@ -11,7 +11,6 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.*
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -130,12 +129,6 @@ internal data class PlayerSurfaceStyle(
 )
 
 internal val LocalPlayerSurfaceStyle = staticCompositionLocalOf { PlayerSurfaceStyle() }
-
-private fun GraphicsLayerScope.setPlayerLayerBlur(radius: Dp) {
-    val pixels = radius.toPx()
-    clip = pixels > 0f
-    renderEffect = if (clip) BlurEffect(pixels, pixels, TileMode.Clamp) else null
-}
 
 /** 在图层阶段解析动态形状并读取状态，避免共享封面圆角在展开时停留在初始轮廓。 */
 private fun Modifier.playerDynamicClip(shape: () -> Shape): Modifier = graphicsLayer {
@@ -507,7 +500,7 @@ internal fun PlayerHost(model: AuraViewModel, backdrop: Backdrop, miniVisible: B
     val style = model.settings.value.navigation
     val colorStyle = LocalAuraColorStyle.current
     val playerBackdrop = rememberLayerBackdrop()
-    val miuixBackdrop = rememberMiuixBackdrop()
+    val miuixBackdrop = rememberMiuixBackdropSource(playerBackdrop)
     val isMaterialTheme = appearance.theme == PlayerTheme.MATERIAL
     val lyricThemeActiveOnScreen = appearance.lyricTheme != btm.m.auraplayer.playback.LyricTheme.BLUR && lyricsOpen && !queueOpen
     val effectivePlayerDark = appearance.resolveDarkTheme(dark) || lyricThemeActiveOnScreen
@@ -537,7 +530,6 @@ internal fun PlayerHost(model: AuraViewModel, backdrop: Backdrop, miniVisible: B
     val shareActive = lyricShareTransition?.active == true
     val shareProgress = if (shareActive) lyricShareTransition.progress.coerceIn(0f, 1f) else 0f
     val shareBgAlpha = if (shareActive) 1f - lyricShareSmoothStep(0f, .86f, shareProgress) else 1f
-    val shareBgBlur = if (shareActive) (shareProgress * 28f).dp else 0.dp
     var amMotionFile by remember(song.key, appearance.appleMusicAnimatedCover) {
         mutableStateOf(
             if (appearance.appleMusicAnimatedCover) {
@@ -667,8 +659,6 @@ internal fun PlayerHost(model: AuraViewModel, backdrop: Backdrop, miniVisible: B
         val exit = chromeExitProgress * (1f - expansion.value)
         alpha = hostAlpha * (1f - exit)
         translationY = (1f - hostAlpha) * 18.dp.toPx() + exit * chromeExitDistance.toPx()
-        val radius = (exit * 6f).dp.toPx()
-        renderEffect = if (radius > .01f) BlurEffect(radius, radius, TileMode.Clamp) else null
     }) {
         val screenWidth = maxWidth; val screenHeight = maxHeight
         val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -752,9 +742,9 @@ internal fun PlayerHost(model: AuraViewModel, backdrop: Backdrop, miniVisible: B
         val hideWhenCollapsed by remember(expansion, miniSurfaceVisible) {
             derivedStateOf { !miniSurfaceVisible && expansion.value <= .05f }
         }
-        val backgroundModifier = remember(morphProgress, shareBgAlpha, shareBgBlur, playerBackdrop, miuixBackdrop) {
+        val backgroundModifier = remember(morphProgress, shareBgAlpha, playerBackdrop) {
             Modifier.fillMaxSize().graphicsLayer { alpha = morphProgress.value * shareBgAlpha }
-                .blur(shareBgBlur).layerBackdrop(playerBackdrop).miuixLayerBackdrop(miuixBackdrop)
+                .layerBackdrop(playerBackdrop)
         }
         // Publish the actual morph, including drag/predictive back and cancelled gestures.
         // The shell blurs its own page layers so shared artwork/metadata stay sharp.
@@ -1143,11 +1133,6 @@ internal fun PlayerHost(model: AuraViewModel, backdrop: Backdrop, miniVisible: B
                     alpha = 1f - dock
                     scaleX = 1f - dock
                     scaleY = 1f - dock
-                    // dock 为 0 时也套 blur 会生成一个独立图层，按压光晕被裁成方块；
-                    // 只在真正需要模糊时才加。
-                    val blurPx = (dock * 8f).dp.toPx()
-                    clip = blurPx > .01f
-                    renderEffect = if (clip) BlurEffect(blurPx, blurPx, TileMode.Clamp) else null
                 }) {
                     PlayerButton(R.drawable.ic_player_next, tr("next_track", "下一首"), miniColor,
                         38.dp * .8f * .92f, 40.dp, model::next)
@@ -1313,7 +1298,6 @@ private fun FullPlayer(model: AuraViewModel, progress: Float, expansion: State<F
     val shareActive = shareTransition?.active == true
     val shareP = if (shareActive) shareTransition.progress.coerceIn(0f, 1f) else 0f
     val shareChromeAlpha = if (shareActive) 1f - lyricShareSmoothStep(0f, .82f, shareP) else 1f
-    val shareChromeBlur = if (shareActive) (shareP * 24f).dp else 0.dp
     BoxWithConstraints(Modifier.fillMaxSize()
         .pointerInput(Unit) {
             awaitPointerEventScope {
@@ -1614,7 +1598,6 @@ private class FullPlayerMetrics(
     val shareActive: Boolean,
     val shareP: Float,
     val shareChromeAlpha: Float,
-    val shareChromeBlur: Dp,
     val activeInk: Color,
     val secondaryInk: Color,
     val lyricInk: Color,
@@ -1864,7 +1847,6 @@ private fun rememberFullPlayerMetrics(
     val shareActive = shareTransition?.active == true
     val shareP = if (shareActive) shareTransition.progress.coerceIn(0f, 1f) else 0f
     val shareChromeAlpha = if (shareActive) 1f - lyricShareSmoothStep(0f, .82f, shareP) else 1f
-    val shareChromeBlur = if (shareActive) (shareP * 24f).dp else 0.dp
     val lyricVisual = remember(appearance.lyricTheme) { lyricThemeSpec(appearance.lyricTheme) }
     val lyricChromeBlend = if (appearance.lyricTheme == btm.m.auraplayer.playback.LyricTheme.BLUR) {
         0f
@@ -1937,7 +1919,6 @@ private fun rememberFullPlayerMetrics(
         shareActive = shareActive,
         shareP = shareP,
         shareChromeAlpha = shareChromeAlpha,
-        shareChromeBlur = shareChromeBlur,
         activeInk = activeInk,
         secondaryInk = secondaryInk,
         lyricInk = lyricInk,
@@ -1994,7 +1975,6 @@ private fun FullPlayerGlassCardLayer(
             .offset(glassCardRect.left, glassTop)
             .size(glassCardRect.width, glassCardRect.height)
             .graphicsLayer { this.alpha = if (m.coverflowActive) 0f else m.alpha * (1f - m.p) * m.shareChromeAlpha }
-            .blur(m.shareChromeBlur)
             .then(cardMaterial)
             .clip(RoundedCornerShape(30.dp))
             .drawWithContent {
@@ -2101,8 +2081,7 @@ private fun FullPlayerArtworkLayer(
                     scaleX = pausedScale * miniArtScale.value
                     scaleY = pausedScale * miniArtScale.value
                     this.alpha = miniArtFade.value * (1f - m.coverflowReveal) * m.shareChromeAlpha
-                }
-                .then(if (m.shareChromeBlur > 0.dp) Modifier.blur(m.shareChromeBlur, BlurredEdgeTreatment.Unbounded) else Modifier),
+                },
             radius = immCurTopStartRadius,
             topEndRadius = immCurTopEndRadius,
             bottomRadius = immCurBottomStartRadius,
@@ -2144,7 +2123,6 @@ private fun FullPlayerArtworkLayer(
                         .graphicsLayer {
                             this.alpha = immScrimStrength * m.shareChromeAlpha
                         }
-                        .blur(m.shareChromeBlur)
                         .background(
                             Brush.horizontalGradient(
                                 0f to Color.Transparent,
@@ -2165,7 +2143,6 @@ private fun FullPlayerArtworkLayer(
                         .graphicsLayer {
                             this.alpha = immScrimStrength * m.shareChromeAlpha
                         }
-                        .blur(m.shareChromeBlur)
                         .background(
                             Brush.verticalGradient(
                                 0f to Color.Transparent,
@@ -2250,8 +2227,7 @@ private fun FullPlayerArtworkLayer(
                     transformOrigin = TransformOrigin(0.5f, 0.5f)
                     scaleX = pausedScale * miniArtScale.value
                     scaleY = pausedScale * miniArtScale.value
-                }
-                .then(if (m.shareChromeBlur > 0.dp) Modifier.blur(m.shareChromeBlur, BlurredEdgeTreatment.Unbounded) else Modifier),
+                },
             radius = stageCoverHeroRadius,
             coverShapeProvider = sharedShapeProvider,
             onClick = { if (!m.shareActive && m.coverflowSharedVis > 0.5f) m.sharedClick() },
@@ -2317,7 +2293,6 @@ private fun FullPlayerCoverThemeStageLayer(
             .graphicsLayer {
                 val revealAlpha = metrics.stageRevealAlpha
                 alpha = revealAlpha * metrics.shareChromeAlpha
-                setPlayerLayerBlur(metrics.shareChromeBlur)
             }
     }
     val heroContentAlpha = remember { derivedStateOf { metrics.stageHeroContentAlpha } }
@@ -2411,7 +2386,6 @@ private fun FullPlayerChromeAndLyricsLayer(
             .graphicsLayer {
                 // 各控件组分别按波浪阈值淡入；外层只负责分享转场透明度。
                 this.alpha = m.shareChromeAlpha
-                setPlayerLayerBlur(m.shareChromeBlur)
             },
     ) {
         val handleBase = when {
@@ -2473,8 +2447,7 @@ private fun FullPlayerChromeAndLyricsLayer(
                     .graphicsLayer {
                         this.alpha = m.alpha * m.p * queueBlend
                         translationY = (1f - m.p) * 24.dp.toPx()
-                    }
-                    .blur(((1f - m.p) * 12f + queueBlend * (1f - queueBlend) * 20f).dp),
+                    },
             )
         }
         if (landscapeGeom != null) {
@@ -3082,7 +3055,6 @@ private fun FullPlayerMetadataAndActionsLayer(
                 val sharedMetaVis = if (m.usesStageDock) m.coverflowSharedVis else 1f
                 val landscapeMetaChrome = (if (landscapeGeom != null) 1f - e * p * (1f - m.controlsVisibility) else 1f) * sharedMetaVis
                 this.alpha = m.shareChromeAlpha * landscapeMetaChrome * tiledChromeAlpha
-                setPlayerLayerBlur(m.shareChromeBlur)
             },
     ) {
         Column(
@@ -3293,7 +3265,6 @@ private fun FullPlayerMetadataAndActionsLayer(
                         this.alpha = m.alpha * m.shareChromeAlpha * visScale
                         scaleX = 0.84f + 0.16f * visScale
                         scaleY = scaleX
-                        setPlayerLayerBlur(m.shareChromeBlur)
                     },
             )
         }
@@ -3315,7 +3286,6 @@ private fun FullPlayerMetadataAndActionsLayer(
                         this.alpha = m.alpha * m.shareChromeAlpha * moreVis * tiledChromeAlpha
                         scaleX = 1f - .08f * m.p
                         scaleY = scaleX
-                        setPlayerLayerBlur(m.shareChromeBlur)
                     },
             )
         }
@@ -3349,7 +3319,6 @@ private fun FullPlayerMetadataAndActionsLayer(
             onExpandedChange = onLyricMenuExpanded,
             modifier = Modifier.graphicsLayer {
                 this.alpha = m.alpha * m.p * m.controlsVisibility * m.shareChromeAlpha
-                setPlayerLayerBlur(m.shareChromeBlur)
             },
         )
     }
@@ -3896,11 +3865,6 @@ internal fun Cover(uri: String, modifier: Modifier, radius: Dp, bottomRadius: Dp
     val isGenerating = spatialActive && spatialState is SpatialCoverResolveState.Generating && mixVisual == null
     val generatingProgress = (spatialState as? SpatialCoverResolveState.Generating)?.progress ?: 0f
     val spatialAssets = (spatialState as? SpatialCoverResolveState.Ready)?.assets
-    val coverBlurDp by animateFloatAsState(
-        targetValue = if (isGenerating) 22f else 0f,
-        animationSpec = tween(durationMillis = if (isGenerating) 380 else 440, easing = FastOutSlowInEasing),
-        label = "spatialCoverComputeBlur",
-    )
     val progressOverlayAlpha by animateFloatAsState(
         targetValue = if (isGenerating) 1f else 0f,
         animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
@@ -3990,13 +3954,7 @@ internal fun Cover(uri: String, modifier: Modifier, radius: Dp, bottomRadius: Dp
             Box(
                 Modifier
                     .fillMaxSize()
-                    .then(
-                        if (coverBlurDp > 0.01f) {
-                            Modifier.playerDynamicClip(resolvedCoverShape).blur(coverBlurDp.dp, BlurredEdgeTreatment(coverShape))
-                        } else {
-                            Modifier
-                        },
-                    ),
+                    .graphicsLayer { alpha = 1f - 0.35f * progressOverlayAlpha },
             ) {
                 val advancedMaterial = btm.m.auraplayer.ui.LocalAdvancedMaterialEnabled.current
                 Box(
@@ -4320,11 +4278,11 @@ internal fun Cover(uri: String, modifier: Modifier, radius: Dp, bottomRadius: Dp
             val toReq = remember(mixVisual.toArtwork, context) {
                 if (mixVisual.toArtwork.isNotBlank()) ImageRequest.Builder(context).data(mixVisual.toArtwork.kugouArtworkAt(1024)).size(1600).precision(Precision.INEXACT).build() else null
             }
-            Box(Modifier.fillMaxSize().playerDynamicClip(resolvedCoverShape).graphicsLayer { alpha = fromAlpha }.blur((progress * 14f).dp)) {
+            Box(Modifier.fillMaxSize().playerDynamicClip(resolvedCoverShape).graphicsLayer { alpha = fromAlpha }) {
                 if (fromReq != null) AsyncImage(fromReq, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 else if (uri.isNotBlank()) AnimatedPlayerArtwork(uri, transitionKey, animation, animate, shape = coverShape, shapeProvider = resolvedCoverShape, placeholderBackgroundColor = placeholderColor)
             }
-            Box(Modifier.fillMaxSize().playerDynamicClip(resolvedCoverShape).graphicsLayer { alpha = toAlpha }.blur(((1f - progress) * 14f).dp)) {
+            Box(Modifier.fillMaxSize().playerDynamicClip(resolvedCoverShape).graphicsLayer { alpha = toAlpha }) {
                 if (toReq != null) AsyncImage(toReq, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }
         }
@@ -4424,8 +4382,8 @@ private fun QueueSwipeRow(
         Box(Modifier.fillMaxSize().background(ink.copy(alpha = if (progress > .001f) .08f + progress * .22f else 0f)), contentAlignment = Alignment.CenterEnd) {
             Box(Modifier.padding(end = 16.dp).size(38.dp).graphicsLayer {
                 scaleX = .72f + .28f * progress; scaleY = .72f + .28f * progress
-                alpha = progress; this.alpha = progress
-            }.blur(((1f - progress) * 8f).dp).clip(CircleShape).background(ink.copy(alpha = .22f)), contentAlignment = Alignment.Center) {
+                alpha = progress
+            }.clip(CircleShape).background(ink.copy(alpha = .22f)), contentAlignment = Alignment.Center) {
                 Image(MiuixIcons.Symbol.Delete.toImageVector(), tr("delete", "删除"), Modifier.size(21.dp), colorFilter = ColorFilter.tint(ink))
             }
         }
@@ -4809,7 +4767,7 @@ private fun MiniLyricLine(text: String, color: Color, fontSize: androidx.compose
         )
         return
     }
-    // 单行歌词：进出都是小幅上滑 + 柔和淡出，模糊只做轻微柔化。
+    // 单行歌词：进出都是小幅上滑 + 柔和淡出。
     // 位移过大会和整块淡入叠加，看起来像两个图层在互相推挤。
     AnimatedContent(
         targetState = text,
@@ -4819,10 +4777,6 @@ private fun MiniLyricLine(text: String, color: Color, fontSize: androidx.compose
         },
         label = "miniLyricLine",
     ) { line ->
-        val blur by transition.animateFloat(
-            transitionSpec = { tween(520, easing = FastOutSlowInEasing) },
-            label = "miniLyricBlur",
-        ) { state -> if (state == EnterExitState.Visible) 0f else 7f }
         Text(
             line,
             color = color,
@@ -4831,7 +4785,6 @@ private fun MiniLyricLine(text: String, color: Color, fontSize: androidx.compose
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.blur(blur.dp),
         )
     }
 }

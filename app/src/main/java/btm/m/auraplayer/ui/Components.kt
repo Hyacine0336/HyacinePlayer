@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.expandVertically
@@ -238,13 +239,17 @@ fun SwitchPreference(title: String, summary: String? = null, checked: Boolean, e
 @Composable
 fun BlurAnimatedVisibility(visible: Boolean, label: String, content: @Composable () -> Unit) {
     val transition = updateTransition(visible, label = label)
-    val blur by transition.animateFloat(transitionSpec = { tween(220) }, label = "blur") { if (it) 0f else 8f }
+    val blurState = transition.animateFloat(
+        transitionSpec = { tween(180, easing = FastOutSlowInEasing) },
+        label = "hwBlur",
+    ) { if (it) 0f else 5f }
+    val advanced = LocalAdvancedMaterialEnabled.current
     transition.AnimatedVisibility(
         visible = { it },
-        enter = fadeIn(tween(220)) + expandVertically(tween(220)),
-        exit = fadeOut(tween(220)) + shrinkVertically(tween(220)),
+        enter = fadeIn(tween(180, easing = FastOutSlowInEasing)) + expandVertically(tween(200, easing = FastOutSlowInEasing)),
+        exit = fadeOut(tween(140, easing = FastOutSlowInEasing)) + shrinkVertically(tween(180, easing = FastOutSlowInEasing)),
     ) {
-        Box(Modifier.blur(blur.dp)) {
+        Box(Modifier.hardwareTransitionBlur(enabled = advanced, maxBlurDp = 5f) { blurState.value }) {
             content()
         }
     }
