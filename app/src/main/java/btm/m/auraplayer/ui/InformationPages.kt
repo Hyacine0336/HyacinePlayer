@@ -73,7 +73,7 @@ fun AboutPage(
             item {
                 SeamlessCard(Modifier.fillMaxWidth(), cornerRadius = 22.5.dp, colors = aboutCardColors()) {
                     Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Image(painterResource(R.drawable.about_logo), "HyacinePlayer", Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.Crop)
+                        AuraBrandIcon(Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)))
                         Column(Modifier.padding(start = 14.dp).weight(1f)) {
                             Text("HyacinePlayer", style = MiuixTheme.textStyles.body1, fontWeight = FontWeight.Bold)
                             Text(tr("about_tagline", "本地与酷狗概念版音乐播放器"), style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.padding(top = 3.dp))
@@ -113,16 +113,31 @@ fun AboutPage(
 }
 
 @Composable
+private fun AuraBrandIcon(modifier: Modifier = Modifier) {
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Image(
+            painterResource(R.drawable.ic_launcher_background),
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Crop,
+        )
+        Image(
+            painterResource(R.drawable.ic_auraplayer_foreground),
+            contentDescription = "HyacinePlayer",
+            modifier = Modifier.fillMaxSize(0.76f),
+            contentScale = ContentScale.Fit,
+        )
+    }
+}
+
+@Composable
 private fun AboutBrandHeader(onLogoClick: () -> Unit, onVersionClick: () -> Unit) {
     Column(
         Modifier.fillMaxWidth().padding(top = 28.dp, bottom = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Image(
-            painterResource(R.drawable.about_logo),
-            "HyacinePlayer",
+        AuraBrandIcon(
             Modifier.size(94.dp).clip(RoundedCornerShape(26.dp)).clickable { onLogoClick() },
-            contentScale = ContentScale.Crop,
         )
         Text(
             "HyacinePlayer",

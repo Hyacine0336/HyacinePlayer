@@ -1410,13 +1410,6 @@ private fun FullPlayer(model: AuraViewModel, progress: Float, expansion: State<F
             }
         }
         .playerDismissGesture(swipeEnabled, p > .5f, headerBottom, onSwipeStart, onSwipeDelta, onSwipeRelease, onSwipeCancel)
-        .playerHorizontalPageGesture(
-            enabled = swipeEnabled && !collapsed && !coverflowForced,
-            currentPageOffset = pageOffset,
-            onStart = onHorizontalSwipeStart,
-            onUpdate = onHorizontalSwipeDelta,
-            onEnd = onHorizontalSwipeEnd,
-        )
         .clickable(indication = null, interactionSource = remember { MutableInteractionSource() },
             enabled = collapsed, onClick = onExpand)) {
         var landscapeIdle by remember { mutableStateOf(false) }
@@ -1606,6 +1599,22 @@ private fun FullPlayer(model: AuraViewModel, progress: Float, expansion: State<F
             )
         }
 
+        Box(
+            Modifier
+                .fillMaxSize()
+                .playerHorizontalPageGesture(
+                    enabled = swipeEnabled && !collapsed && !coverflowForced && !m.landscape,
+                    currentPageOffset = pageOffset,
+                    shouldIgnoreDown = { pos ->
+                        val topPx = with(density) { (m.seekY - 24.dp).toPx() }
+                        val botPx = with(density) { (m.seekY + 58.dp).toPx() }
+                        pos.y in topPx..botPx
+                    },
+                    onStart = onHorizontalSwipeStart,
+                    onUpdate = onHorizontalSwipeDelta,
+                    onEnd = onHorizontalSwipeEnd,
+                ),
+        ) {
         FullPlayerMetadataAndActionsLayer(
             m = m,
             miniMetrics = miniMetrics,
@@ -1628,6 +1637,7 @@ private fun FullPlayer(model: AuraViewModel, progress: Float, expansion: State<F
             onMore = onMore,
             onLyricMenuExpanded = onLyricMenuExpanded,
         )
+        }
     }
 }
 
@@ -2905,6 +2915,7 @@ private fun FullPlayerChromeAndLyricsLayer(
                             it.position(model.position, model.playing)
                             it.requestRedraw()
                             it.doubleTapSeek = appearance.lyricDoubleTapSeek
+                            it.allowParentHorizontalSwipe = landscapeGeom == null
                             it.onSeek = model::seekTo
                             it.onLongPress = { index -> openSharePage(index, it.rowBoundsInWindow(index)?.toComposeRect(), it.viewportBoundsInWindow().toComposeRect()) }
                             it.keepScreenOn = appearance.keepLyricsAwake && active && lyricsOpen

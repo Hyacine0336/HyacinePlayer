@@ -19,61 +19,70 @@ internal object PlayerDismissGesture {
 /**
  * 竖屏全屏播放器三页横向滑动手势：
  * 播放列表（-1f）| 封面（0f）| 歌词（+1f）。
- * 仅在明确横向滑动且未被子组件（如队列滑动删除/进度条）消费时接管。
+ * 在 PointerEventPass.Initial 观察横向滑动，避免 AndroidView(PlayerLyricView) 或队列行吞掉手势；
+ * 仅在明确横向滑动且不在忽略区（如进度条、横屏模式）时接管并取消子组件手势。
  */
+@Composable
 internal fun Modifier.playerHorizontalPageGesture(
     enabled: Boolean,
     currentPageOffset: () -> Float,
+    shouldIgnoreDown: (Offset) -> Boolean = { false },
     onStart: () -> Unit,
     onUpdate: (Float) -> Unit,
     onEnd: (targetPage: Int, velocityPage: Float) -> Unit,
-): Modifier = if (!enabled) this else pointerInput(Unit) {
-    val touchSlop = viewConfiguration.touchSlop
-    awaitEachGesture {
-        val down = awaitFirstDown(requireUnconsumed = false)
-        var lockedHorizontal = false
-        var rejectedVertical = false
-        val startOffset = currentPageOffset().coerceIn(-1f, 1f)
-        val widthPx = size.width.toFloat().coerceAtLeast(1f)
-        val velocityTracker = androidx.compose.ui.input.pointer.util.VelocityTracker()
-        velocityTracker.addPosition(down.uptimeMillis, down.position)
-        try {
-            while (true) {
-                val event = awaitPointerEvent(PointerEventPass.Main)
-                val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                if (!change.pressed) break
-                val totalDx = change.position.x - down.position.x
-                val totalDy = change.position.y - down.position.y
-                velocityTracker.addPosition(change.uptimeMillis, change.position)
-                if (!lockedHorizontal && !rejectedVertical) {
-                    if (change.isConsumed && kotlin.math.abs(totalDx) > touchSlop * 0.5f) {
-                        rejectedVertical = true
-                    } else if (kotlin.math.abs(totalDy) > touchSlop && kotlin.math.abs(totalDy) > kotlin.math.abs(totalDx)) {
-                        rejectedVertical = true
-                    } else if (kotlin.math.abs(totalDx) > touchSlop && kotlin.math.abs(totalDx) > kotlin.math.abs(totalDy) * 1.25f) {
-                        lockedHorizontal = true
-                        onStart()
+): Modifier {
+    val pageOffsetState by rememberUpdatedState(currentPageOffset)
+    val ignoreDownState by rememberUpdatedState(shouldIgnoreDown)
+    val startState by rememberUpdatedState(onStart)
+    val updateState by rememberUpdatedState(onUpdate)
+    val endState by rememberUpdatedState(onEnd)
+    return if (!enabled) this else pointerInput(enabled) {
+        val touchSlop = viewConfiguration.touchSlop
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            if (ignoreDownState(down.position)) return@awaitEachGesture
+            var lockedHorizontal = false
+            var rejectedVertical = false
+            val startOffset = pageOffsetState().coerceIn(-1f, 1f)
+            val widthPx = size.width.toFloat().coerceAtLeast(1f)
+            val velocityTracker = VelocityTracker()
+            velocityTracker.addPosition(down.uptimeMillis, down.position)
+            try {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    if (!change.pressed) break
+                    val totalDx = change.position.x - down.position.x
+                    val totalDy = change.position.y - down.position.y
+                    velocityTracker.addPosition(change.uptimeMillis, change.position)
+                    if (!lockedHorizontal && !rejectedVertical) {
+                        if (kotlin.math.abs(totalDy) > touchSlop && kotlin.math.abs(totalDy) >= kotlin.math.abs(totalDx)) {
+                            rejectedVertical = true
+                        } else if (kotlin.math.abs(totalDx) > touchSlop && kotlin.math.abs(totalDx) > kotlin.math.abs(totalDy) * 1.25f) {
+                            lockedHorizontal = true
+                            startState()
+                        }
+                    }
+                    if (lockedHorizontal) {
+                        change.consume()
+                        // 右滑（totalDx > 0）前往左侧播放列表（-1f）；左滑（totalDx < 0）前往右侧歌词（+1f）。
+                        updateState((startOffset - totalDx / widthPx).coerceIn(-1f, 1f))
                     }
                 }
+            } finally {
                 if (lockedHorizontal) {
-                    change.consume()
-                    // 右滑（totalDx > 0）前往左侧播放列表（-1f）；左滑（totalDx < 0）前往右侧歌词（+1f）。
-                    onUpdate((startOffset - totalDx / widthPx).coerceIn(-1f, 1f))
+                    val vxPx = velocityTracker.calculateVelocity().x
+                    val velocityPage = -vxPx / widthPx
+                    val nowOffset = pageOffsetState().coerceIn(-1f, 1f)
+                    val anchor = startOffset.let { kotlin.math.round(it).toInt().coerceIn(-1, 1) }
+                    val delta = nowOffset - anchor
+                    val target = when {
+                        velocityPage > 1.25f || delta > 0.22f -> (anchor + 1).coerceAtMost(1)
+                        velocityPage < -1.25f || delta < -0.22f -> (anchor - 1).coerceAtLeast(-1)
+                        else -> anchor
+                    }
+                    endState(target, velocityPage)
                 }
-            }
-        } finally {
-            if (lockedHorizontal) {
-                val vxPx = velocityTracker.calculateVelocity().x
-                val velocityPage = -vxPx / widthPx
-                val nowOffset = currentPageOffset().coerceIn(-1f, 1f)
-                val anchor = startOffset.let { kotlin.math.round(it).toInt().coerceIn(-1, 1) }
-                val delta = nowOffset - anchor
-                val target = when {
-                    velocityPage > 1.25f || delta > 0.22f -> (anchor + 1).coerceAtMost(1)
-                    velocityPage < -1.25f || delta < -0.22f -> (anchor - 1).coerceAtLeast(-1)
-                    else -> anchor
-                }
-                onEnd(target, velocityPage)
             }
         }
     }
