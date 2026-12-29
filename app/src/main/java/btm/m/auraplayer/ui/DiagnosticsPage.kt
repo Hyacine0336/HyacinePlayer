@@ -148,12 +148,12 @@ fun DiagnosticsPage(
                 Preference(
                     title = tr("aura_mix_export_log", "导出混音测试日志"),
                     summary = if (mixDiagExporting) tr("aura_mix_export_log_busy", "正在生成日志…")
-                    else tr("aura_mix_export_log_summary", "导出重叠混音、回退、就绪闸门与换源的诊断日志，可发送到微信、QQ 或保存为文件"),
+                    else tr("aura_mix_export_log_summary", "导出重叠混音、回退和换源的诊断日志，可分享或保存为文件"),
                     enabled = !mixDiagExporting,
                 ) { exportAuraMixLog() }
                 Preference(
                     title = tr("aura_mix_clear_log", "清空混音测试日志"),
-                    summary = tr("aura_mix_clear_log_summary", "删除已记录的混音诊断日志，便于重新进行一次干净的真机测试"),
+                    summary = tr("aura_mix_clear_log_summary", "清除已记录的混音日志，方便重新测试"),
                 ) {
                     AuraMixDiag.clear(context)
                     Toast.makeText(context, "混音测试日志已清空", Toast.LENGTH_SHORT).show()
@@ -164,11 +164,11 @@ fun DiagnosticsPage(
             Group(tr("diag_group_playback", "播放与性能")) {
                 Preference(
                     title = tr("performance_monitor", "性能统计"),
-                    summary = tr("performance_monitor_summary", "查看帧率、全局卡顿、音频、内存与温控数据，并导出诊断快照"),
+                    summary = tr("performance_monitor_summary", "查看帧率、卡顿、音频、内存和温度数据，支持导出快照"),
                 ) { open("performance_monitor") }
                 Preference(
                     title = tr("crash_logs", "崩溃日志"),
-                    summary = tr("crash_logs_summary", "最近异常退出的时间、机型与异常堆栈会自动保存在本机，可在这里查看或清空"),
+                    summary = tr("crash_logs_summary", "最近异常退出的时间、机型和堆栈会自动保存在本机，可随时查看或清空"),
                 ) { open("crash_logs") }
             }
         }
@@ -176,7 +176,7 @@ fun DiagnosticsPage(
             Group(tr("diag_group_backup", "设置备份")) {
                 Preference(
                     title = tr("export_settings", "导出设置"),
-                    summary = tr("export_settings_summary", "保存为 JSON 备份，可在主线与 mi 支线之间迁移外观、播放、歌词、音效、背屏等设置"),
+                    summary = tr("export_settings_summary", "保存为 JSON 文件，方便备份或导入外观、播放、歌词和音效设置"),
                 ) { exportSettingsLauncher.launch(SettingsBackup.suggestedFileName()) }
                 Preference(
                     title = tr("import_settings", "导入设置"),
@@ -188,7 +188,7 @@ fun DiagnosticsPage(
             WindowDialog(
                 show = pendingImportText != null,
                 title = tr("import_settings_confirm_title", "导入设置？"),
-                summary = tr("import_settings_confirm_summary", "将覆盖当前备份范围内的设置。不会导入账号登录、API 密钥、歌曲库和播放队列，导入后需要重启应用生效。"),
+                summary = tr("import_settings_confirm_summary", "将覆盖当前备份范围内的设置。不会导入账号登录、密钥、歌曲库和播放队列，导入后需要重启应用生效。"),
                 onDismissRequest = { pendingImportText = null },
             ) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {

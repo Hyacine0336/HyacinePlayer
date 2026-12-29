@@ -113,7 +113,7 @@ fun LyricsSettingsPage(
                         summary = when {
                             !state.superLyricEnabled -> tr(
                                 "super_lyric_disabled_summary",
-                                "关闭后不再向 SuperLyric 推送歌词",
+                                "开启后会把当前歌词推送给 SuperLyric 模块，方便在状态栏等位置显示；关闭后停止推送",
                             )
                             superLyricStatus.state == btm.m.auraplayer.playback.SuperLyricPublishState.PUBLISHED -> {
                                 val ver = if (superLyricStatus.serverApiVersion > 0) "v${superLyricStatus.serverApiVersion}" else "兼容模式"
@@ -122,12 +122,12 @@ fun LyricsSettingsPage(
                             }
                             superLyricStatus.available -> {
                                 val ver = if (superLyricStatus.serverApiVersion > 0) "v${superLyricStatus.serverApiVersion}" else "兼容模式"
-                                tr("super_lyric_ready_summary", "SuperLyric 服务就绪（%s），播放歌曲时自动同步整首歌词")
+                                tr("super_lyric_ready_summary", "已检测到 SuperLyric 服务（%s），放歌时会自动同步歌词给状态栏等位置")
                                     .format(ver)
                             }
                             else -> tr(
                                 "super_lyric_unavailable_summary",
-                                "已开启（未检测到 SuperLyric 服务端，安装启用后将自动推送）",
+                                "已开启，但没检测到 SuperLyric 服务；安装并启用模块后会自动推送歌词",
                             )
                         },
                         checked = state.superLyricEnabled,
@@ -142,12 +142,12 @@ fun LyricsSettingsPage(
                             summary = if (islandConfig.enabled) {
                                 tr(
                                     "island_lyrics_entry_enabled_summary",
-                                    "已开启，点击配置摘要态图标、展开样式与 Shizuku 限制绕过",
+                                    "已开启：在小米超级岛显示实时歌词。点这里调整收起态图标、展开样式和 Shizuku 绕过",
                                 )
                             } else {
                                 tr(
                                     "island_lyrics_entry_summary",
-                                    "在小米超级岛同步显示实时歌词，支持摘要态图标、展开卡片与可选 Shizuku 绕过",
+                                    "在小米超级岛上实时显示歌词，可自定义收起图标、展开卡片，也能选配 Shizuku 绕过系统限制",
                                 )
                             },
                         ) { open("island_lyrics") }

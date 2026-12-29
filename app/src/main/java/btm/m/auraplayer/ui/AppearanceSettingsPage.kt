@@ -135,8 +135,8 @@ fun AppearanceSettingsPage(
         item(key = "appearance_theme") {
             Group(tr("theme", "主题与风格")) {
                 val styleOptions = listOf(
-                    tr("style_hyper", "HyperOS（遵循 MiuiX 规范）"),
-                    tr("style_material", "Material（Google 风格）"),
+                    tr("style_hyper", "HyperOS（MiuiX 风格）"),
+                    tr("style_material", "Material 3（Google 风格）"),
                 )
                 val styleValues = listOf("hyper", "material")
                 GlassDropdownPreference(

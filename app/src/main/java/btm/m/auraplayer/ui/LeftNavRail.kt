@@ -13,8 +13,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -378,6 +380,8 @@ private fun RailMiniCapsule(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MiuixTheme.colorScheme
+    val isMaterial = LocalAppUiStyle.current == AppUiStyle.MATERIAL || navigationStyle == "material"
+    val m3Scheme = if (isMaterial) rememberActiveExpressiveScheme() else null
     val shape = RoundedCornerShape(thickness / 2)
     val coverSize = (thickness - 18.dp * scale).coerceAtLeast(16.dp * scale)
 
@@ -387,12 +391,20 @@ private fun RailMiniCapsule(
             .height(length)
             .then(Modifier.onGloballyPositioned { anchor(it.boundsInWindow()) })
             .clip(shape)
-            .miniPlayerMaterial(
-                backdrop = backdrop,
-                style = navigationStyle,
-                shape = shape,
-                expansion = 0f,
-                navigationBackdrop = navigationBackdrop,
+            .then(
+                if (m3Scheme != null) {
+                    Modifier
+                        .background(m3Scheme.surfaceContainerHigh, shape)
+                        .border(BorderStroke(1.dp, m3Scheme.outlineVariant.copy(alpha = 0.45f)), shape)
+                } else {
+                    Modifier.miniPlayerMaterial(
+                        backdrop = backdrop,
+                        style = navigationStyle,
+                        shape = shape,
+                        expansion = 0f,
+                        navigationBackdrop = navigationBackdrop,
+                    )
+                },
             )
             .clickable(onClick = onOpenPlayer),
         contentAlignment = Alignment.Center,
@@ -521,6 +533,7 @@ private fun RailSearchOrb(
             .then(Modifier.onGloballyPositioned { anchor(it.boundsInWindow()) }),
         contentAlignment = Alignment.Center,
     ) {
+        val isMaterial = LocalAppUiStyle.current == AppUiStyle.MATERIAL || navigationStyle == "material"
         SearchRoundButton(
             backdrop = backdrop,
             size = size,
@@ -529,7 +542,7 @@ private fun RailSearchOrb(
             navigationStyle = navigationStyle,
             icon = appleMusicTabIcon(4),
             miuixBackdrop = navigationBackdrop,
-            forceSoftSurface = LocalAdvancedMaterialEnabled.current,
+            forceSoftSurface = !isMaterial && LocalAdvancedMaterialEnabled.current,
             onClick = onClick,
         )
     }
@@ -561,14 +574,16 @@ private fun RailTabStrip(
     val length = slot * tabs.size
     val shape = RoundedCornerShape(thickness / 2)
     val material = rememberModuleNavigationMaterial(NavigationStyle.HYPER_OS.preferenceValue)
+    val isMaterial = LocalAppUiStyle.current == AppUiStyle.MATERIAL || navigationStyle == "material"
+    val m3Scheme = if (isMaterial) rememberActiveExpressiveScheme() else null
     val dark = scheme.surface.luminance() < .5f
-    val accent = scheme.primary
-    val unselected = scheme.onBackground.copy(alpha = .72f)
+    val accent = m3Scheme?.onSecondaryContainer ?: scheme.primary
+    val unselected = m3Scheme?.onSurfaceVariant ?: scheme.onBackground.copy(alpha = .72f)
     val alive = navigationStyle == NavigationStyle.ALIVE.preferenceValue
     val smoothStyle = navigationStyle == NavigationStyle.SMOOTH.preferenceValue
     val aliveMaterial = rememberAliveMaterial()
-    val indicatorFill = GlassNavigationBarDefaults.indicatorColor()
-    val indicatorPressed = GlassNavigationBarDefaults.indicatorPressedColor()
+    val indicatorFill = m3Scheme?.secondaryContainer ?: GlassNavigationBarDefaults.indicatorColor()
+    val indicatorPressed = m3Scheme?.secondaryContainer?.copy(alpha = 0.86f) ?: GlassNavigationBarDefaults.indicatorPressedColor()
 
     val tabIds = remember(tabs) { tabs.map { it.ordinal } }
     val labels = remember(tabs) { tabs.map { bottomNavigationTabLabel(it) } }
@@ -623,7 +638,11 @@ private fun RailTabStrip(
             .width(thickness)
             .height(length)
             .then(
-                if (smoothStyle) {
+                if (m3Scheme != null) {
+                    Modifier
+                        .background(m3Scheme.surfaceContainer, shape)
+                        .border(BorderStroke(1.dp, m3Scheme.outlineVariant.copy(alpha = 0.45f)), shape)
+                } else if (smoothStyle) {
                     // 流畅材质：纯色半透明条，无实时模糊采样、无阴影/内晕光/跟手光。
                     Modifier.background(scheme.surfaceContainer.copy(alpha = .88f), shape)
                 } else if (navigationBackdrop != null) {
@@ -725,7 +744,7 @@ private fun RailTabStrip(
 
         // 跟手光只贴在滑块上（和底栏一致），不铺满整条。
         Canvas(Modifier.matchParentSize()) {
-            if (smoothStyle || glowProgress <= .01f || material.followLight <= 0) return@Canvas
+            if (isMaterial || smoothStyle || glowProgress <= .01f || material.followLight <= 0) return@Canvas
             val path = Path().apply {
                 addRoundRect(
                     androidx.compose.ui.geometry.RoundRect(
@@ -788,6 +807,8 @@ private fun RailCircleButton(
     anchor: ((Rect) -> Unit)? = null,
 ) {
     val view = LocalView.current
+    val isMaterial = LocalAppUiStyle.current == AppUiStyle.MATERIAL || navigationStyle == "material"
+    val m3Scheme = if (isMaterial) rememberActiveExpressiveScheme() else null
     Box(
         Modifier
             .size(size)
@@ -795,19 +816,30 @@ private fun RailCircleButton(
             .then(if (anchor != null) Modifier.onGloballyPositioned { anchor(it.boundsInWindow()) } else Modifier)
             .pressScale(1.06f)
             .clip(CircleShape)
-            .miniPlayerMaterial(
-                backdrop = backdrop,
-                style = navigationStyle,
-                shape = CircleShape,
-                expansion = 0f,
-                navigationBackdrop = navigationBackdrop,
+            .then(
+                if (m3Scheme != null) {
+                    Modifier
+                        .background(m3Scheme.surfaceContainerHigh, CircleShape)
+                        .border(BorderStroke(1.dp, m3Scheme.outlineVariant.copy(alpha = 0.45f)), CircleShape)
+                } else {
+                    Modifier.miniPlayerMaterial(
+                        backdrop = backdrop,
+                        style = navigationStyle,
+                        shape = CircleShape,
+                        expansion = 0f,
+                        navigationBackdrop = navigationBackdrop,
+                    )
+                },
             )
-            .clickable {
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = if (isMaterial) androidx.compose.foundation.LocalIndication.current else null,
+            ) {
                 view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
                 onClick()
             },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, description, Modifier.size(iconSize), tint = MiuixTheme.colorScheme.onSurface)
+        Icon(icon, description, Modifier.size(iconSize), tint = m3Scheme?.onSurface ?: MiuixTheme.colorScheme.onSurface)
     }
 }

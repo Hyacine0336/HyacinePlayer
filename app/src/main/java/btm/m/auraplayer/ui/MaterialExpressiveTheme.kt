@@ -47,9 +47,29 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button as M3Button
+import androidx.compose.material3.ButtonDefaults as M3ButtonDefaults
+import androidx.compose.material3.Checkbox as M3Checkbox
+import androidx.compose.material3.CheckboxDefaults as M3CheckboxDefaults
+import androidx.compose.material3.ColorScheme as M3ColorScheme
+import androidx.compose.material3.FilledTonalButton as M3FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton as M3FilledTonalIconButton
+import androidx.compose.material3.IconButton as M3IconButton
+import androidx.compose.material3.IconButtonDefaults as M3IconButtonDefaults
+import androidx.compose.material3.MaterialTheme as M3MaterialTheme
+import androidx.compose.material3.OutlinedTextField as M3OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults as M3OutlinedTextFieldDefaults
+import androidx.compose.material3.Shapes as M3Shapes
+import androidx.compose.material3.Slider as M3Slider
+import androidx.compose.material3.SliderDefaults as M3SliderDefaults
+import androidx.compose.material3.Switch as M3Switch
+import androidx.compose.material3.SwitchDefaults as M3SwitchDefaults
+import androidx.compose.material3.Typography as M3Typography
+import androidx.compose.material3.darkColorScheme as m3DarkColorScheme
+import androidx.compose.material3.lightColorScheme as m3LightColorScheme
+import androidx.compose.material3.ripple as m3Ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
@@ -218,7 +238,97 @@ internal data class AuraExpressiveScheme(
         iconInk = lerp(onSurfaceVariant, secondary, .28f),
         dragHandleColor = lerp(onSurfaceVariant, primary, .35f).copy(alpha = if (dark) .70f else .56f),
     )
+
+    fun toMaterial3ColorScheme(): M3ColorScheme = if (dark) {
+        m3DarkColorScheme(
+            primary = primary,
+            onPrimary = onPrimary,
+            primaryContainer = primaryContainer,
+            onPrimaryContainer = onPrimaryContainer,
+            inversePrimary = lerp(primary, Color.Black, 0.30f),
+            secondary = secondary,
+            onSecondary = onSecondary,
+            secondaryContainer = secondaryContainer,
+            onSecondaryContainer = onSecondaryContainer,
+            tertiary = tertiary,
+            onTertiary = onTertiary,
+            tertiaryContainer = tertiaryContainer,
+            onTertiaryContainer = onTertiaryContainer,
+            background = surface,
+            onBackground = onSurface,
+            surface = surface,
+            onSurface = onSurface,
+            surfaceVariant = surfaceContainerHighest,
+            onSurfaceVariant = onSurfaceVariant,
+            surfaceTint = primary,
+            inverseSurface = Color(0xFFE6E1E5),
+            inverseOnSurface = Color(0xFF313033),
+            error = error,
+            onError = onError,
+            errorContainer = errorContainer,
+            onErrorContainer = onErrorContainer,
+            outline = outline,
+            outlineVariant = outlineVariant,
+            scrim = Color.Black,
+            surfaceBright = surfaceContainerHighest,
+            surfaceDim = surfaceContainerLowest,
+            surfaceContainerLowest = surfaceContainerLowest,
+            surfaceContainerLow = surfaceContainerLow,
+            surfaceContainer = surfaceContainer,
+            surfaceContainerHigh = surfaceContainerHigh,
+            surfaceContainerHighest = surfaceContainerHighest,
+        )
+    } else {
+        m3LightColorScheme(
+            primary = primary,
+            onPrimary = onPrimary,
+            primaryContainer = primaryContainer,
+            onPrimaryContainer = onPrimaryContainer,
+            inversePrimary = lerp(primary, Color.White, 0.45f),
+            secondary = secondary,
+            onSecondary = onSecondary,
+            secondaryContainer = secondaryContainer,
+            onSecondaryContainer = onSecondaryContainer,
+            tertiary = tertiary,
+            onTertiary = onTertiary,
+            tertiaryContainer = tertiaryContainer,
+            onTertiaryContainer = onTertiaryContainer,
+            background = surface,
+            onBackground = onSurface,
+            surface = surface,
+            onSurface = onSurface,
+            surfaceVariant = surfaceContainerHighest,
+            onSurfaceVariant = onSurfaceVariant,
+            surfaceTint = primary,
+            inverseSurface = Color(0xFF313033),
+            inverseOnSurface = Color(0xFFF4EFF4),
+            error = error,
+            onError = onError,
+            errorContainer = errorContainer,
+            onErrorContainer = onErrorContainer,
+            outline = outline,
+            outlineVariant = outlineVariant,
+            scrim = Color.Black,
+            surfaceBright = surfaceContainerLowest,
+            surfaceDim = surfaceContainerHighest,
+            surfaceContainerLowest = surfaceContainerLowest,
+            surfaceContainerLow = surfaceContainerLow,
+            surfaceContainer = surfaceContainer,
+            surfaceContainerHigh = surfaceContainerHigh,
+            surfaceContainerHighest = surfaceContainerHighest,
+        )
+    }
 }
+
+internal fun auraMaterial3Shapes(): M3Shapes = M3Shapes(
+    extraSmall = RoundedCornerShape(4.dp),
+    small = RoundedCornerShape(8.dp),
+    medium = RoundedCornerShape(12.dp),
+    large = RoundedCornerShape(16.dp),
+    extraLarge = RoundedCornerShape(28.dp),
+)
+
+internal fun auraMaterial3Typography(): M3Typography = M3Typography()
 
 internal val LocalAuraExpressiveScheme = staticCompositionLocalOf<AuraExpressiveScheme?> { null }
 internal val LocalAuraOklabScheme = staticCompositionLocalOf<OklabColorScheme?> { null }
@@ -620,13 +730,21 @@ internal fun AuraUiTheme(
         AppUiStyle.MATERIAL -> {
             val base = if (isDark) darkColorScheme() else lightColorScheme()
             val mapped = base.withExpressiveColors(expressiveScheme)
-            MiuixTheme(colors = mapped, textStyles = textStyles) {
-                CompositionLocalProvider(
-                    LocalAppUiStyle provides AppUiStyle.MATERIAL,
-                    LocalAuraExpressiveScheme provides expressiveScheme,
-                    LocalAuraOklabScheme provides oklabScheme,
-                    content = content,
-                )
+            val m3Scheme = remember(expressiveScheme) { expressiveScheme.toMaterial3ColorScheme() }
+            M3MaterialTheme(
+                colorScheme = m3Scheme,
+                shapes = auraMaterial3Shapes(),
+                typography = auraMaterial3Typography(),
+            ) {
+                MiuixTheme(colors = mapped, textStyles = textStyles) {
+                    CompositionLocalProvider(
+                        LocalAppUiStyle provides AppUiStyle.MATERIAL,
+                        LocalAuraExpressiveScheme provides expressiveScheme,
+                        LocalAuraOklabScheme provides oklabScheme,
+                        androidx.compose.foundation.LocalIndication provides m3Ripple(),
+                        content = content,
+                    )
+                }
             }
         }
         AppUiStyle.HYPER -> {
@@ -809,62 +927,12 @@ internal fun MaterialExpressiveSwitch(
     pressed: Boolean = false,
 ) {
     val scheme = rememberActiveExpressiveScheme()
-    val alpha = if (enabled) 1f else .38f
-    val trackColor by animateColorAsState(
-        targetValue = if (checked) scheme.primary else scheme.surfaceContainerHighest,
-        animationSpec = m3ExpressiveEffectsSpring(),
-        label = "m3eSwitchTrack",
-    )
-    val borderColor by animateColorAsState(
-        targetValue = if (checked) Color.Transparent else scheme.outline,
-        animationSpec = m3ExpressiveEffectsSpring(),
-        label = "m3eSwitchBorder",
-    )
-    val thumbColor by animateColorAsState(
-        targetValue = if (checked) scheme.onPrimary else scheme.outline,
-        animationSpec = m3ExpressiveEffectsSpring(),
-        label = "m3eSwitchThumbColor",
-    )
-    val thumbProgress by animateFloatAsState(
-        targetValue = if (checked) 1f else 0f,
-        animationSpec = m3ExpressiveSpatialSpring(),
-        label = "m3eSwitchProgress",
-    )
-    val thumbSize by animateDpAsState(
-        targetValue = when {
-            pressed -> 28.dp
-            checked -> 24.dp
-            else -> 16.dp
-        },
-        animationSpec = m3ExpressiveSpatialSpring(),
-        label = "m3eSwitchThumbSize",
-    )
-    val trackWidth = 52.dp
-    val trackHeight = 32.dp
-    Box(
-        modifier = Modifier
-            .size(trackWidth, trackHeight)
-            .alpha(alpha)
-            .clip(CircleShape)
-            .background(trackColor)
-            .then(
-                if (checked) Modifier else Modifier.border(2.dp, borderColor, CircleShape)
-            ),
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        val density = LocalDensity.current
-        val minOffsetPx = with(density) { (16.dp - thumbSize / 2).toPx() }
-        val maxOffsetPx = with(density) { (trackWidth - 16.dp - thumbSize / 2).toPx() }
-        val offsetPx = minOffsetPx + (maxOffsetPx - minOffsetPx) * thumbProgress
-        Box(
-            modifier = Modifier
-                .offset { androidx.compose.ui.unit.IntOffset(offsetPx.roundToInt(), 0) }
-                .size(thumbSize)
-                .clip(CircleShape)
-                .background(thumbColor),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (checked) {
+    M3Switch(
+        checked = checked,
+        onCheckedChange = null,
+        enabled = enabled,
+        thumbContent = if (checked) {
+            {
                 Canvas(Modifier.size(14.dp)) {
                     val stroke = 2.dp.toPx()
                     drawLine(
@@ -883,8 +951,23 @@ internal fun MaterialExpressiveSwitch(
                     )
                 }
             }
-        }
-    }
+        } else {
+            null
+        },
+        colors = M3SwitchDefaults.colors(
+            checkedThumbColor = scheme.onPrimary,
+            checkedTrackColor = scheme.primary,
+            checkedBorderColor = Color.Transparent,
+            uncheckedThumbColor = scheme.outline,
+            uncheckedTrackColor = scheme.surfaceContainerHighest,
+            uncheckedBorderColor = scheme.outline,
+            disabledCheckedThumbColor = scheme.surface,
+            disabledCheckedTrackColor = scheme.onSurface.copy(alpha = 0.12f),
+            disabledUncheckedThumbColor = scheme.onSurface.copy(alpha = 0.38f),
+            disabledUncheckedTrackColor = scheme.surfaceContainerHighest.copy(alpha = 0.12f),
+            disabledUncheckedBorderColor = scheme.onSurface.copy(alpha = 0.12f),
+        ),
+    )
 }
 
 @Composable
@@ -948,114 +1031,25 @@ internal fun MaterialExpressiveSlider(
     modifier: Modifier = Modifier,
 ) {
     val scheme = rememberActiveExpressiveScheme()
-    val span = (valueRange.endInclusive - valueRange.start).takeIf { it > 0f } ?: 1f
-    val normalized = ((value - valueRange.start) / span).coerceIn(0f, 1f)
-    val haptics = LocalHapticFeedback.current
-    var dragging by remember { mutableStateOf(false) }
-    var dragFraction by remember { mutableFloatStateOf(normalized) }
-    val onChangeState by rememberUpdatedState(onValueChange)
-    val onFinishedState by rememberUpdatedState(onValueChangeFinished)
-    val displayed = if (dragging) dragFraction else normalized
-    val animatedHandleWidth by animateDpAsState(
-        targetValue = if (dragging) 2.5.dp else 4.dp,
-        animationSpec = m3ExpressiveSpatialSpring(),
-        label = "m3eSliderHandle",
+    M3Slider(
+        value = value,
+        onValueChange = onValueChange,
+        onValueChangeFinished = onValueChangeFinished,
+        valueRange = valueRange,
+        steps = steps,
+        enabled = enabled,
+        modifier = modifier.fillMaxWidth(),
+        colors = M3SliderDefaults.colors(
+            thumbColor = scheme.primary,
+            activeTrackColor = scheme.primary,
+            inactiveTrackColor = scheme.secondaryContainer,
+            activeTickColor = scheme.onPrimary.copy(alpha = 0.5f),
+            inactiveTickColor = scheme.onSurfaceVariant.copy(alpha = 0.38f),
+            disabledThumbColor = scheme.onSurface.copy(alpha = 0.38f),
+            disabledActiveTrackColor = scheme.onSurface.copy(alpha = 0.38f),
+            disabledInactiveTrackColor = scheme.onSurface.copy(alpha = 0.12f),
+        ),
     )
-
-    fun mapFraction(fraction: Float): Float {
-        val clamped = fraction.coerceIn(0f, 1f)
-        val raw = valueRange.start + clamped * span
-        if (steps <= 0) return raw
-        val interval = span / (steps + 1)
-        if (interval <= 0f) return raw
-        return (valueRange.start + ((raw - valueRange.start) / interval).roundToInt() * interval)
-            .coerceIn(valueRange.start, valueRange.endInclusive)
-    }
-
-    val activeColor = if (enabled) scheme.primary else scheme.onSurface.copy(alpha = .38f)
-    val inactiveColor = if (enabled) scheme.secondaryContainer else scheme.onSurface.copy(alpha = .12f)
-
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(40.dp)
-            .semantics {
-                if (!enabled) disabled()
-                progressBarRangeInfo = ProgressBarRangeInfo(value, valueRange, steps)
-                setProgress { target ->
-                    onChangeState(target.coerceIn(valueRange.start, valueRange.endInclusive))
-                    onFinishedState()
-                    true
-                }
-            }
-            .pointerInput(enabled, valueRange, steps) {
-                if (!enabled) return@pointerInput
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    val w = size.width.toFloat().coerceAtLeast(1f)
-                    dragging = true
-                    dragFraction = (down.position.x / w).coerceIn(0f, 1f)
-                    onChangeState(mapFraction(dragFraction))
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull() ?: break
-                        if (!change.pressed) {
-                            change.consume()
-                            break
-                        }
-                        change.consume()
-                        dragFraction = (change.position.x / w).coerceIn(0f, 1f)
-                        onChangeState(mapFraction(dragFraction))
-                    }
-                    dragging = false
-                    onFinishedState()
-                }
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Canvas(Modifier.fillMaxSize()) {
-            val cy = size.height / 2f
-            val trackHeight = 14.dp.toPx()
-            val thumbW = animatedHandleWidth.toPx()
-            val thumbH = 34.dp.toPx()
-            val gap = 5.dp.toPx()
-            val thumbX = (displayed * size.width).coerceIn(thumbW / 2f, (size.width - thumbW / 2f).coerceAtLeast(thumbW / 2f))
-            val activeEnd = (thumbX - thumbW / 2f - gap).coerceAtLeast(0f)
-            val inactiveStart = (thumbX + thumbW / 2f + gap).coerceAtMost(size.width)
-            if (activeEnd > 2f) {
-                drawRoundRect(
-                    color = activeColor,
-                    topLeft = Offset(0f, cy - trackHeight / 2f),
-                    size = Size(activeEnd, trackHeight),
-                    cornerRadius = CornerRadius(trackHeight / 2f),
-                )
-            }
-            val inactiveW = (size.width - inactiveStart).coerceAtLeast(0f)
-            if (inactiveW > 2f) {
-                drawRoundRect(
-                    color = inactiveColor,
-                    topLeft = Offset(inactiveStart, cy - trackHeight / 2f),
-                    size = Size(inactiveW, trackHeight),
-                    cornerRadius = CornerRadius(trackHeight / 2f),
-                )
-                // Expressive track end stop indicator dot
-                if (inactiveW > trackHeight) {
-                    drawCircle(
-                        color = activeColor,
-                        radius = 2.dp.toPx(),
-                        center = Offset(size.width - trackHeight / 2f, cy),
-                    )
-                }
-            }
-            drawRoundRect(
-                color = activeColor,
-                topLeft = Offset(thumbX - thumbW / 2f, cy - thumbH / 2f),
-                size = Size(thumbW, thumbH),
-                cornerRadius = CornerRadius(thumbW / 2f),
-            )
-        }
-    }
 }
 
 @Composable
@@ -1068,36 +1062,45 @@ internal fun MaterialExpressiveButton(
     content: @Composable RowScope.() -> Unit,
 ) {
     val scheme = rememberActiveExpressiveScheme()
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val corner by animateDpAsState(
-        targetValue = if (pressed) 12.dp else 28.dp,
-        animationSpec = m3ExpressiveSpatialSpring(),
-        label = "m3eBtnCorner",
-    )
-    val defaultColors = colors ?: if (primary) {
-        ButtonDefaults.buttonColors(
-            color = scheme.primary,
-            disabledColor = scheme.onSurface.copy(alpha = 0.12f),
+    val m3Colors = if (colors != null) {
+        M3ButtonDefaults.buttonColors(
+            containerColor = colors.color,
+            contentColor = colors.contentColor,
+            disabledContainerColor = colors.disabledColor,
+            disabledContentColor = colors.disabledContentColor,
+        )
+    } else if (primary) {
+        M3ButtonDefaults.buttonColors(
+            containerColor = scheme.primary,
             contentColor = scheme.onPrimary,
+            disabledContainerColor = scheme.onSurface.copy(alpha = 0.12f),
             disabledContentColor = scheme.onSurface.copy(alpha = 0.38f),
         )
     } else {
-        ButtonDefaults.buttonColors(
-            color = scheme.secondaryContainer,
-            disabledColor = scheme.onSurface.copy(alpha = 0.12f),
+        M3ButtonDefaults.filledTonalButtonColors(
+            containerColor = scheme.secondaryContainer,
             contentColor = scheme.onSecondaryContainer,
+            disabledContainerColor = scheme.onSurface.copy(alpha = 0.12f),
             disabledContentColor = scheme.onSurface.copy(alpha = 0.38f),
         )
     }
-    top.yukonga.miuix.kmp.basic.Button(
-        onClick = onClick,
-        modifier = modifier,
-        enabled = enabled,
-        cornerRadius = corner,
-        colors = defaultColors,
-        content = content,
-    )
+    if (primary) {
+        M3Button(
+            onClick = onClick,
+            modifier = modifier,
+            enabled = enabled,
+            colors = m3Colors,
+            content = content,
+        )
+    } else {
+        M3FilledTonalButton(
+            onClick = onClick,
+            modifier = modifier,
+            enabled = enabled,
+            colors = m3Colors,
+            content = content,
+        )
+    }
 }
 
 @Composable
@@ -1112,30 +1115,38 @@ internal fun MaterialExpressiveIconButton(
     iconSize: Dp = 21.dp,
 ) {
     val scheme = rememberActiveExpressiveScheme()
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val corner by animateDpAsState(
-        targetValue = if (pressed) (buttonSize * 0.285f).coerceAtLeast(10.dp) else buttonSize / 2f,
-        animationSpec = m3ExpressiveSpatialSpring(),
-        label = "m3eIconBtnCorner",
-    )
-    val shape = RoundedCornerShape(corner)
-    val container = if (tonal) scheme.surfaceContainerHigh else Color.Transparent
     val iconColor = tint ?: scheme.onSurface
-    Box(
-        modifier = modifier
-            .size(buttonSize)
-            .clip(shape)
-            .background(container, shape)
-            .clickable(interactionSource = interactionSource, indication = androidx.compose.foundation.LocalIndication.current, role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Image(
-            imageVector = icon,
-            contentDescription = description,
-            modifier = Modifier.size(iconSize),
-            colorFilter = ColorFilter.tint(iconColor),
-        )
+    if (tonal) {
+        M3FilledTonalIconButton(
+            onClick = onClick,
+            modifier = modifier.size(buttonSize),
+            colors = M3IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = scheme.surfaceContainerHigh,
+                contentColor = iconColor,
+            ),
+        ) {
+            Image(
+                imageVector = icon,
+                contentDescription = description,
+                modifier = Modifier.size(iconSize),
+                colorFilter = ColorFilter.tint(iconColor),
+            )
+        }
+    } else {
+        M3IconButton(
+            onClick = onClick,
+            modifier = modifier.size(buttonSize),
+            colors = M3IconButtonDefaults.iconButtonColors(
+                contentColor = iconColor,
+            ),
+        ) {
+            Image(
+                imageVector = icon,
+                contentDescription = description,
+                modifier = Modifier.size(iconSize),
+                colorFilter = ColorFilter.tint(iconColor),
+            )
+        }
     }
 }
 
@@ -1276,7 +1287,7 @@ internal fun MaterialExpressiveNavigationBar(
     LaunchedEffect(dragAnimation, currentSelected) {
         if (!dragAnimation.isDragging) dragAnimation.animateToValue(currentSelected.toFloat())
     }
-    val containerColor by animateColorAsState(scheme.surfaceContainerHigh, m3ExpressiveEffectsSpring(), label = "m3eNavBg")
+    val containerColor by animateColorAsState(scheme.surfaceContainer, m3ExpressiveEffectsSpring(), label = "m3eNavBg")
     val pillColor by animateColorAsState(scheme.secondaryContainer, m3ExpressiveEffectsSpring(), label = "m3eNavPill")
     val activeContent by animateColorAsState(scheme.onSecondaryContainer, m3ExpressiveEffectsSpring(), label = "m3eNavActive")
     val inactiveContent by animateColorAsState(scheme.onSurfaceVariant, m3ExpressiveEffectsSpring(), label = "m3eNavInactive")
@@ -1284,15 +1295,15 @@ internal fun MaterialExpressiveNavigationBar(
     BoxWithConstraints(
         modifier = modifier
             .shadow(
-                elevation = 8.dp,
+                elevation = 3.dp,
                 shape = CircleShape,
                 clip = false,
-                ambientColor = Color.Black.copy(alpha = if (isDarkTheme) .45f else .18f),
-                spotColor = Color.Black.copy(alpha = if (isDarkTheme) .45f else .18f),
+                ambientColor = Color.Black.copy(alpha = if (isDarkTheme) .32f else .12f),
+                spotColor = Color.Black.copy(alpha = if (isDarkTheme) .32f else .12f),
             )
             .clip(CircleShape)
             .background(containerColor, CircleShape)
-            .border(BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = if (isDarkTheme) .35f else .55f)), CircleShape),
+            .border(BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = if (isDarkTheme) .32f else .48f)), CircleShape),
         contentAlignment = Alignment.CenterStart,
     ) {
         val innerPadding = 4.dp
@@ -1334,7 +1345,6 @@ internal fun MaterialExpressiveNavigationBar(
                     )
                     val revealClamped = effectReveal.coerceIn(0f, 1f)
                     val labelAlpha = if (adaptiveLabelMode) ((revealClamped - 0.12f) / 0.88f).coerceIn(0f, 1f) else 1f
-                    val labelBlurDp = if (adaptiveLabelMode) (1f - revealClamped) * 7f else 0f
                     val tabModifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
@@ -1366,15 +1376,7 @@ internal fun MaterialExpressiveNavigationBar(
                                     }
                                 }
                                 Box(
-                                    modifier = Modifier
-                                        .graphicsLayer { alpha = labelAlpha }
-                                        .then(
-                                            if (labelBlurDp > 0.1f) {
-                                                Modifier.blur(labelBlurDp.dp, BlurredEdgeTreatment.Unbounded)
-                                            } else {
-                                                Modifier
-                                            }
-                                        ),
+                                    modifier = Modifier.graphicsLayer { alpha = labelAlpha },
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     BasicText(
@@ -1556,64 +1558,19 @@ internal fun AuraCheckbox(
         AppUiStyle.MATERIAL -> Unit
     }
     val scheme = rememberActiveExpressiveScheme()
-    val haptics = LocalHapticFeedback.current
-    val fill by animateColorAsState(
-        targetValue = if (checked) scheme.primary else Color.Transparent,
-        animationSpec = m3ExpressiveEffectsSpring(),
-        label = "m3eCheckFill",
+    M3Checkbox(
+        checked = checked,
+        onCheckedChange = { onCheckedChange() },
+        enabled = enabled,
+        modifier = modifier,
+        colors = M3CheckboxDefaults.colors(
+            checkedColor = scheme.primary,
+            uncheckedColor = scheme.onSurfaceVariant,
+            checkmarkColor = scheme.onPrimary,
+            disabledCheckedColor = scheme.onSurface.copy(alpha = 0.38f),
+            disabledUncheckedColor = scheme.onSurface.copy(alpha = 0.38f),
+        ),
     )
-    val border by animateColorAsState(
-        targetValue = if (checked) scheme.primary else scheme.onSurfaceVariant,
-        animationSpec = m3ExpressiveEffectsSpring(),
-        label = "m3eCheckBorder",
-    )
-    val scale by animateFloatAsState(
-        targetValue = if (checked) 1f else 0.94f,
-        animationSpec = m3ExpressiveSpatialSpring(),
-        label = "m3eCheckScale",
-    )
-    val alpha = if (enabled) 1f else .38f
-    Box(
-        modifier = modifier
-            .size(36.dp)
-            .clip(CircleShape)
-            .clickable(enabled = enabled, role = Role.Checkbox) {
-                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onCheckedChange()
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(20.dp)
-                .alpha(alpha)
-                .graphicsLayer { scaleX = scale; scaleY = scale }
-                .clip(RoundedCornerShape(5.dp))
-                .background(fill)
-                .border(BorderStroke(2.dp, border), RoundedCornerShape(5.dp)),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (checked) {
-                Canvas(Modifier.size(13.dp)) {
-                    val stroke = 2.dp.toPx()
-                    drawLine(
-                        color = scheme.onPrimary,
-                        start = Offset(size.width * .18f, size.height * .52f),
-                        end = Offset(size.width * .42f, size.height * .76f),
-                        strokeWidth = stroke,
-                        cap = StrokeCap.Round,
-                    )
-                    drawLine(
-                        color = scheme.onPrimary,
-                        start = Offset(size.width * .42f, size.height * .76f),
-                        end = Offset(size.width * .84f, size.height * .26f),
-                        strokeWidth = stroke,
-                        cap = StrokeCap.Round,
-                    )
-                }
-            }
-        }
-    }
 }
 
 @Composable
@@ -1648,73 +1605,38 @@ internal fun AuraTextField(
         AppUiStyle.MATERIAL -> Unit
     }
     val scheme = rememberActiveExpressiveScheme()
-    val interactionSource = remember { MutableInteractionSource() }
-    val focused by interactionSource.collectIsFocusedAsState()
     val shape = RoundedCornerShape(cornerRadius.coerceAtMost(28.dp))
-    val borderColor by animateColorAsState(
-        targetValue = if (focused) scheme.primary else scheme.outlineVariant.copy(alpha = 0.7f),
-        animationSpec = m3ExpressiveEffectsSpring(),
-        label = "m3eFieldBorder",
+    M3OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier,
+        enabled = enabled,
+        singleLine = singleLine,
+        shape = shape,
+        keyboardOptions = keyboardOptions,
+        keyboardActions = keyboardActions,
+        label = if (!useLabelAsPlaceholder && label.isNotBlank()) {
+            { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        } else {
+            null
+        },
+        placeholder = if (useLabelAsPlaceholder && label.isNotBlank()) {
+            { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        } else {
+            null
+        },
+        colors = M3OutlinedTextFieldDefaults.colors(
+            focusedTextColor = scheme.onSurface,
+            unfocusedTextColor = scheme.onSurface,
+            disabledTextColor = scheme.onSurface.copy(alpha = 0.38f),
+            focusedContainerColor = scheme.surfaceContainerHigh,
+            unfocusedContainerColor = scheme.surfaceContainerHighest,
+            disabledContainerColor = scheme.surfaceContainerHighest.copy(alpha = 0.38f),
+            focusedBorderColor = scheme.primary,
+            unfocusedBorderColor = scheme.outlineVariant.copy(alpha = 0.7f),
+            focusedLabelColor = scheme.primary,
+            unfocusedLabelColor = scheme.onSurfaceVariant,
+            cursorColor = scheme.primary,
+        ),
     )
-    val bgColor by animateColorAsState(
-        targetValue = if (focused) scheme.surfaceContainerHigh else scheme.surfaceContainerHighest,
-        animationSpec = m3ExpressiveEffectsSpring(),
-        label = "m3eFieldBg",
-    )
-    val borderWidth by animateDpAsState(
-        targetValue = if (focused) 2.dp else 1.dp,
-        animationSpec = m3ExpressiveSpatialSpring(),
-        label = "m3eFieldBorderWidth",
-    )
-    val showTopLabel = label.isNotBlank() && (!useLabelAsPlaceholder || value.isNotEmpty() || focused)
-    Column(
-        modifier = modifier
-            .defaultMinSize(minHeight = 52.dp)
-            .clip(shape)
-            .background(bgColor, shape)
-            .border(BorderStroke(borderWidth, borderColor), shape)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.Center,
-    ) {
-        if (showTopLabel) {
-            Text(
-                text = label,
-                color = if (focused) scheme.primary else scheme.onSurfaceVariant,
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(2.dp))
-        }
-        BasicTextField(
-            value = value,
-            onValueChange = onValueChange,
-            enabled = enabled,
-            singleLine = singleLine,
-            interactionSource = interactionSource,
-            keyboardOptions = keyboardOptions,
-            keyboardActions = keyboardActions,
-            textStyle = TextStyle(
-                color = if (enabled) scheme.onSurface else scheme.onSurface.copy(alpha = 0.38f),
-                fontSize = 15.5.sp,
-            ),
-            cursorBrush = SolidColor(scheme.primary),
-            modifier = Modifier.fillMaxWidth(),
-            decorationBox = { inner ->
-                Box(contentAlignment = Alignment.CenterStart) {
-                    if (value.isEmpty() && !showTopLabel && label.isNotBlank()) {
-                        Text(
-                            text = label,
-                            color = scheme.onSurfaceVariant,
-                            fontSize = 15.5.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    inner()
-                }
-            },
-        )
-    }
 }

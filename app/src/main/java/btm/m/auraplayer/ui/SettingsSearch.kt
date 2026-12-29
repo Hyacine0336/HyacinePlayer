@@ -235,7 +235,7 @@ internal fun buildSettingsSearchEntries(
     val glassMaterialSummary = if (settings.navigation == "liquid_glass") {
         tr("nav_liquid", "液态玻璃导航栏")
     } else {
-        tr("nav_hyper_glass", "Alive 材质")
+        tr("nav_hyper_glass", "HyperOS 玻璃")
     }
     val cutoutSummary = if (cutoutRingState.enabled) {
         when (cutoutRingState.content) {
@@ -276,9 +276,8 @@ internal fun buildSettingsSearchEntries(
                 keywords = listOf(
                     appearance,
                     tr("interface_style", "界面风格"),
-                    tr("style_hyper", "Hyper"),
-                    tr("style_material", "Material"),
-                    tr("style_one", "One"),
+                    tr("style_hyper", "HyperOS"),
+                    tr("style_material", "Material 3"),
                     tr("disable_advanced_material", "关闭高级材质"),
                     tr("color_extraction_mode", "取色模式"),
                     tr("color_extraction_oklab", "Oklab 颜色"),
@@ -300,10 +299,9 @@ internal fun buildSettingsSearchEntries(
                 path = listOf(appearance, themeTitle),
                 keywords = listOf(
                     appearance,
-                    tr("style_hyper", "Hyper"),
-                    tr("style_material", "Material"),
-                    tr("style_one", "One"),
-                    "hyper", "material", "one ui", "style",
+                    tr("style_hyper", "HyperOS"),
+                    tr("style_material", "Material 3"),
+                    "hyper", "hyperos", "material", "material 3", "style",
                 ),
                 target = SettingsSearchTarget.Route("theme"),
             ),
@@ -364,7 +362,7 @@ internal fun buildSettingsSearchEntries(
                     appearance,
                     "glass", "blur", "材质",
                     tr("alive_material_title", "Alive 材质"),
-                    tr("nav_hyper_glass", "Alive 材质"),
+                    tr("nav_hyper_glass", "HyperOS 玻璃"),
                     tr("nav_liquid", "液态玻璃导航栏"),
                     tr("nav_smooth", "流畅材质"),
                     "navigation", "navbar", "bottom bar",
@@ -412,13 +410,35 @@ internal fun buildSettingsSearchEntries(
                     keywords = listOf(
                         appearance,
                         tr("nav_material_liquid", "液态玻璃"),
-                        tr("nav_hyper_glass", "Alive 材质"),
+                        tr("nav_hyper_glass", "HyperOS 玻璃"),
                         "blur", "refraction", "模糊", "折射", "材质",
                     ),
                     target = SettingsSearchTarget.Route("navigation_material"),
                 ),
             )
         }
+        add(
+            SettingsSearchEntry(
+                id = "hyperos_presets",
+                category = SettingsSearchCategory.APPEARANCE,
+                title = tr("hyperos_presets_title", "HyperOS 玻璃预设"),
+                summary = tr("hyperos_presets_summary", "在默认、Alive、Harmony OS 风格之间切换并微调参数"),
+                path = listOf(appearance),
+                keywords = listOf("HyperOS", "Alive", "Harmony", "鸿蒙", "气态玻璃", "预设", "玻璃参数"),
+                target = SettingsSearchTarget.Route("navigation_material"),
+            ),
+        )
+        add(
+            SettingsSearchEntry(
+                id = "hyperlight_import",
+                category = SettingsSearchCategory.APPEARANCE,
+                title = tr("hyperlight_import_title", "导入 HyperLight 参数"),
+                summary = tr("hyperlight_import_summary", "导入 HyperLight 导出的 JSON 玻璃参数"),
+                path = listOf(appearance),
+                keywords = listOf("HyperLight", "导入", "JSON", "玻璃参数"),
+                target = SettingsSearchTarget.Route("navigation_material"),
+            ),
+        )
         add(
             SettingsSearchEntry(
                 id = "bottom_navigation_content",
@@ -875,6 +895,17 @@ internal fun buildSettingsSearchEntries(
                     "hyper island", "island", "shizuku", "灵动岛", "通知栏歌词",
                 ),
                 target = SettingsSearchTarget.Route("island_lyrics"),
+            ),
+        )
+        add(
+            SettingsSearchEntry(
+                id = "super_lyric",
+                category = SettingsSearchCategory.PLAYBACK,
+                title = tr("super_lyric_title", "SuperLyric 超级歌词"),
+                summary = tr("super_lyric_summary", "将歌词同步到支持 SuperLyric 的模块或状态栏"),
+                path = listOf(lyricsTitle),
+                keywords = listOf("SuperLyric", "超级歌词", "状态栏歌词", "歌词分享", "外部歌词"),
+                target = SettingsSearchTarget.Route("lyrics_settings"),
             ),
         )
         add(

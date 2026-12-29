@@ -19,7 +19,6 @@ import btm.m.auraplayer.AuraViewModel
 import btm.m.auraplayer.R
 import btm.m.auraplayer.lyrics.LyricSize
 import btm.m.auraplayer.lyrics.LyricsMatchSource
-import btm.m.auraplayer.playback.LyricTranslationSource
 import btm.m.auraplayer.ui.tr
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
@@ -68,7 +67,6 @@ internal fun LyricOptionsMenu(
     val availableWidth = if (expandDown) anchorX + buttonSize - expandLeftTo else screenWidth - anchorX - 16.dp
     val menuWidth = (minOf(260.dp, availableWidth) * .9f).coerceAtLeast(buttonSize)
     val baseMenuHeight = (if (showLyricSize) 348.dp else 92.dp) +
-        (if (model.hasDualTranslationSources) 120.dp else 0.dp) +
         212.dp // 歌词匹配来源（自动 + 3 个来源）
     val availableHeight = if (expandDownTo != null) expandDownTo - anchorY else anchorY + buttonSize - topInset
     val menuHeight = minOf(baseMenuHeight, availableHeight.coerceAtLeast(buttonSize))
@@ -123,22 +121,6 @@ internal fun LyricOptionsMenu(
                             enabled = expanded,
                             inkColor = menuInk,
                         ) { model.changeLyricsMatchSource(source) }
-                    }
-                    if (model.hasDualTranslationSources) {
-                        Box(Modifier.padding(horizontal = 16.dp, vertical = 7.dp).fillMaxWidth()
-                            .height(1.dp).background(menuInk.copy(alpha = .16f)))
-                        Text(tr("translation_source", "翻译来源"), color = menuInk.copy(alpha = .65f), fontSize = 12.sp,
-                            modifier = Modifier.padding(start = 18.dp, bottom = 4.dp))
-                        OptionRow(
-                            tr("translation_source_llm", "大模型翻译"),
-                            model.lyricTranslationSource == LyricTranslationSource.LLM,
-                            enabled = expanded, inkColor = menuInk,
-                        ) { model.changeLyricTranslationSource(LyricTranslationSource.LLM) }
-                        OptionRow(
-                            tr("translation_source_network", "网络检索"),
-                            model.lyricTranslationSource == LyricTranslationSource.NETWORK,
-                            enabled = expanded, inkColor = menuInk,
-                        ) { model.changeLyricTranslationSource(LyricTranslationSource.NETWORK) }
                     }
                     if (showLyricSize) {
                         Box(Modifier.padding(horizontal = 16.dp, vertical = 7.dp).fillMaxWidth()

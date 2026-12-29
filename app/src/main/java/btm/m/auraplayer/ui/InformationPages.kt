@@ -92,8 +92,8 @@ fun AboutPage(
             }
             item {
                 SeamlessCard(Modifier.fillMaxWidth(), cornerRadius = 22.5.dp, colors = aboutCardColors()) {
-                    Preference(tr("github_repository", "GitHub Repository"), "github.com/Hyacine0336/AliveSmusic") { openUrl(context, "https://github.com/Hyacine0336/AliveSmusic") }
-                    Preference(tr("license", "LICENSE"), "AGPL-3.0-or-later") { open("license") }
+                    Preference(tr("github_repository", "GitHub 仓库"), "github.com/Hyacine0336/AliveSmusic") { openUrl(context, "https://github.com/Hyacine0336/AliveSmusic") }
+                    Preference(tr("license", "开源协议"), "AGPL-3.0-or-later") { open("license") }
                     Preference(tr("upstream_project", "上游项目"), "AuraPlayer · ColdP") { openUrl(context, "https://github.com/ColdP/AuraPlayer") }
                 }
             }
@@ -103,7 +103,7 @@ fun AboutPage(
                     Preference(tr("disclaimer", "免责声明")) { open("disclaimer") }
                     Preference(tr("privacy", "隐私政策")) { open("privacy") }
                     Preference(tr("open_source", "开源代码声明")) { open("opensource") }
-                    Preference(tr("enter_oobe", "进入 OOBE")) { onEnterOobe() }
+                    Preference(tr("enter_oobe", "重新进入引导")) { onEnterOobe() }
                 }
             }
             item { Text("© ${Year.now().value} HyacinePlayer", style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = .56f), modifier = Modifier.padding(start = 12.dp)) }

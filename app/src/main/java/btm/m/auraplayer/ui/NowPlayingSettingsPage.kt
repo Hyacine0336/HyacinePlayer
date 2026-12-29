@@ -104,7 +104,11 @@ fun NowPlayingSettingsPage(padding: PaddingValues, open: (String) -> Unit = {}) 
                 fullScreen.AnimatedVisibility(visible = { it }, enter = fadeIn(tween(220)) + expandVertically(tween(220)),
                     exit = fadeOut(tween(220)) + shrinkVertically(tween(220))) {
                     Box(Modifier.blur(glassBlur.dp)) {
-                        SwitchPreference(tr("player_glass_effect", "玻璃效果"), checked = state.fullscreenGlass) { value -> store.update { it.copy(fullscreenGlass = value) } }
+                        SwitchPreference(
+                            title = tr("player_glass_effect", "玻璃效果"),
+                            summary = tr("player_glass_effect_summary", "全屏主题下为控制区和按钮加上毛玻璃效果"),
+                            checked = state.fullscreenGlass,
+                        ) { value -> store.update { it.copy(fullscreenGlass = value) } }
                     }
                 }
                 transition.AnimatedVisibility(visible = { it }, enter = fadeIn(tween(220)) + expandVertically(tween(220)),
@@ -145,7 +149,7 @@ fun NowPlayingSettingsPage(padding: PaddingValues, open: (String) -> Unit = {}) 
                     Column {
                         SwitchPreference(
                             title = tr("player_coverflow_parallax", "Coverflow 3D 体感视差"),
-                            summary = tr("player_coverflow_parallax_summary", "跟随手机倾斜产生 Coverflow 分层立体视差与 3D 倾角，无需加载空间模型"),
+                            summary = tr("player_coverflow_parallax_summary", "倾斜手机时，封面会跟着轻微偏转做出立体效果，不需要下载模型"),
                             checked = state.coverflowParallax,
                         ) { value -> store.update { it.copy(coverflowParallax = value) } }
                         ParallaxSensitivitySlider(
@@ -173,7 +177,7 @@ fun NowPlayingSettingsPage(padding: PaddingValues, open: (String) -> Unit = {}) 
                         }
                         SwitchPreference(
                             title = tr("player_tiled_parallax", "平铺 3D 体感视差"),
-                            summary = tr("player_tiled_parallax_summary", "跟随手机倾斜让中心主封面与平铺封面墙产生悬浮景深与 3D 倾角，无需加载空间模型"),
+                            summary = tr("player_tiled_parallax_summary", "倾斜手机时，中间封面和背景封面墙会产生前后错落的视差，不需要下载模型"),
                             checked = state.tiledParallax,
                         ) { value -> store.update { it.copy(tiledParallax = value) } }
                         ParallaxSensitivitySlider(
@@ -188,7 +192,8 @@ fun NowPlayingSettingsPage(padding: PaddingValues, open: (String) -> Unit = {}) 
                 }
                 BlurAnimatedVisibility(state.coverTheme == CoverTheme.SQUARE, label = "player-immersive-cover-setting") {
                     SwitchPreference(
-                        tr("player_immersive_cover", "沉浸式封面"),
+                        title = tr("player_immersive_cover", "沉浸式封面"),
+                        summary = tr("player_immersive_cover_summary", "让方形封面撑满播放器上半屏并与背景自然融合"),
                         checked = state.immersiveCover,
                         enabled = state.coverTheme == CoverTheme.SQUARE,
                     ) { value ->
@@ -199,15 +204,19 @@ fun NowPlayingSettingsPage(padding: PaddingValues, open: (String) -> Unit = {}) 
                 }
                 SwitchPreference(
                     title = tr("player_apple_music_animated_cover", "Apple Music 动态封面"),
-                    summary = tr("player_apple_music_animated_cover_summary", "获取到动态封面时强制使用沉浸式封面"),
+                    summary = tr("player_apple_music_animated_cover_summary", "拿到动态封面时自动改用沉浸式全幅显示，关闭则保持普通封面样式"),
                     checked = state.appleMusicAnimatedCover,
                 ) { value -> store.update { it.copy(appleMusicAnimatedCover = value) } }
                 SwitchPreference(
                     title = tr("player_landscape_coverflow", "横屏自动进入 Coverflow"),
-                    summary = tr("player_landscape_coverflow_summary", "横屏展开正在播放界面时自动切换为 3D Coverflow 视图"),
+                    summary = tr("player_landscape_coverflow_summary", "横屏打开播放页时，自动切换到左右排开的 Coverflow 封面视图"),
                     checked = state.landscapeAutoCoverflow,
                 ) { value -> store.update { it.copy(landscapeAutoCoverflow = value) } }
-                SwitchPreference(tr("player_show_volume", "显示音量控件"), checked = state.showVolume) { value -> store.update { it.copy(showVolume = value) } }
+                SwitchPreference(
+                    title = tr("player_show_volume", "显示音量控件"),
+                    summary = tr("player_show_volume_summary", "在播放页面底部显示音量滑条"),
+                    checked = state.showVolume,
+                ) { value -> store.update { it.copy(showVolume = value) } }
                 GlassDropdownPreference(
                     title = tr("player_hide_status_bar", "隐藏状态栏"),
                     items = listOf(
@@ -225,8 +234,16 @@ fun NowPlayingSettingsPage(padding: PaddingValues, open: (String) -> Unit = {}) 
         }
         item {
             Group(tr("player_functions", "功能")) {
-                SwitchPreference(tr("player_open_notification", "从媒体通知进入时显示正在播放界面"), checked = state.openFromNotification) { value -> store.update { it.copy(openFromNotification = value) } }
-                SwitchPreference(tr("player_show_audio_info", "正在播放界面显示音频信息"), checked = state.showAudioInfo) { value -> store.update { it.copy(showAudioInfo = value) } }
+                SwitchPreference(
+                    title = tr("player_open_notification", "从媒体通知进入时显示正在播放界面"),
+                    summary = tr("player_open_notification_summary", "点通知栏播放卡片打开应用时，直接展开播放页"),
+                    checked = state.openFromNotification,
+                ) { value -> store.update { it.copy(openFromNotification = value) } }
+                SwitchPreference(
+                    title = tr("player_show_audio_info", "正在播放界面显示音频信息"),
+                    summary = tr("player_show_audio_info_summary", "在播放页显示采样率、位深、码率和文件格式等音质信息"),
+                    checked = state.showAudioInfo,
+                ) { value -> store.update { it.copy(showAudioInfo = value) } }
                 SwitchPreference(
                     title = tr("player_single_tap_one_song", "歌单单击只播这一首"),
                     summary = tr("player_single_tap_one_song_summary", "关闭时点击列表中的歌曲会把整个歌单加入播放队列"),
@@ -242,7 +259,7 @@ fun NowPlayingSettingsPage(padding: PaddingValues, open: (String) -> Unit = {}) 
                 }
                 SwitchPreference(
                     title = tr("player_smart_source_switch", "智能换源"),
-                    summary = tr("player_smart_source_switch_summary", "云端歌曲播放失败并重试仍失败时，自动按歌名、歌手、时长匹配其他音源并原位切换；关闭后直接按失败逻辑跳过或提示"),
+                    summary = tr("player_smart_source_switch_summary", "在线歌曲加载失败时，自动按歌名、歌手和时长换到其他能播的音源；关闭后按原逻辑跳过或报错"),
                     checked = smartSourceSwitch,
                 ) { value ->
                     smartSourceSwitch = value
@@ -259,11 +276,11 @@ fun NowPlayingSettingsPage(padding: PaddingValues, open: (String) -> Unit = {}) 
             Group(tr("player_display_power", "显示与功耗")) {
                 SwitchPreference(
                     title = tr("player_immersive_low_power", "沉浸歌词低功耗"),
-                    summary = tr("player_immersive_low_power_summary", "开启后沉浸歌词降亮度并限制到 30Hz，关闭歌词模糊、发光、逐字动效与背景模糊、封面动效；关闭则恢复完整动效并按下方刷新率档位运行"),
+                    summary = tr("player_immersive_low_power_summary", "进入沉浸歌词后降低亮度并限制到 30Hz，同时关掉模糊、发光和逐字动效来省电；关闭后恢复完整动效并按下方刷新率运行"),
                     checked = state.immersiveLowPower,
                 ) { value -> store.update { it.copy(immersiveLowPower = value) } }
                 GlassDropdownPreference(
-                    title = tr("player_immersive_refresh_rate", "沉浸歌词刷新率（AOD/低功耗优先）"),
+                    title = tr("player_immersive_refresh_rate", "沉浸歌词刷新率"),
                     items = IMMERSIVE_REFRESH_RATE_OPTIONS.map { "${it}Hz" },
                     selectedIndex = IMMERSIVE_REFRESH_RATE_OPTIONS.indexOf(state.immersiveRefreshRateHz).coerceAtLeast(0),
                     backdrop = LocalToolbarBackdrop.current,
@@ -275,7 +292,7 @@ fun NowPlayingSettingsPage(padding: PaddingValues, open: (String) -> Unit = {}) 
         item {
             Group(tr("lyrics", "歌词")) {
                 GlassDropdownPreference(
-                    tr("player_lyric_theme", "歌词主题"),
+                    tr("player_lyric_theme", "歌词背景主题"),
                     lyricThemeItems,
                     state.lyricTheme.ordinal,
                     backdrop = LocalToolbarBackdrop.current,
@@ -320,11 +337,19 @@ fun NowPlayingSettingsPage(padding: PaddingValues, open: (String) -> Unit = {}) 
                 ) { value -> store.update { it.copy(bluetoothLyrics = value) } }
                 SwitchPreference(
                     title = tr("player_coloros_lyrics", "ColorOS 锁屏歌词"),
-                    summary = tr("player_coloros_lyrics_summary", "把完整歌词时间轴发布到媒体会话，ColorOS 锁屏与流体云可直接显示逐字歌词；只在切歌/歌词变化时写入一次，不随播放进度刷新"),
+                    summary = tr("player_coloros_lyrics_summary", "将整首歌词发给系统，方便 ColorOS 锁屏和流体云显示逐字歌词；只在切歌或歌词变动时更新一次"),
                     checked = state.colorOsLyrics,
                 ) { value -> store.update { it.copy(colorOsLyrics = value) } }
-                SwitchPreference(tr("player_lyrics_awake", "显示歌词时屏幕常亮"), checked = state.keepLyricsAwake) { value -> store.update { it.copy(keepLyricsAwake = value) } }
-                SwitchPreference(tr("player_lyrics_immersive", "歌词自动沉浸"), checked = state.immersiveLyrics) { value -> store.update { it.copy(immersiveLyrics = value) } }
+                SwitchPreference(
+                    title = tr("player_lyrics_awake", "显示歌词时屏幕常亮"),
+                    summary = tr("player_lyrics_awake_summary", "停留在歌词界面时不自动息屏"),
+                    checked = state.keepLyricsAwake,
+                ) { value -> store.update { it.copy(keepLyricsAwake = value) } }
+                SwitchPreference(
+                    title = tr("player_lyrics_immersive", "歌词自动沉浸"),
+                    summary = tr("player_lyrics_immersive_summary", "在歌词页无操作一段时间后自动隐藏按钮，只保留歌词"),
+                    checked = state.immersiveLyrics,
+                ) { value -> store.update { it.copy(immersiveLyrics = value) } }
                 SwitchPreference(
                     title = tr("player_lyric_double_tap_seek", "双击歌词跳转"),
                     summary = tr("player_lyric_double_tap_seek_summary", "开启后需连续双击歌词才跳转播放；关闭时单击歌词直接跳转"),
@@ -365,6 +390,7 @@ fun NowPlayingSettingsPage(padding: PaddingValues, open: (String) -> Unit = {}) 
             Group(tr("experimental_features", "实验性功能")) {
                 SwitchPreference(
                     title = tr("player_spatial_lyrics", "空间歌词效果"),
+                    summary = tr("player_spatial_lyrics_summary", "倾斜手机时歌词会随角度产生前后分层和轻微晃动，会更耗电"),
                     checked = state.spatialLyrics,
                 ) { value ->
                     if (shouldPromptSpatialLyricsPowerNotice(value, state.spatialLyricsPowerNoticeDismissed)) {
@@ -383,6 +409,7 @@ fun NowPlayingSettingsPage(padding: PaddingValues, open: (String) -> Unit = {}) 
                 }
                 SwitchPreference(
                     title = tr("player_spatial_cover", "空间封面效果"),
+                    summary = tr("player_spatial_cover_summary", "用本地模型把专辑封面分成前景和背景，倾斜手机时呈现立体景深；需要先下载模型"),
                     checked = state.spatialCover,
                 ) { value ->
                     if (shouldPromptSpatialCoverPowerNotice(value, state.spatialCoverPowerNoticeDismissed)) {
@@ -422,7 +449,7 @@ fun NowPlayingSettingsPage(padding: PaddingValues, open: (String) -> Unit = {}) 
                             title = tr("hardware_acceleration", "硬件加速"),
                             summary = tr(
                                 "spatial_hw_accel_summary",
-                                "优先调用高通骁龙 NPU / GPU 与 XNNPACK 多核加速空间计算（关闭则使用兼容 CPU 推理）",
+                                "优先使用手机的 NPU/GPU 和多核 CPU 加速处理；出现兼容问题时可关掉改用普通 CPU 模式",
                             ),
                             checked = state.spatialCoverHardwareAcceleration,
                         ) { enabled ->
@@ -545,7 +572,7 @@ internal fun LyricThemePowerWarningDialog(
         title = tr("player_lyric_theme_power_title", "功耗提示"),
         summary = tr(
             "player_lyric_theme_power_summary",
-            "该歌词主题包含动态光影、特殊字体渲染或 3D 视效，可能会提高设备功耗并增加耗电与发热，是否确认切换？",
+            "这个歌词背景带有动态光影、特殊字体或 3D 效果，开着会比平时更耗电、更容易发热，确定切换吗？",
         ),
         onDismiss = onDismiss,
         onConfirm = { dontShowAgain ->
@@ -566,7 +593,7 @@ internal fun SpatialLyricsPowerWarningDialog(
         title = tr("player_spatial_lyrics_power_title", "实验性功能与功耗提示"),
         summary = tr(
             "player_spatial_lyrics_power_summary",
-            "空间歌词效果将持续读取陀螺仪传感器并实时计算多层 3D 景深视差，可能会明显增加设备功耗、耗电与发热。\n\n请注意：该功能为实验性功能，在未来的版本更新中随时可能调整或删除，是否确认开启？",
+            "开启后会持续读取陀螺仪来计算多层歌词视差，耗电和发热会明显增加。\n\n该功能仍在实验阶段，后续版本可能会调整或移除，确定开启吗？",
         ),
         onDismiss = onDismiss,
         onConfirm = onConfirm,
@@ -584,7 +611,7 @@ internal fun SpatialCoverPowerWarningDialog(
         title = tr("player_spatial_cover_power_title", "实验性功能与功耗提示"),
         summary = tr(
             "player_spatial_cover_power_summary",
-            "空间封面效果需要在本地运行深度估计与主体抠图神经网络模型，并结合陀螺仪实时执行三维视差着色计算，可能会显著增加功耗、发热与耗电，同时占用一定本地缓存空间。\n\n请注意：该功能为实验性功能，在未来的版本更新中随时可能调整或删除，是否确认开启？",
+            "开启后会在手机本地用模型分析封面深度并抠出主体，再结合陀螺仪实时渲染立体效果，耗电、发热会明显增加，也会占用一些存储空间。\n\n该功能仍在实验阶段，后续版本可能会调整或移除，确定开启吗？",
         ),
         onDismiss = onDismiss,
         onConfirm = onConfirm,

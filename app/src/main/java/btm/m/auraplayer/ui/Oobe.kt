@@ -449,7 +449,7 @@ private fun OobeWelcomePage(next: () -> Unit) {
         Text(tr("oobe_welcome", "欢迎使用"), fontSize = 36.sp, fontWeight = FontWeight.Bold)
         Text("HyacinePlayer", color = brandAccent, fontSize = 39.sp, fontWeight = FontWeight.Bold)
         Text(
-            tr("oobe_intro", "一款开源的\n本地与云端一体化\n高解析度音乐播放器"),
+            tr("oobe_intro", "开源的本地音乐与\n酷狗概念版播放器"),
             modifier = Modifier.padding(top = 25.dp),
             fontSize = 27.sp,
             lineHeight = 38.sp,
@@ -564,7 +564,7 @@ private fun OobePreparationPage(
             contentPadding = oobeListPadding(padding, 104),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item { OobeSectionTitle(tr("oobe_preparation_title", "应用预备工作")) }
+            item { OobeSectionTitle(tr("oobe_preparation_title", "开始前的准备")) }
             item {
                 OobeStatusCard(
                     title = tr("android_version", "Android 版本"),
@@ -578,7 +578,7 @@ private fun OobePreparationPage(
                     summary = if (audioGranted) {
                         tr("oobe_permission_granted", "已授权")
                     } else {
-                        tr("oobe_audio_permission_summary", "点击授权以扫描并播放本地无损音乐（可稍后开启）")
+                        tr("oobe_audio_permission_summary", "点击授权以扫描并播放本地音乐（可稍后开启）")
                     },
                     status = if (audioGranted) OobeStatusState.OK else OobeStatusState.ACTION,
                     onClick = if (!audioGranted) {
@@ -809,82 +809,62 @@ private fun OobeFeaturesPage(
     val isDark = MiuixTheme.colorScheme.surface.luminance() < .5f
     val features = listOf(
         OobeFeatureItem(
-            artwork = OobeFeatureArtwork.SPATIAL_COVER,
-            badge = tr("oobe_feat_spatial_badge", "沉浸视觉"),
-            title = tr("oobe_feat_spatial_title", "空间封面与动态视觉"),
-            description = tr(
-                "oobe_feat_spatial_desc",
-                "基于深度分层与陀螺仪视差呈现立体专辑封面，让播放界面随光影呼吸流转。",
-            ),
-            accent = if (isDark) Color(0xFFC97884) else Color(0xFFB86874),
-        ),
-        OobeFeatureItem(
-            artwork = OobeFeatureArtwork.AURA_SING,
-            badge = tr("oobe_feat_sing_badge", "端侧 AI"),
-            title = tr("oobe_feat_sing_title", "Aura Sing 人声伴奏分离"),
-            description = tr(
-                "oobe_feat_sing_desc",
-                "本地端侧模型实时分离人声与伴奏，无需上传云端，随时调节人声音量开启伴唱。",
-            ),
-            accent = if (isDark) Color(0xFF7096C6) else Color(0xFF567CB0),
-        ),
-        OobeFeatureItem(
-            artwork = OobeFeatureArtwork.LIVE_LYRICS_AI,
-            badge = tr("oobe_feat_lyrics_badge", "智能歌词"),
-            title = tr("oobe_feat_lyrics_title", "逐字歌词与大模型翻译"),
-            description = tr(
-                "oobe_feat_lyrics_desc",
-                "丝滑的逐字高亮动效搭配兼容大模型智能翻译，精准传达外语歌词的语境与韵味。",
-            ),
-            accent = if (isDark) Color(0xFF8B88BD) else Color(0xFF736FA8),
-        ),
-        OobeFeatureItem(
-            artwork = OobeFeatureArtwork.PRO_DSP_USB,
-            badge = tr("oobe_feat_dsp_badge", "高解析音频"),
-            title = tr("oobe_feat_dsp_title", "专业 DSP 与独占 USB DAC"),
-            description = tr(
-                "oobe_feat_dsp_desc",
-                "内置高精度参量均衡器、丰富音效预设与 USB DAC 硬件独占输出，释放无损母带细节。",
-            ),
-            accent = if (isDark) Color(0xFF6EA386) else Color(0xFF568B6E),
-        ),
-        OobeFeatureItem(
             artwork = OobeFeatureArtwork.LOCAL_CLOUD,
-            badge = tr("oobe_feat_library_badge", "融合曲库"),
-            title = tr("oobe_feat_library_title", "本地与云端一体化曲库"),
+            badge = tr("oobe_feat_library_badge", "曲库管理"),
+            title = tr("oobe_feat_library_title", "本地与酷狗曲库"),
             description = tr(
                 "oobe_feat_library_desc",
-                "整合本地无损音频与酷狗概念版云端歌单，支持收藏、导入外部歌单与纯净本地模式。",
+                "同时管理手机本地音乐和酷狗概念版歌单，支持扫码和短信登录，播放队列互不干扰。",
             ),
             accent = if (isDark) Color(0xFFC49A6C) else Color(0xFFB08454),
         ),
         OobeFeatureItem(
             artwork = OobeFeatureArtwork.LIQUID_GLASS_UI,
-            badge = tr("oobe_feat_ui_badge", "个性外观"),
-            title = tr("oobe_feat_ui_title", "多风格界面与液态玻璃"),
+            badge = tr("oobe_feat_ui_badge", "界面风格"),
+            title = tr("oobe_feat_ui_title", "HyperOS 与 Material 3 双风格"),
             description = tr(
                 "oobe_feat_ui_desc",
-                "自由切换 Hyper、Material 与 One UI 界面风格，支持液态玻璃导航栏与动态取色。",
+                "支持默认、Alive 和 Harmony OS 风格三套玻璃预设，也能切换到标准 Material 3 界面。",
             ),
             accent = if (isDark) Color(0xFF6B9FA6) else Color(0xFF52878E),
         ),
         OobeFeatureItem(
+            artwork = OobeFeatureArtwork.LIVE_LYRICS_AI,
+            badge = tr("oobe_feat_lyrics_badge", "歌词显示"),
+            title = tr("oobe_feat_lyrics_title", "逐字歌词与外部显示"),
+            description = tr(
+                "oobe_feat_lyrics_desc",
+                "支持逐字滚动和多种播放背景，并接入 SuperLyric、超级岛与蓝牙歌词。",
+            ),
+            accent = if (isDark) Color(0xFF8B88BD) else Color(0xFF736FA8),
+        ),
+        OobeFeatureItem(
+            artwork = OobeFeatureArtwork.PRO_DSP_USB,
+            badge = tr("oobe_feat_dsp_badge", "音效调节"),
+            title = tr("oobe_feat_dsp_title", "均衡器与 USB 独占"),
+            description = tr(
+                "oobe_feat_dsp_desc",
+                "内置参量均衡器、调音预设和 USB DAC 独占输出，方便按耳机和听感细调。",
+            ),
+            accent = if (isDark) Color(0xFF6EA386) else Color(0xFF568B6E),
+        ),
+        OobeFeatureItem(
             artwork = OobeFeatureArtwork.WIDGETS_REAR,
-            badge = tr("oobe_feat_widget_badge", "多端触达"),
-            title = tr("oobe_feat_widget_title", "背屏协同与桌面小部件"),
+            badge = tr("oobe_feat_widget_badge", "桌面组件"),
+            title = tr("oobe_feat_widget_title", "多尺寸桌面小部件"),
             description = tr(
                 "oobe_feat_widget_desc",
-                "提供多尺寸桌面灵动小组件，并适配背屏沉浸播放控制，息屏或桌面均可随手切歌。",
+                "在桌面直接切歌、看封面和歌词，支持多种尺寸和透明样式。",
             ),
             accent = if (isDark) Color(0xFF959DA8) else Color(0xFF6B727D),
         ),
         OobeFeatureItem(
             artwork = OobeFeatureArtwork.TAG_LYRIC_SHARE,
-            badge = tr("oobe_feat_share_badge", "精雕细节"),
-            title = tr("oobe_feat_share_title", "歌词分享卡片与标签编辑"),
+            badge = tr("oobe_feat_share_badge", "实用工具"),
+            title = tr("oobe_feat_share_title", "歌词分享与标签编辑"),
             description = tr(
                 "oobe_feat_share_desc",
-                "内置多套极简排版模板一键生成歌词分享图，并支持本地无损音频元数据与封面编辑。",
+                "把喜欢的歌词做成分享卡片，也能直接修改本地歌曲的标题、歌手和封面。",
             ),
             accent = if (isDark) Color(0xFFA8839D) else Color(0xFF8F6B84),
         ),
@@ -914,14 +894,14 @@ private fun OobeFeaturesPage(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
-                tr("oobe_features_title", "探索特色功能"),
+                tr("oobe_features_title", "主要功能"),
                 modifier = Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 8.dp),
                 textAlign = TextAlign.Center,
                 fontSize = 32.sp,
                 fontWeight = FontWeight.Bold,
             )
             Text(
-                tr("oobe_features_subtitle", "为高解析度聆听体验精心打磨"),
+                tr("oobe_features_subtitle", "看看 HyacinePlayer 能帮你做什么"),
                 modifier = Modifier.fillMaxWidth().padding(bottom = 26.dp),
                 textAlign = TextAlign.Center,
                 style = MiuixTheme.textStyles.body2,
@@ -1245,7 +1225,7 @@ private fun OobeFeatureCardStack(
         }
 
         Text(
-            text = tr("oobe_features_swipe_hint", "左右滑动或轻点卡片浏览全部功能"),
+            text = tr("oobe_features_swipe_hint", "左右滑动或轻点卡片切换"),
             modifier = Modifier.padding(top = 14.dp),
             style = MiuixTheme.textStyles.body2,
             fontSize = 12.5.sp,
@@ -1319,7 +1299,7 @@ private fun OobeFeatureCard(
             fontSize = 21.sp,
             fontWeight = FontWeight.Bold,
             color = MiuixTheme.colorScheme.onSurface,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
 

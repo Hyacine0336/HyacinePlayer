@@ -120,7 +120,9 @@ fun SettingsPage(
         emptyList()
     }
 
-    val settingsBackground = if (MiuixTheme.colorScheme.surface.luminance() < .5f) {
+    val settingsBackground = if (LocalAppUiStyle.current == AppUiStyle.MATERIAL) {
+        rememberActiveExpressiveScheme().surface
+    } else if (MiuixTheme.colorScheme.surface.luminance() < .5f) {
         Color(0xFF1C1C1E)
     } else {
         Color(0xFFF2F2F7)
@@ -200,6 +202,7 @@ fun SettingsPage(
                 SettingsHighlightItem("appearance_settings") {
                     Preference(
                         title = tr("appearance", "外观"),
+                        summary = tr("appearance_entry_summary", "主题风格、深浅模式、取色和导航栏"),
                         startAction = iconSlot(MiuixIcons.Symbol.Theme.toImageVector(), hyperPurple),
                     ) { open("appearance_settings") }
                 }
@@ -210,23 +213,28 @@ fun SettingsPage(
                 BlurAnimatedVisibility(visible = !value.cloudDisabled, label = "cloud-settings-entry") {
                     Preference(
                         title = tr("cloud", "云端"),
+                        summary = tr("cloud_entry_summary", "酷狗概念版登录、音质和自动签到"),
                         startAction = iconSlot(MiuixIcons.Symbol.CloudFill.toImageVector(), hyperBlue),
                     ) { open("cloud_settings") }
                 }
                 Preference(
                     title = tr("local", "本地"),
+                    summary = tr("local_entry_summary", "本地扫描、文件夹和歌曲过滤"),
                     startAction = iconSlot(MiuixIcons.Symbol.MyDevice.toImageVector(), hyperGreen),
                 ) { open("local_settings") }
                 Preference(
                     title = tr("category_search_title", "搜索"),
+                    summary = tr("search_entry_summary", "搜索栏样式、热词和历史记录"),
                     startAction = iconSlot(MiuixIcons.Symbol.Search.toImageVector(), hyperYellow),
                 ) { open("search_settings") }
                 Preference(
                     title = tr("home_sidebar", "首页侧边栏"),
+                    summary = tr("home_sidebar_entry_summary", "听歌统计与侧边栏开关"),
                     startAction = iconSlot(MiuixIcons.Symbol.Sidebar.toImageVector(), hyperPurple),
                 ) { open("home_sidebar_settings") }
                 Preference(
                     title = tr("artist_and_album", "艺术家与专辑"),
+                    summary = tr("artist_album_entry_summary", "歌手分隔符、封面和列表样式"),
                     startAction = iconSlot(MiuixIcons.Symbol.SharedMembers.toImageVector(), hyperRed),
                 ) { open("artist_album_settings") }
             }
@@ -235,18 +243,22 @@ fun SettingsPage(
             SeamlessCard(Modifier.fillMaxWidth(), cornerRadius = 22.5.dp, insideMargin = PaddingValues(0.dp)) {
                 Preference(
                     title = tr("now_playing_page", "正在播放界面"),
+                    summary = tr("now_playing_entry_summary", "封面样式、背景动效和播放页布局"),
                     startAction = iconSlot(MiuixIcons.Symbol.WeatherForecastPlay.toImageVector(), hyperPurple),
                 ) { open("now_playing_settings") }
                 Preference(
                     title = tr("lyrics", "歌词"),
+                    summary = tr("lyrics_entry_summary", "逐字歌词、SuperLyric、状态栏与蓝牙歌词"),
                     startAction = iconSlot(MiuixIcons.Symbol.PptNotes.toImageVector(), hyperBlue),
                 ) { open("lyrics_settings") }
                 Preference(
                     title = tr("audio_settings", "音频"),
+                    summary = tr("audio_entry_summary", "输出设备、USB 独占、淡入淡出和缓存"),
                     startAction = iconSlot(MiuixIcons.Symbol.Audio.toImageVector(), hyperRed),
                 ) { open("audio_settings") }
                 Preference(
                     title = tr("audio_effects", "音效"),
+                    summary = tr("audio_effects_entry_summary", "均衡器、调音预设和空间音效"),
                     startAction = iconSlot(MiuixIcons.Symbol.SoundWave.toImageVector(), hyperGreen),
                 ) { open("audio_effects") }
             }
@@ -255,6 +267,7 @@ fun SettingsPage(
             SeamlessCard(Modifier.fillMaxWidth(), cornerRadius = 22.5.dp, insideMargin = PaddingValues(0.dp)) {
                 Preference(
                     title = tr("desktop_widgets", "桌面小部件"),
+                    summary = tr("desktop_widgets_entry_summary", "桌面卡片样式、透明度和刷新设置"),
                     startAction = iconSlot(MiuixIcons.Symbol.Widget.toImageVector(), hyperBlue),
                 ) { open("desktop_widget_settings") }
             }
@@ -263,11 +276,12 @@ fun SettingsPage(
             SeamlessCard(Modifier.fillMaxWidth(), cornerRadius = 22.5.dp, insideMargin = PaddingValues(0.dp)) {
                 Preference(
                     title = tr("diagnostics_center", "诊断与导出"),
-                    summary = tr("diagnostics_center_summary", "混音日志导出、性能统计、崩溃日志与设置导入导出统一收纳在这里"),
-                    startAction = iconSlot(MiuixIcons.Symbol.MyDevice.toImageVector(), hyperBlue),
+                    summary = tr("diagnostics_center_summary", "导出日志、性能查看和设置备份"),
+                    startAction = iconSlot(MiuixIcons.Symbol.SearchDevice.toImageVector(), hyperBlue),
                 ) { open("diagnostics") }
                 Preference(
                     title = tr("about", "关于"),
+                    summary = tr("about_entry_summary", "版本信息、开源许可和项目主页"),
                     startAction = iconSlot(MiuixIcons.Symbol.Info.toImageVector(), hyperGray),
                 ) { open("about") }
             }
@@ -390,7 +404,7 @@ internal fun InlineSettingControl(key: InlineSettingKey, model: AuraViewModel) {
             }
             InlineSettingKey.NAVIGATION_STYLE -> {
                 val navOptions = listOf(
-                    NavigationStyle.HYPER_OS to tr("nav_hyper_glass", "Alive 材质"),
+                    NavigationStyle.HYPER_OS to tr("nav_hyper_glass", "HyperOS 玻璃"),
                     NavigationStyle.LIQUID_GLASS to tr("nav_liquid", "液态玻璃导航栏"),
                     NavigationStyle.SMOOTH to tr("nav_smooth", "流畅材质"),
                 )
@@ -545,8 +559,8 @@ fun ThemePage(model: AuraViewModel, padding: PaddingValues) {
         item {
             Group(tr("theme", "主题与风格")) {
                 val styleOptions = listOf(
-                    tr("style_hyper", "HyperOS（遵循 MiuiX 规范）"),
-                    tr("style_material", "Material（Google 风格）"),
+                    tr("style_hyper", "HyperOS（MiuiX 风格）"),
+                    tr("style_material", "Material 3（Google 风格）"),
                 )
                 val styleValues = listOf("hyper", "material")
                 SettingsHighlightItem("theme_interface_style") {
