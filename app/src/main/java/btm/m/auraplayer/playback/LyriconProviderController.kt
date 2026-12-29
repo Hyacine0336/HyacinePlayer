@@ -30,7 +30,7 @@ enum class LyriconProviderConnection {
     DISCONNECTED,
 }
 
-/** Registers Aura Player as a Lyricon Provider and publishes its current playback state. */
+/** Registers HyacinePlayer as a Lyricon Provider and publishes its current playback state. */
 class LyriconProviderController(context: Context) {
     private data class PlaybackUpdate(
         val song: AuraSong?,
@@ -48,7 +48,7 @@ class LyriconProviderController(context: Context) {
         logo = ProviderLogo.fromDrawable(appContext, R.drawable.ic_aura),
         metadata = ProviderMetadata.of(
             "name" to "HyacinePlayer",
-            "description" to "Lyricon Provider for HyperLyrics Enhanced",
+            "description" to "HyacinePlayer Lyricon Provider",
         ),
     )
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)

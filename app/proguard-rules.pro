@@ -3,6 +3,9 @@
 -keep class ai.onnxruntime.** { *; }
 -keep class btm.m.auraplayer.rear.RearScreenShellService { *; }
 -keep class btm.m.auraplayer.audio.usb.UsbAudioStream { *; }
+-keep class com.md3music.premium.KugouApiService { *; }
+-keep class com.hchen.superlyricapi.** { *; }
+-dontwarn android.os.ServiceManager
 
 # Media3SinkReleaseGuard 通过反射复位 media3 1.9.0 DefaultAudioSink 的静态泄漏计数（上游 issue #3338）。
 # 只保留类名与这一个字段名，其余成员仍可正常混淆/优化。

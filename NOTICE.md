@@ -57,7 +57,13 @@ Accompanist Lyrics Core 0.4.7 — https://github.com/6xingyv/Accompanist-Lyrics
 Copyright its respective contributors, Apache-2.0; used unmodified as a dependency.
 
 Lyricon Provider 0.1.85 — tomakino and contributors (Apache-2.0).
-`io.github.proify.lyricon:provider:0.1.85` lets Aura Player publish synced lyrics and playback state through Lyricon Central for HyperLyrics Enhanced. The full Apache-2.0 text is included in `app/src/main/assets/licenses/Apache-2.0.txt`. [Upstream source](https://github.com/tomakino/lyricon-api)
+`io.github.proify.lyricon:provider:0.1.85` lets HyacinePlayer publish synced lyrics and playback state through Lyricon Central. The full Apache-2.0 text is included in `app/src/main/assets/licenses/Apache-2.0.txt`. [Upstream source](https://github.com/tomakino/lyricon-api)
+
+SuperLyricApi 4.0 (`com.github.HChenX:SuperLyricApi:4.0`) — HChenX and contributors (Apache-2.0).
+Used for publishing synced lyrics and playback state to SuperLyric-compatible system receivers. The full Apache-2.0 text is included in `app/src/main/assets/licenses/Apache-2.0.txt`. [Upstream source](https://github.com/HChenX/SuperLyricApi)
+
+AndroidX Compose Material 3 1.4.0 (`androidx.compose.material3:material3:1.4.0`) — The Android Open Source Project (Apache-2.0).
+Provides the official Material 3 UI components and theming for the Material 3 interface style. The full Apache-2.0 text is included in `app/src/main/assets/licenses/Apache-2.0.txt`.
 
 MaterialKolor Color Utilities 6.1.0 (`com.materialkolor:material-color-utilities:6.1.0`) — Jordon de Hoog and contributors (MIT).
 Upstream Material Color Utilities is attributed to Google / Material Foundation (Apache-2.0).

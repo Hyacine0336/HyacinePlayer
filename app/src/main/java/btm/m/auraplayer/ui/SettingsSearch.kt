@@ -892,7 +892,7 @@ internal fun buildSettingsSearchEntries(
                     playback,
                     lyricsTitle,
                     tr("island_lyrics_group_shizuku", "Shizuku 限制绕过（可选）"),
-                    "hyper island", "island", "shizuku", "灵动岛", "通知栏歌词",
+                    "hyper island", "island", "shizuku", "灵动岛", "通知栏歌词", "Lyricon", "词幕",
                 ),
                 target = SettingsSearchTarget.Route("island_lyrics"),
             ),

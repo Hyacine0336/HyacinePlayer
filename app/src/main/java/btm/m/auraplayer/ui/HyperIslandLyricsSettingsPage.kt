@@ -126,7 +126,7 @@ fun HyperIslandLyricsSettingsPage(padding: PaddingValues) {
     )
     val providerLabels = listOf(
         tr("island_lyrics_provider_aura", "HyacinePlayer 自有实现"),
-        tr("island_lyrics_provider_hyperlyrics_enhanced", "HyperLyrics Enhanced 兼容实现"),
+        tr("island_lyrics_provider_hyperlyrics_enhanced", "Lyricon 协议"),
     )
     val summaryLayoutLabels = listOf(
         tr("island_lyrics_layout_icon_lyric", "左图标 + 右歌词"),
@@ -204,7 +204,7 @@ fun HyperIslandLyricsSettingsPage(padding: PaddingValues) {
                     summary = when (config.provider) {
                         HyperIslandLyricsProvider.HYPERLYRICS_ENHANCED -> tr(
                             "island_lyrics_provider_hyperlyrics_enhanced_summary",
-                            "当前以 Lyricon Provider 身份向 Lyricon Central 注册，向 HyperLyrics Enhanced 提供 HyacinePlayer 歌词。",
+                            "通过 Lyricon 协议同步当前歌词和播放状态，由已安装的 Lyricon 模块接管显示。",
                         )
                         HyperIslandLyricsProvider.AURA_PLAYER -> if (hasNotifPerm) {
                             tr(
@@ -239,21 +239,21 @@ fun HyperIslandLyricsSettingsPage(padding: PaddingValues) {
             }
         }
 
-        // Lyricon Provider connection state is shown only in HyperLyrics Enhanced mode.
+        // Lyricon connection state is shown only in Lyricon protocol mode.
         item("island_lyrics_status_group") {
             BlurAnimatedVisibility(
                 visible = config.enabled && config.provider == HyperIslandLyricsProvider.HYPERLYRICS_ENHANCED,
                 label = "lyricon-provider-status",
             ) {
-                Group(tr("lyricon_provider_group", "HyperLyrics Enhanced / Lyricon 状态")) {
+                Group(tr("lyricon_provider_group", "Lyricon 状态")) {
                     val connectionLabel = when (lyriconConnection) {
                         LyriconProviderConnection.DISABLED -> tr("lyricon_provider_disabled", "未启用")
-                        LyriconProviderConnection.CONNECTING -> tr("lyricon_provider_connecting", "正在连接 Lyricon Central")
-                        LyriconProviderConnection.CONNECTED -> tr("lyricon_provider_connected", "已注册为 Lyricon Provider")
-                        LyriconProviderConnection.DISCONNECTED -> tr("lyricon_provider_disconnected", "等待 Lyricon Central，正在自动重试")
+                        LyriconProviderConnection.CONNECTING -> tr("lyricon_provider_connecting", "正在连接 Lyricon 服务")
+                        LyriconProviderConnection.CONNECTED -> tr("lyricon_provider_connected", "已连接到 Lyricon")
+                        LyriconProviderConnection.DISCONNECTED -> tr("lyricon_provider_disconnected", "等待 Lyricon 服务，正在自动重试（点此重试）")
                     }
                     Preference(
-                        title = tr("lyricon_provider_status", "Lyricon Provider 连接"),
+                        title = tr("lyricon_provider_status", "Lyricon 连接状态"),
                         summary = connectionLabel,
                     ) { app.lyriconProviderController.retryRegistration() }
                 }
