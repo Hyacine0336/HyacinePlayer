@@ -6,7 +6,6 @@ import btm.m.auraplayer.data.Song
 import btm.m.auraplayer.lyrics.LyricLine
 import btm.m.auraplayer.lyrics.ResolvedLyrics
 import btm.m.auraplayer.playback.LyricTranslationSource
-import btm.m.auraplayer.ui.FloatingLyricsPlaybackSnapshot
 import com.hchen.superlyricapi.Publisher
 import com.hchen.superlyricapi.SuperLyric
 import com.hchen.superlyricapi.model.Line as SuperLyricLineModel
@@ -150,7 +149,7 @@ internal object SuperLyricDocumentBuilder {
  */
 class SuperLyricPublisherController internal constructor(
     private val enabledFlow: StateFlow<Boolean>,
-    private val playbackSnapshotProvider: () -> FloatingLyricsPlaybackSnapshot?,
+    private val playbackSnapshotProvider: () -> PlaybackSnapshot?,
     private val lyricsResolver: (Song) -> Flow<ResolvedLyrics>,
     private val transport: SuperLyricTransport,
     dispatcher: CoroutineDispatcher = Dispatchers.IO,
@@ -165,7 +164,7 @@ class SuperLyricPublisherController internal constructor(
                 SharingStarted.Eagerly,
                 app.nowPlaying.state.value.superLyricEnabled,
             ),
-        playbackSnapshotProvider = { PlaybackService.activeInstance?.currentFloatingLyricsPlayback() },
+        playbackSnapshotProvider = { PlaybackService.activeInstance?.currentPlaybackSnapshot() },
         lyricsResolver = { song -> app.lyricsRepository.resolveLyrics(song) },
         transport = RealSuperLyricTransport,
     )
@@ -181,7 +180,7 @@ class SuperLyricPublisherController internal constructor(
 
     @Volatile private var enabled: Boolean = enabledFlow.value
     @Volatile private var activeSongKey: String? = null
-    @Volatile private var activeSnapshot: FloatingLyricsPlaybackSnapshot? = null
+    @Volatile private var activeSnapshot: PlaybackSnapshot? = null
     @Volatile private var lastPublishedSongKey: String? = null
     @Volatile private var lastPublishedSignature: Int? = null
     @Volatile private var hasPublished: Boolean = false

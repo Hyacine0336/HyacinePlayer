@@ -25,6 +25,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
@@ -50,7 +51,6 @@ import btm.m.auraplayer.data.Song
 import btm.m.auraplayer.lyrics.scaleSpatialParallaxTilt
 import btm.m.auraplayer.playback.CoverAnimation
 import btm.m.auraplayer.playback.CoverTheme
-import btm.m.auraplayer.playback.GlowProgressStyle
 import btm.m.auraplayer.playback.NowPlayingConfig
 import btm.m.auraplayer.spatialcover.SpatialCoverResolveState
 import btm.m.auraplayer.ui.LocalAdaptIrregularCovers
@@ -610,19 +610,23 @@ internal data class CoverThemeDockLayout(
     val landscapeRow2TopPad: Dp,
 )
 
+internal fun vibrantCoverGlowColor(palette: com.materialkolor.palettes.CorePalettes, isLightSurface: Boolean = false): Color {
+    val raw = Color(palette.primary.tone(if (isLightSurface) 46 else 62))
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(raw.toArgb(), hsv)
+    hsv[1] = hsv[1].coerceAtLeast(if (isLightSurface) 0.65f else 0.58f)
+    hsv[2] = hsv[2].coerceIn(if (isLightSurface) 0.54f else 0.76f, if (isLightSurface) 0.80f else 0.96f)
+    return Color(android.graphics.Color.HSVToColor(hsv))
+}
+
 internal fun resolveCoverThemeDockLayout(
     isLandscape: Boolean,
     dockCompact: Boolean,
     showCardContainer: Boolean,
-    glowProgress: GlowProgressStyle,
     hasExpressive: Boolean,
     playing: Boolean,
 ): CoverThemeDockLayout {
-    val sliderHeight = when (glowProgress) {
-        GlowProgressStyle.ONE -> if (dockCompact) 26.dp else 30.dp
-        GlowProgressStyle.HYPER -> if (dockCompact) 22.dp else 26.dp
-        GlowProgressStyle.OFF -> if (dockCompact) 20.dp else 22.dp
-    }
+    val sliderHeight = if (dockCompact) 20.dp else 22.dp
     val footerHeight = if (dockCompact) 24.dp else 26.dp
 
     if (!isLandscape) {
@@ -794,7 +798,6 @@ internal fun PlayerCoverThemeControlDock(
         isLandscape = isLandscape,
         dockCompact = dockCompact,
         showCardContainer = showCardContainer,
-        glowProgress = appearance.glowProgress,
         hasExpressive = expressive != null,
         playing = model.playbackRequested,
     )

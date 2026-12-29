@@ -11,7 +11,7 @@ class CacheGovernanceTest {
     @Test fun trimPlanEscalatesWithPressure() {
         val low = memoryTrimPlan(MemoryPressure.RUNNING_LOW)
         assertFalse(low.clearImageMemory)
-        assertTrue(low.clearLlmMemory)
+        assertFalse(low.clearLlmMemory)
         assertFalse(low.persistPlaybackBlocking)
 
         val hidden = memoryTrimPlan(MemoryPressure.UI_HIDDEN)

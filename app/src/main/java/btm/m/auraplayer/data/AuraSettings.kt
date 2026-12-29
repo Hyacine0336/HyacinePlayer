@@ -251,7 +251,6 @@ enum class NotificationButtonAction(val prefValue: String) {
     NONE("none"),
     FAVORITE("favorite"),
     PLAYBACK_MODE("playback_mode"),
-    FLOATING_LYRICS("floating_lyrics"),
     SLEEP_TIMER("sleep_timer"),
     SHARE("share");
 
@@ -487,8 +486,8 @@ data class Appearance(
     val kugouHomeLayout: HomeSectionLayoutConfig = HomeSectionLayoutConfig().normalized(HomeSectionTarget.KUGOU),
     val homeSidebar: HomeSidebarConfig = HomeSidebarConfig(),
     val search: SearchSettingsConfig = SearchSettingsConfig(),
-    /** 媒体通知左右两个自定义按钮动作；默认左=悬浮歌词（与旧行为一致），右=无。 */
-    val notificationLeftButton: NotificationButtonAction = NotificationButtonAction.FLOATING_LYRICS,
+    /** 媒体通知左右两个自定义按钮动作；默认均为无。 */
+    val notificationLeftButton: NotificationButtonAction = NotificationButtonAction.NONE,
     val notificationRightButton: NotificationButtonAction = NotificationButtonAction.NONE,
 ) {
     /** 全局玻璃材质跟随底部导航栏样式，设置里不再单独提供入口。 */
@@ -662,7 +661,7 @@ class AuraSettings(context: Context) {
             search = decodeSearchSettingsConfig(prefs.getString("searchSettingsConfig", null)),
             notificationLeftButton = NotificationButtonAction.fromPreference(
                 prefs.getString("notificationLeftButton", null),
-                NotificationButtonAction.FLOATING_LYRICS,
+                NotificationButtonAction.NONE,
             ),
             notificationRightButton = NotificationButtonAction.fromPreference(
                 prefs.getString("notificationRightButton", null),

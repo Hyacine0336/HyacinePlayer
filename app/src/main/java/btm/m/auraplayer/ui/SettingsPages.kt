@@ -60,7 +60,6 @@ import top.yukonga.miuix.kmp.icon.symbol.Financial
 import top.yukonga.miuix.kmp.icon.symbol.Info
 import top.yukonga.miuix.kmp.icon.symbol.MyDevice
 import top.yukonga.miuix.kmp.icon.symbol.PptNotes
-import top.yukonga.miuix.kmp.icon.symbol.RearScreen
 import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.icon.symbol.SearchDevice
 import top.yukonga.miuix.kmp.icon.symbol.SharedMembers
@@ -89,9 +88,7 @@ fun SettingsPage(
 ) {
     val value = model.settings.value
     val widgetState by model.app.desktopWidget.state.collectAsState()
-    val llmState by model.app.llmTranslation.state.collectAsState()
     val cutoutRingState by model.app.cutoutRing.state.collectAsState()
-    val rearScreenSupported = remember { btm.m.auraplayer.rear.RearScreenDevice.isSupported() }
     val filtering = searchQuery.isNotBlank()
     val searchActive = filtering || searchExpanded
     val context = LocalContext.current
@@ -112,9 +109,7 @@ fun SettingsPage(
         val entries = buildSettingsSearchEntries(
             settings = value,
             widgetState = widgetState,
-            llmState = llmState,
             cutoutRingState = cutoutRingState,
-            rearScreenSupported = rearScreenSupported,
         )
         val matched = filterSettingsSearchEntries(entries, searchQuery)
         SettingsSearchCategory.entries.mapNotNull { category ->
@@ -262,12 +257,6 @@ fun SettingsPage(
                     title = tr("desktop_widgets", "桌面小部件"),
                     startAction = iconSlot(MiuixIcons.Symbol.Widget.toImageVector(), hyperBlue),
                 ) { open("desktop_widget_settings") }
-                if (rearScreenSupported) {
-                    Preference(
-                        title = tr("rear_screen", "背屏"),
-                        startAction = iconSlot(MiuixIcons.Symbol.RearScreen.toImageVector(), hyperGreen),
-                    ) { open("rear_screen") }
-                }
             }
         }
         item {

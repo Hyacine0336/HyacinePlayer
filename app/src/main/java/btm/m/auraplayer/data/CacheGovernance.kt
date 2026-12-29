@@ -4,7 +4,6 @@ import android.content.ComponentCallbacks2
 import android.content.Context
 import btm.m.auraplayer.AuraApplication
 import btm.m.auraplayer.BuildConfig
-import btm.m.auraplayer.lyrics.LlmTranslator
 import btm.m.auraplayer.playback.PlaybackAudioCache
 import btm.m.auraplayer.playback.PlaybackPreferences
 import btm.m.auraplayer.spatialcover.SpatialCoverManager
@@ -24,8 +23,8 @@ internal data class MemoryTrimPlan(
 )
 
 internal fun memoryTrimPlan(pressure: MemoryPressure): MemoryTrimPlan = when (pressure) {
-    // 前台运行低内存只丢翻译这类可重建内存，不清封面/空间封面，避免播放中反复解码导致掉帧。
-    MemoryPressure.RUNNING_LOW -> MemoryTrimPlan(clearLlmMemory = true)
+    // 前台运行低内存不清封面/空间封面，避免播放中反复解码导致掉帧。
+    MemoryPressure.RUNNING_LOW -> MemoryTrimPlan()
     MemoryPressure.UI_HIDDEN -> MemoryTrimPlan(clearImageMemory = true, trimSpatialCoverMemory = true, snapshotPlayback = true)
     MemoryPressure.COMPLETE -> MemoryTrimPlan(
         clearImageMemory = true,
@@ -72,9 +71,6 @@ internal object CacheGovernor {
         if (plan.clearImageMemory) {
             runCatching { SingletonImageLoader.get(app).memoryCache?.clear() }
         }
-        if (plan.clearLlmMemory) {
-            runCatching { LlmTranslator.clearMemoryCache() }
-        }
         if (plan.trimSpatialCoverMemory) {
             runCatching { SpatialCoverManager.trimMemory() }
         }
@@ -89,7 +85,6 @@ internal object CacheGovernor {
             PlaybackAudioCache.trimToLimit(app, prefs.audioCacheMaxMb * 1024L * 1024L)
             // Record / spatial caches are bounded at write time; touching them here also prunes orphan dirs.
             SpatialCoverManager.pruneOrphanEntries(app)
-            app.auraSing.cache.trimToLimit()
         }
     }
 
@@ -104,7 +99,6 @@ internal object CacheGovernor {
             if (lastVersion == 0) prefs.edit().putInt(KEY_LAST_VERSION, current).apply()
             return@withContext false
         }
-        runCatching { LlmTranslator.clearMemoryCache() }
         if (plan.clearCloudMetadata) {
             runCatching {
                 app.cacheDir.resolve("cloud-metadata").listFiles().orEmpty().forEach { it.deleteRecursively() }
@@ -131,12 +125,6 @@ internal object CacheGovernor {
 
     private fun cleanStaleTempFiles(app: AuraApplication, maxAgeMs: Long = SING_TEMP_MAX_AGE_MS) {
         val now = System.currentTimeMillis()
-        // 分离临时目录里有完整音频解码文件，过期可整批清；其余缓存目录只清半写入的临时文件。
-        app.cacheDir.resolve("aura_sing_tmp").listFiles().orEmpty().forEach { file ->
-            if (file.isFile && (maxAgeMs <= 0L || now - file.lastModified() > maxAgeMs)) {
-                runCatching { file.delete() }
-            }
-        }
         listOf(
             app.cacheDir.resolve("cloud-metadata"),
             app.filesDir.resolve("spatial_cover_cache"),

@@ -16,7 +16,6 @@ Lbtm/m/auraplayer/audio/DspEngine;
 Lbtm/m/auraplayer/data/MediaLibrary;
 Lbtm/m/auraplayer/lyrics/LyricsRepository;
 Lbtm/m/auraplayer/spatialcover/SpatialCoverManager;
-Lbtm/m/auraplayer/sing/AuraSingEngine;
 Lbtm/m/auraplayer/**;
 Landroidx/compose/runtime/**;
 Landroidx/compose/foundation/**;

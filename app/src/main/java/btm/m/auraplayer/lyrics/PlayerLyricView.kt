@@ -221,12 +221,11 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
     }
     private val pending = mutableSetOf<String>()
     private val maskBlend = LyricMaskBlend()
-    // 低功耗/模拟 AOD 下每行文字都是静态纯色，离屏渲染一次后直接 blit，避免每帧重新排版绘制文字。
+    // 低功耗下每行文字都是静态纯色，离屏渲染一次后直接 blit，避免每帧重新排版绘制文字。
     private val staticRowCache = object : LruCache<String, Bitmap>(8 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount
     }
     private val rowBitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-    private var aodScheduledFor = -1
     private var focus = -1
     private var springK = 170f
     private var lastFrame = 0L
@@ -257,7 +256,6 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
     private var frameSubscriptionFps = 0
     private var windowVisible = true
     private var lowPowerMode = false
-    private var simulatedAodMode = false
     private var frameRateCap = 0
     private val blurDst = RectF()
     private val pvPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -429,11 +427,6 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
 
     private fun ensureFrameSubscription() {
         if (!isAttachedToWindow || !windowVisible) return
-        if (simulatedAodMode) {
-            // 模拟 AOD 只在歌词换行时重绘一次，不再以 10fps 持续唤醒 GPU。
-            cancelFrameSubscription()
-            return
-        }
         val desiredFps = when {
             lowPowerMode -> PLAYER_FRAME_30_FPS
             frameRateCap > 0 -> frameRateCap
@@ -453,19 +446,16 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
         frameSubscriptionFps = 0
     }
 
-    /** 沉浸低功耗关闭模糊/发光/逐字动效；模拟 AOD 再将刷新降到 10fps。 */
-    fun setLowPowerMode(lowPower: Boolean, aod: Boolean) {
-        if (lowPowerMode == lowPower && simulatedAodMode == aod) return
+    /** 沉浸低功耗关闭模糊/发光/逐字动效，并将刷新降到 30fps。 */
+    fun setLowPowerMode(lowPower: Boolean) {
+        if (lowPowerMode == lowPower) return
         lowPowerMode = lowPower
-        simulatedAodMode = aod
-        aodScheduledFor = -1
         cancelFrameSubscription()
-        if (simulatedAodMode) resetBrowseState()
-        if (!simulatedAodMode && (playing || dragging || scrollingAnimating || wheelSmoothing)) ensureFrameSubscription()
+        if (playing || dragging || scrollingAnimating || wheelSmoothing) ensureFrameSubscription()
         invalidate()
     }
 
-    /** 沉浸歌词完整动效时按用户档位（120/90/60/40Hz）限制歌词帧订阅；低功耗与 AOD 仍走各自的 30/10Hz。 */
+    /** 沉浸歌词完整动效时按用户档位（120/90/60/40Hz）限制歌词帧订阅；低功耗仍走 30Hz。 */
     fun setFrameRateCap(fps: Int) {
         val normalized = fps.takeIf {
             it == PLAYER_FRAME_40_FPS || it == PLAYER_FRAME_60_FPS ||
@@ -535,15 +525,6 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
         val expected = previousPlayhead + if (playing) ((now - sampledAt).coerceAtLeast(0L) * playbackSpeed).toLong() else 0L
         if (abs(ms - expected) > 800) jumped = true
         playhead = ms; sampledAt = now; playing = isPlaying
-        if (simulatedAodMode) {
-            // 模拟 AOD 是静态画面：只有换行/拖动进度/播放状态变化才重绘，其余交给按行定时唤醒。
-            val newFocus = source.indexOfLast { it.start <= ms }.coerceAtLeast(0)
-            if (newFocus != focus || wasPlaying != isPlaying || jumped || abs(ms - previousPlayhead) > 800L) {
-                aodScheduledFor = -1
-                invalidate()
-            }
-            return
-        }
         // 外部 seek / 切歌导致播放头跳变：立即平滑回归播放位置（浏览或惯性中同样处理）。
         if (jumped && !dragging && (browsing || scrollingAnimating || wheelSmoothing)) {
             cancelScrollAnimation()
@@ -703,11 +684,7 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
         // 列表手感：先推进惯性/越界回弹/滚轮平滑与空闲回位计时。
         stepScrollAnimation(now)
         stepWheelSmoothing(dt)
-        if (simulatedAodMode && (browsing || dragging || manual != 0f || scrollingAnimating || wheelSmoothing)) {
-            resetBrowseState()
-        }
-        if (simulatedAodMode) { manual = 0f; browseAlpha = 0f; browseSelected = -1; wheelSmoothing = false }
-        if (!simulatedAodMode && browsing && !touchDown && !dragging && !scrollingAnimating &&
+        if (browsing && !touchDown && !dragging && !scrollingAnimating &&
             !wheelSmoothing && now >= manualUntil
         ) {
             startReturnToPlayback(now)
@@ -715,7 +692,7 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
         val ms = headAt(now).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         val index = source.indexOfLast { it.start <= ms }.coerceAtLeast(0)
         val previousCount = singing.count
-        val browsingNow = !simulatedAodMode && browsing
+        val browsingNow = browsing
         val groupChanged: Boolean
         if (browsingNow && focus >= 0) {
             // 浏览时冻结焦点与自动跟随：沿用上一帧布局，手指下的内容不会随切句漂移。
@@ -747,12 +724,11 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
                 transition.reset(base)
             }
         }
-        aodScheduledFor = -1
         if (!browsingNow) {
             val needsSync = browseExitNeedsSync
-            if (sf != focus || groupChanged || focus < 0 || simulatedAodMode) {
+            if (sf != focus || groupChanged || focus < 0) {
                 val target = singing.position(sf, base)
-                if (focus < 0 || simulatedAodMode) {
+                if (focus < 0) {
                     scroll.fill(target); aim.fill(target); next.fill(target); velocity.fill(0f)
                 }
                 else if (jumped) { aimAt.fill(now); next.fill(target); springK = 90f }
@@ -784,10 +760,9 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
             anchor + singing.position(it, base) - scroll[it] + manual + heights[it] / 2
         }
         else if (browseAlpha < .005f) { browseAlpha = 0f; browseSelected = -1 }
-        transition.update(singing, base, -1, .6f, 1f, dt, primeAppearance || simulatedAodMode)
-        var moving = if (simulatedAodMode) false else
-            abs(manual) > .2f || abs(browseAlpha - browseTarget) > .005f ||
-                dragging || scrollingAnimating || wheelSmoothing
+        transition.update(singing, base, -1, .6f, 1f, dt, primeAppearance)
+        var moving = abs(manual) > .2f || abs(browseAlpha - browseTarget) > .005f ||
+            dragging || scrollingAnimating || wheelSmoothing
         val c = sqrt(springK) * LyricMotion.DAMPING_MULT
         // Browsing follows the row at the viewing anchor rather than the playback clock.
         // The same center becomes the timestamp/selection target during manual scrolling.
@@ -796,14 +771,14 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
         // Start at that focus's appearance, rather than fading from an all-unselected frame.
         // Subsequent row changes keep their normal animated transitions.
         val blurScale = if (lowPowerMode) 0f else themeSpec.depthBlurMultiplier.coerceIn(0f, 1.5f)
-        if (primeAppearance || simulatedAodMode) {
+        if (primeAppearance) {
             for (i in rows.indices) {
                 val selected = if (visualFocus >= 0) i == visualFocus else singing.contains(i)
                 val distance = if (visualFocus >= 0) abs(i - visualFocus) else singing.distance(i)
                 emphasis[i] = if (selected) 1f else 0f
                 lit[i] = if (selected && (visualFocus >= 0 || ms >= rows[i].line.start)) 1f else 0f
                 scales[i] = if (selected) 1f else .97f
-                blurs[i] = if (simulatedAodMode) 0f else LyricMotion.depthBlur(distance, d) * blurScale
+                blurs[i] = LyricMotion.depthBlur(distance, d) * blurScale
             }
             primeAppearance = false
         }
@@ -821,28 +796,26 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
             val focusDistance = if (visualFocus >= 0) abs(i - visualFocus) else singing.distance(i)
             val yProbe = anchor + singing.position(i, base) - scroll[i] + manual
             val offscreen = yProbe + row.height < -40 * d || yProbe > height + 40 * d
-            if (!simulatedAodMode) {
-                if (offscreen) {
-                    // 离屏行不做 spring / 外观动画步进，直接对齐目标状态，避免整份歌词逐帧空转。
-                    // 注意必须先把 aim 推进到本次 next 目标：只看旧 aim 会让焦点行在切句/跳转后
-                    // 永久停在离屏位置，整屏歌词空白，直到下一次换句才突然回来。
-                    val beforeScroll = scroll[i]
-                    val beforeAim = aim[i]
-                    aim[i] = next[i]
-                    scroll[i] = aim[i]
-                    velocity[i] = 0f
-                    aimAt[i] = now
-                    emphasis[i] = if (focused) 1f else 0f
-                    lit[i] = if (focused && (visualFocus >= 0 || ms >= row.line.start)) 1f else 0f
-                    scales[i] = if (focused) 1f else .97f
-                    blurs[i] = LyricMotion.depthBlur(focusDistance, d) * blurScale
-                    if (scroll[i] != beforeScroll || aim[i] != beforeAim) moving = true
-                } else {
-                    moving = LyricMotion.step(i, scroll, aim, next, velocity, aimAt, now, dt, false, springK, c, height * LyricMotion.SEEK_SPEED_BANDS) != 0 || moving
-                    val targetBlur = LyricMotion.depthBlur(focusDistance, d) * blurScale
-                    moving = LyricMotion.appearance(i, emphasis, lit, scales, blurs, focused, visualFocus >= 0, ms, row.line.start,
-                        now >= aimAt[i], dt, singing.count, heights[i], height.toFloat(), targetBlur) != 0 || moving
-                }
+            if (offscreen) {
+                // 离屏行不做 spring / 外观动画步进，直接对齐目标状态，避免整份歌词逐帧空转。
+                // 注意必须先把 aim 推进到本次 next 目标：只看旧 aim 会让焦点行在切句/跳转后
+                // 永久停在离屏位置，整屏歌词空白，直到下一次换句才突然回来。
+                val beforeScroll = scroll[i]
+                val beforeAim = aim[i]
+                aim[i] = next[i]
+                scroll[i] = aim[i]
+                velocity[i] = 0f
+                aimAt[i] = now
+                emphasis[i] = if (focused) 1f else 0f
+                lit[i] = if (focused && (visualFocus >= 0 || ms >= row.line.start)) 1f else 0f
+                scales[i] = if (focused) 1f else .97f
+                blurs[i] = LyricMotion.depthBlur(focusDistance, d) * blurScale
+                if (scroll[i] != beforeScroll || aim[i] != beforeAim) moving = true
+            } else {
+                moving = LyricMotion.step(i, scroll, aim, next, velocity, aimAt, now, dt, false, springK, c, height * LyricMotion.SEEK_SPEED_BANDS) != 0 || moving
+                val targetBlur = LyricMotion.depthBlur(focusDistance, d) * blurScale
+                moving = LyricMotion.appearance(i, emphasis, lit, scales, blurs, focused, visualFocus >= 0, ms, row.line.start,
+                    now >= aimAt[i], dt, singing.count, heights[i], height.toFloat(), targetBlur) != 0 || moving
             }
             val y = anchor + singing.position(i, base) - scroll[i] + manual
             if (offscreen) continue
@@ -1163,11 +1136,6 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
         }
         canvas.restoreToCount(lyricLayer)
         lastPosition = ms.toLong()
-        if (simulatedAodMode) {
-            cancelFrameSubscription()
-            if (playing) scheduleAodNextLine(ms)
-            return
-        }
         val keepCityWalkAlive = !lowPowerMode && playing && lyricTheme == LyricTheme.TOKYO_CITYSCAPE && browseAlpha < 0.95f
         if (playing || moving || keepCityWalkAlive || pending.isNotEmpty()) {
             // 播放/滚动/等待模糊蒙版时挂到共享 60fps 帧驱动；停止后立即退订，不在后台空转。
@@ -1182,16 +1150,7 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
 
     private val PorterDstIn = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
 
-    /** 模拟 AOD：只在下一句歌词开始时刻唤醒一次 onDraw，句间保持零绘制。 */
-    private fun scheduleAodNextLine(ms: Int) {
-        val next = source.firstOrNull { it.start > ms }?.start ?: return
-        val delayMs = (next - ms).coerceAtLeast(16).toLong()
-        if (aodScheduledFor == next) return
-        aodScheduledFor = next
-        postInvalidateDelayed(delayMs + 8L)
-    }
-
-    /** 低功耗/AOD 静态行离屏缓存：正文、翻译与音译按统一 ink 绘制一次，之后只做贴图。 */
+    /** 低功耗静态行离屏缓存：正文、翻译与音译按统一 ink 绘制一次，之后只做贴图。 */
     private fun staticRowBitmap(index: Int, row: Row): Bitmap? {
         val key = "$generation:$index:$inkArgb"
         staticRowCache.get(key)?.let { return it }
@@ -1294,7 +1253,6 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
         scroller ?: OverScroller(context).also { scroller = it }
 
     private fun beginBrowse(now: Long) {
-        if (simulatedAodMode) return
         if (!browsing) {
             browsing = true
             browseExitNeedsSync = false
@@ -1311,7 +1269,7 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
     }
 
     private fun extendBrowseDeadline(now: Long) {
-        if (!browsing || simulatedAodMode) return
+        if (!browsing) return
         manualUntil = now + BROWSE_IDLE_RETURN_MS
     }
 
@@ -1348,7 +1306,7 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
         recycleVelocityTracker()
         browsing = false
         if (wasBrowsing) {
-            if (simulatedAodMode) manual = 0f else foldManualIntoScroll()
+            foldManualIntoScroll()
             browseExitNeedsSync = true
         } else {
             manual = 0f
@@ -1478,7 +1436,7 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {
         if (event.action == MotionEvent.ACTION_SCROLL && event.isFromSource(InputDevice.SOURCE_CLASS_POINTER)) {
             val scroll = event.getAxisValue(MotionEvent.AXIS_VSCROLL)
-            if (scroll != 0f && !simulatedAodMode && rows.isNotEmpty()) {
+            if (scroll != 0f && rows.isNotEmpty()) {
                 val now = SystemClock.uptimeMillis()
                 if (scrollingAnimating) cancelScrollAnimation()
                 if (!wheelSmoothing) {

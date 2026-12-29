@@ -42,19 +42,6 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <activity android:name=".RearPlayerActivity"
-            android:exported="true"
-            android:excludeFromRecents="true"
-            android:launchMode="singleTask"
-            android:taskAffinity="${applicationId}.rear"
-            android:resizeableActivity="true"
-            android:supportsPictureInPicture="false"
-            android:showWhenLocked="true"
-            android:turnScreenOn="true"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode|fontScale|layoutDirection|colorMode|fontWeightAdjustment"
-            android:theme="@style/Theme.Aura">
-            <meta-data android:name="miui.rear.policy" android:value="1" />
-        </activity>
         <service android:name=".playback.PlaybackService" android:exported="true"
             android:foregroundServiceType="mediaPlayback">
             <intent-filter><action android:name="androidx.media3.session.MediaSessionService" /></intent-filter>
@@ -156,14 +143,6 @@
                 <action android:name="btm.m.auraplayer.widget.ACTION_PLAY_QUEUE_INDEX" />
                 <action android:name="btm.m.auraplayer.widget.ACTION_TOGGLE_FAVORITE" />
                 <action android:name="btm.m.auraplayer.widget.ACTION_CYCLE_PLAYBACK_MODE" />
-            </intent-filter>
-        </receiver>
-        <receiver
-            android:name=".ui.FloatingLyricsActionReceiver"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="btm.m.auraplayer.floating_lyrics.ACTION_UNLOCK" />
-                <action android:name="btm.m.auraplayer.floating_lyrics.ACTION_CLOSE" />
             </intent-filter>
         </receiver>
         <receiver

@@ -102,18 +102,15 @@ class PlaybackService : MediaSessionService() {
         }
         private const val WIDGET_FALLBACK_CHANNEL_ID = "aura.widget.fallback"
         private const val WIDGET_FALLBACK_NOTIFICATION_ID = 9001
-        private const val ACTION_TOGGLE_FLOATING_LYRICS = "btm.m.auraplayer.ACTION_TOGGLE_FLOATING_LYRICS"
         private const val ACTION_NOTIFICATION_FAVORITE = "btm.m.auraplayer.ACTION_NOTIFICATION_FAVORITE"
         private const val ACTION_NOTIFICATION_PLAYBACK_MODE = "btm.m.auraplayer.ACTION_NOTIFICATION_PLAYBACK_MODE"
         private const val ACTION_NOTIFICATION_SLEEP_TIMER = "btm.m.auraplayer.ACTION_NOTIFICATION_SLEEP_TIMER"
         private const val ACTION_NOTIFICATION_SHARE = "btm.m.auraplayer.ACTION_NOTIFICATION_SHARE"
-        private val FLOATING_LYRICS_COMMAND = SessionCommand(ACTION_TOGGLE_FLOATING_LYRICS, android.os.Bundle.EMPTY)
         private val FAVORITE_COMMAND = SessionCommand(ACTION_NOTIFICATION_FAVORITE, android.os.Bundle.EMPTY)
         private val PLAYBACK_MODE_COMMAND = SessionCommand(ACTION_NOTIFICATION_PLAYBACK_MODE, android.os.Bundle.EMPTY)
         private val SLEEP_TIMER_COMMAND = SessionCommand(ACTION_NOTIFICATION_SLEEP_TIMER, android.os.Bundle.EMPTY)
         private val SHARE_COMMAND = SessionCommand(ACTION_NOTIFICATION_SHARE, android.os.Bundle.EMPTY)
         private val NOTIFICATION_COMMANDS = listOf(
-            FLOATING_LYRICS_COMMAND,
             FAVORITE_COMMAND,
             PLAYBACK_MODE_COMMAND,
             SLEEP_TIMER_COMMAND,
@@ -458,7 +455,6 @@ class PlaybackService : MediaSessionService() {
         val rawPlayer = createExoPlayer(app, mediaSourceFactory)
         restoreState(rawPlayer)
         notifyEffectsTrackChanged(rawPlayer.currentMediaItem)
-        notifyAuraSingTrack(app, rawPlayer)
         attachPlaybackAnalytics(rawPlayer, app)
         rawPlayer.repeatMode = state.getInt("repeatMode", Player.REPEAT_MODE_ALL)
             .coerceIn(Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ALL)
@@ -506,7 +502,6 @@ class PlaybackService : MediaSessionService() {
                         retryCountForItem = 0
                         retryItemKey = null
                     }
-                    app.auraSing.notifyPositionDiscontinuity(newPosition.positionMs.coerceAtLeast(0L))
                 }
             }
 
@@ -580,7 +575,6 @@ class PlaybackService : MediaSessionService() {
                 }
                 if (events.contains(androidx.media3.common.Player.EVENT_MEDIA_ITEM_TRANSITION)) {
                     notifyEffectsTrackChanged(player.currentMediaItem)
-                    notifyAuraSingTrack(app, player)
                     profileTracker.onMediaItemTransition(player)
                     scheduleNextTrackPreload(player)
                 }
@@ -622,7 +616,6 @@ class PlaybackService : MediaSessionService() {
                     )
                     WidgetUpdateCoordinator.requestUpdate(this@PlaybackService)
                     app.cutoutRingController.notifyPlaybackChanged()
-                    app.floatingLyricsController.notifyPlaybackChanged()
                     app.hyperIslandLyricsController.notifyPlaybackChanged()
                     app.superLyricController.notifyPlaybackChanged()
                     // 切歌、播放模式变化都可能改变通知按钮图标（喜欢/播放模式/定时关闭）；签名未变时内部直接跳过。
@@ -894,10 +887,6 @@ class PlaybackService : MediaSessionService() {
                 args: android.os.Bundle,
             ): ListenableFuture<SessionResult> {
                 val handled = when (customCommand.customAction) {
-                    ACTION_TOGGLE_FLOATING_LYRICS -> {
-                        app.floatingLyricsController.toggleFromMediaControl()
-                        true
-                    }
                     ACTION_NOTIFICATION_FAVORITE -> {
                         handleNotificationFavorite()
                         true
@@ -930,7 +919,6 @@ class PlaybackService : MediaSessionService() {
         setMediaNotificationProvider(
             IslandShareMediaNotificationProvider(this) { playerInstance?.currentMediaItem },
         )
-        app.floatingLyricsController.notifyPlaybackChanged()
         app.hyperIslandLyricsController.notifyPlaybackChanged()
         app.superLyricController.notifyPlaybackChanged()
         maybeRestoreColorOsLyrics()
@@ -1231,11 +1219,11 @@ class PlaybackService : MediaSessionService() {
         )
     }
 
-    internal fun currentFloatingLyricsPlayback(): btm.m.auraplayer.ui.FloatingLyricsPlaybackSnapshot? {
+    internal fun currentPlaybackSnapshot(): PlaybackSnapshot? {
         val player = playerInstance ?: return null
         val item = player.currentMediaItem ?: return null
         val playRequested = transportInstance?.isPlayRequested ?: player.playWhenReady
-        return btm.m.auraplayer.ui.FloatingLyricsPlaybackSnapshot(
+        return PlaybackSnapshot(
             song = mediaItemToSong(item),
             positionMs = player.currentPosition.coerceAtLeast(0L),
             durationMs = player.duration.takeIf { it > 0L } ?: 0L,
@@ -1263,7 +1251,6 @@ class PlaybackService : MediaSessionService() {
     private data class NotificationButtonsSignature(
         val leftButton: NotificationButtonAction,
         val rightButton: NotificationButtonAction,
-        val lyricsActive: Boolean,
         val favorite: Boolean,
         /** 与播放界面底部按钮同一口径：0=列表循环 1=随机播放 2=单曲循环 3=心动模式 4=漫游模式 */
         val playbackMode: Int,
@@ -1309,7 +1296,6 @@ class PlaybackService : MediaSessionService() {
         return NotificationButtonsSignature(
             leftButton = settings?.notificationLeftButton ?: NotificationButtonAction.NONE,
             rightButton = settings?.notificationRightButton ?: NotificationButtonAction.NONE,
-            lyricsActive = app?.floatingLyricsController?.isEffectivelyActive() == true,
             favorite = favorite,
             playbackMode = bridge?.playbackMode() ?: fallbackPlaybackMode(playerInstance),
             sleepState = sleepState,
@@ -1363,16 +1349,6 @@ class PlaybackService : MediaSessionService() {
                     else -> tr("repeat_all_mode", "列表循环")
                 }
                 command = PLAYBACK_MODE_COMMAND
-            }
-            NotificationButtonAction.FLOATING_LYRICS -> {
-                iconConstant = CommandButton.ICON_UNDEFINED
-                customIconRes = if (signature.lyricsActive) R.drawable.ic_media_lyrics_on else R.drawable.ic_media_lyrics_off
-                label = if (signature.lyricsActive) {
-                    tr("floating_lyrics_action_turn_off", "关闭悬浮歌词")
-                } else {
-                    tr("floating_lyrics_action_turn_on", "开启悬浮歌词")
-                }
-                command = FLOATING_LYRICS_COMMAND
             }
             NotificationButtonAction.SLEEP_TIMER -> {
                 iconConstant = CommandButton.ICON_UNDEFINED
@@ -1731,7 +1707,6 @@ class PlaybackService : MediaSessionService() {
         sleepTimer = null
         lastAppliedButtonsSignature = null
         (application as AuraApplication).cutoutRingController.notifyPlaybackChanged()
-        (application as AuraApplication).floatingLyricsController.notifyPlaybackChanged()
         (application as AuraApplication).hyperIslandLyricsController.notifyPlaybackChanged()
         (application as AuraApplication).superLyricController.onServiceDestroyed()
         WidgetUpdateCoordinator.requestUpdate(this)
@@ -2344,7 +2319,6 @@ class PlaybackService : MediaSessionService() {
         val renderersFactory = btm.m.auraplayer.audio.EffectsRenderersFactory(
             context = this,
             store = app.effects,
-            auraSing = app.auraSing,
             auraMixGain = helperGain ?: app.auraMix.gain,
             onUsbSinkCreated = { if (helper) helperUsbSink = it else usbAudioSink = it },
             safeMode = safeAudio,
@@ -2514,7 +2488,7 @@ class PlaybackService : MediaSessionService() {
         items[index] = replacement
         val config = app.auraMix.state.value
         val helperCtl = AuraMixGainController()
-        // Silent pre-roll must not drive visualizer / AuraSing / smart-style state.
+        // Silent pre-roll must not drive visualizer / smart-style state.
         helperCtl.sideChannelsEnabled = false
         helperCtl.setLoudness(config.loudnessMatch, config.targetLufs)
         // v103 预取让路：换源预备期间暂停下一首预取，把带宽让给 helper；结束后恢复。
@@ -2769,7 +2743,6 @@ class PlaybackService : MediaSessionService() {
             // 界面与系统媒体控件。之前靠切换 repeatMode 只刷新了时间线/位置，播放状态仍是旧缓存。
             resyncMediaSessionPlayer(reason)
             runCatching { notifyEffectsTrackChanged(newPlayer.currentMediaItem) }
-            runCatching { notifyAuraSingTrack(app, newPlayer) }
             runCatching { listeningProfile?.onAutoTransition(newPlayer) }
             runCatching { scheduleNextTrackPreload(newPlayer) }
             playbackWakeups.tryEmit(Unit)
@@ -2837,7 +2810,6 @@ class PlaybackService : MediaSessionService() {
                 // old 释放时 flush() 加的静态待释放计数，onReleased 会随播放线程退出而丢失，这里立刻复位。
                 btm.m.auraplayer.audio.Media3SinkReleaseGuard.heal()
                 notifyEffectsTrackChanged(newPlayer.currentMediaItem)
-                notifyAuraSingTrack(app, newPlayer)
                 resyncMediaSessionPlayer("rebuild")
                 saveState(newPlayer)
                 PlaybackDiag.log("PLAYER", "rebuildPlaybackPipeline done safe=$safeAudio")
@@ -3645,21 +3617,6 @@ class PlaybackService : MediaSessionService() {
                 PlaybackAudioCache.removeStreamInfo(this, key)
             }
         }
-    }
-
-    private fun notifyAuraSingTrack(app: AuraApplication, player: androidx.media3.common.Player) {
-        val item = player.currentMediaItem
-        val key = trackKey(item)
-        val uri = item?.localConfiguration?.uri?.toString().orEmpty()
-        val md = item?.mediaMetadata
-        app.auraSing.notifyTrackChanged(
-            songKey = key,
-            uriString = uri,
-            title = md?.title?.toString().orEmpty(),
-            artist = md?.artist?.toString().orEmpty(),
-            album = md?.albumTitle?.toString().orEmpty(),
-            positionMs = player.currentPosition.coerceAtLeast(0L),
-        )
     }
 
     private fun restoreState(player: androidx.media3.exoplayer.ExoPlayer) {

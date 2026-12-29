@@ -12,9 +12,8 @@ class NowPlayingSettingsTest {
         assertEquals(expected, NowPlayingCodec.decode("not json"))
         assertEquals(PlayerTheme.AURORA, expected.theme)
         assertEquals(MaterialPlayerBackground.MATERIAL, expected.materialBackground)
-        assertEquals(GlowProgressStyle.OFF, expected.glowProgress)
         assertEquals(50, expected.materialColorMix)
-        assertTrue(expected.showVolume && expected.showAudioInfo && expected.swipeTracks && expected.artistWordmarkLogo)
+        assertTrue(expected.showVolume && expected.showAudioInfo && expected.artistWordmarkLogo)
         assertEquals(CoverTheme.SQUARE, expected.coverTheme)
         assertEquals(2.0f, expected.tiledSwitchDwellSeconds, 0.001f)
         assertEquals(1.0f, expected.coverflowParallaxSensitivity, 0.001f)
@@ -53,9 +52,9 @@ class NowPlayingSettingsTest {
                 artistAnimatedCover = true,
                 artistWordmarkLogo = false,
                 showVolume = false, openFromNotification = false, keepLyricsAwake = true,
-                showAudioInfo = false, swipeTracks = false, lyricSizeInMoreSheet = true,
+                showAudioInfo = false, lyricSizeInMoreSheet = true,
                 immersiveLyrics = true, immersiveSeconds = 27, fullscreenGlass = false,
-                materialBackground = bg, materialColorMix = 78, glowProgress = glow,
+                materialBackground = bg, materialColorMix = 78,
                 showBufferedProgress = false,
                 mainLyricScalePercent = -35.4f, bgLyricScalePercent = 142.8f)
             assertEquals(config, NowPlayingCodec.decode(NowPlayingCodec.encode(config)))
@@ -74,7 +73,6 @@ class NowPlayingSettingsTest {
         val config = NowPlayingCodec.decode("""{"theme":"future","materialBackground":"future","glowProgress":"future","weather":"future","coverAnimation":"future","coverTheme":"future","lyricTheme":"future","tokyoSceneTime":"future","tokyoSceneLandmark":"future","blur":999,"immersiveSeconds":99,"materialColorMix":150,"tiledSwitchDwellSeconds":12.4,"coverflowParallaxSensitivity":8.7,"tiledParallaxSensitivity":4.2,"spatialLyricsSensitivity":6.0,"spatialCoverSensitivity":9.5,"showVolume":false}""")
         assertEquals(PlayerTheme.AURORA, config.theme)
         assertEquals(MaterialPlayerBackground.MATERIAL, config.materialBackground)
-        assertEquals(GlowProgressStyle.OFF, config.glowProgress)
         assertEquals(PlayerWeather.NONE, config.weather)
         assertEquals(CoverAnimation.DEFAULT, config.coverAnimation)
         assertEquals(CoverTheme.SQUARE, config.coverTheme)

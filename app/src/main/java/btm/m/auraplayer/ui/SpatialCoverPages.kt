@@ -67,7 +67,6 @@ import androidx.compose.ui.unit.sp
 import btm.m.auraplayer.AuraApplication
 import btm.m.auraplayer.lyrics.rememberSpatialGyroTilt
 import btm.m.auraplayer.lyrics.scaleSpatialParallaxTilt
-import btm.m.auraplayer.sing.AuraSingModel
 import btm.m.auraplayer.sing.AuraSingQualcommNpu
 import btm.m.auraplayer.spatialcover.ImportFailureReason
 import btm.m.auraplayer.spatialcover.SpatialCoverAssets
@@ -122,9 +121,6 @@ internal fun resolveSpatialResourceDisplayName(resource: SpatialModelResource): 
     }
     SpatialDepthModel.entries.firstOrNull { it.id == resource.id }?.let { return it.displayName }
     SpatialMattingModel.downloadableEntries.firstOrNull { it.id == resource.id }?.let { return it.displayName }
-    AuraSingModel.entries.firstOrNull { it.resource.id == resource.id }?.let {
-        return tr(it.labelKey, it.fallbackLabel)
-    }
     return resource.fileName
 }
 
@@ -185,7 +181,6 @@ internal fun ModelDownloadToolsSection() {
             importingModel = false
             when (result) {
                 is SpatialModelImportResult.Success -> {
-                    (context.applicationContext as? AuraApplication)?.auraSing?.refreshReadiness()
                     val name = resolveSpatialResourceDisplayName(result.resource)
                     Toast.makeText(
                         context,

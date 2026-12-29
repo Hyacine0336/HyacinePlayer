@@ -17,28 +17,15 @@ import java.io.File
 
 data class ResolvedLyrics(
     val primaryLines: List<LyricLine>,
-    val llmLines: List<LyricLine>? = null,
     val networkLines: List<LyricLine>? = null,
 ) {
-    val hasDualTranslationSources: Boolean
-        get() = llmLines != null &&
-            networkLines != null &&
-            llmLines.any { !it.translation.isNullOrBlank() } &&
-            networkLines.any { !it.translation.isNullOrBlank() }
-
-    fun select(preferred: LyricTranslationSource): List<LyricLine> = when {
-        hasDualTranslationSources && preferred == LyricTranslationSource.NETWORK -> networkLines!!
-        llmLines != null -> llmLines
-        networkLines != null -> networkLines
-        else -> primaryLines
-    }
+    fun select(preferred: LyricTranslationSource): List<LyricLine> =
+        networkLines ?: primaryLines
 }
 
 /** Aura's lifecycle adapter around HyperChanger/HyperMusicCover's original providers and parser. */
 class LyricsRepository(
     private val context: Context,
-    private val llmConfigProvider: () -> LlmTranslationConfig = { LlmTranslationConfig() },
-    private val llmApiKeyProvider: () -> String = { "" },
     private val preferEmbeddedLyricsProvider: () -> Boolean = { true },
     private val lyricLibraryProvider: () -> LyricLibraryStore? = { null },
     private val preferLyricLibraryProvider: () -> Boolean = { true },
@@ -124,7 +111,7 @@ class LyricsRepository(
         }.onFailure { pendingClearTasks.decrementAndGet() }
     }
 
-    fun lyrics(song: Song): Flow<List<LyricLine>> = resolveLyrics(song).map { it.select(LyricTranslationSource.LLM) }
+    fun lyrics(song: Song): Flow<List<LyricLine>> = resolveLyrics(song).map { it.select(LyricTranslationSource.NETWORK) }
 
     fun resolveLyrics(song: Song): Flow<ResolvedLyrics> = flow {
         synchronized(cache) { cache[song.key] }?.let { emit(it); return@flow }
@@ -147,14 +134,12 @@ class LyricsRepository(
         val preferEmbedded = !song.cloud && preferEmbeddedLyricsProvider()
         val fromCloudDiskCache = !fromLibrary && song.cloud && own.isNotEmpty()
         var ownExact = fromCloudDiskCache
-        var llmVersion: List<LyricLine>? = null
         var networkVersion: List<LyricLine>? = own.takeIf { lines -> lines.any { !it.translation.isNullOrBlank() } }
 
         suspend fun publish(cacheMemory: Boolean = false, persistCloud: Boolean = false) {
             val primary = own
             val resolved = ResolvedLyrics(
                 primaryLines = primary,
-                llmLines = llmVersion,
                 networkLines = networkVersion ?: primary.takeIf { lines -> lines.any { !it.translation.isNullOrBlank() } },
             )
             if (primary.isNotEmpty()) {
@@ -166,35 +151,15 @@ class LyricsRepository(
             emit(resolved)
         }
 
-        suspend fun tryTranslate() {
-            val llmConfig = llmConfigProvider()
-            val llmApiKey = llmApiKeyProvider()
-            if (!llmConfig.enabled || LlmLyricLanguageSupport.isSameLanguage(llmConfig, own)) return
-            val translated = LlmTranslator.translate(
-                songKey = song.key,
-                songTitle = song.title,
-                artist = song.artist,
-                albumTitle = song.album,
-                lines = own,
-                config = llmConfig,
-                apiKey = llmApiKey,
-                cacheRoot = context.cacheDir,
-            ) ?: return
-            llmVersion = translated
-            publish(cacheMemory = true)
-        }
-
         if (own.isNotEmpty()) publish(cacheMemory = true)
         if (fromLibrary || fromCloudDiskCache || (preferEmbedded && own.isNotEmpty())) {
-            tryTranslate()
             return@flow
         }
 
         val query = songQuery(song)
         if (query == null) {
-            if (own.isNotEmpty()) tryTranslate()
             // 云端歌词只要通过校验就落盘缓存，避免名字匹配命中的歌词每次重播都要重新走网络。
-        publish(cacheMemory = own.isNotEmpty(), persistCloud = own.isNotEmpty())
+            publish(cacheMemory = own.isNotEmpty(), persistCloud = own.isNotEmpty())
             return@flow
         }
 
@@ -211,7 +176,6 @@ class LyricsRepository(
                 ownExact = false
                 networkVersion = own.takeIf { lines -> lines.any { !it.translation.isNullOrBlank() } }
                 publish(cacheMemory = false)
-                tryTranslate()
                 return@flow
             }
             Xp.log("[MCLyric] manual source ${manual.preferenceValue} missed for \"${song.title}\"; fallback to auto")
@@ -314,26 +278,23 @@ class LyricsRepository(
                         publish(cacheMemory = true)
                     }
                 }
-                if (own.isNotEmpty()) {
-                    if (!missedPrimary) {
-                        for (source in order.drop(2)) {
-                            val translations = own.none { !it.translation.isNullOrBlank() } && LyricParse.foreign(own)
-                            val romas = own.none { !it.roma.isNullOrBlank() } && LyricParse.romanisable(own)
-                            if (!translations && !romas) break
-                            currentCoroutineContext().ensureActive()
-                            val found = withContext(Dispatchers.IO) { runInterruptible { OnlineLyrics.ask(source, query) } } ?: continue
-                            val other = parseChecked(song, found.body, found.translation, found.roma)
-                            val loan = LyricParse.borrow(own, other, translations, romas)
-                            if (loan.translations > 0 || loan.romas > 0) {
-                                own = loan.lines
-                                if (own.any { !it.translation.isNullOrBlank() }) {
-                                    networkVersion = own
-                                }
-                                publish()
+                if (own.isNotEmpty() && !missedPrimary) {
+                    for (source in order.drop(2)) {
+                        val translations = own.none { !it.translation.isNullOrBlank() } && LyricParse.foreign(own)
+                        val romas = own.none { !it.roma.isNullOrBlank() } && LyricParse.romanisable(own)
+                        if (!translations && !romas) break
+                        currentCoroutineContext().ensureActive()
+                        val found = withContext(Dispatchers.IO) { runInterruptible { OnlineLyrics.ask(source, query) } } ?: continue
+                        val other = parseChecked(song, found.body, found.translation, found.roma)
+                        val loan = LyricParse.borrow(own, other, translations, romas)
+                        if (loan.translations > 0 || loan.romas > 0) {
+                            own = loan.lines
+                            if (own.any { !it.translation.isNullOrBlank() }) {
+                                networkVersion = own
                             }
+                            publish()
                         }
                     }
-                    tryTranslate()
                 }
             } finally { jobs.forEach { it.cancel() }; answers.close() }
         }

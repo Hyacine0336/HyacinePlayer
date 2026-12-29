@@ -3,7 +3,6 @@ package btm.m.auraplayer.playback
 import btm.m.auraplayer.data.Song
 import btm.m.auraplayer.lyrics.LyricLine
 import btm.m.auraplayer.lyrics.ResolvedLyrics
-import btm.m.auraplayer.ui.FloatingLyricsPlaybackSnapshot
 import com.hchen.superlyricapi.Publisher
 import com.hchen.superlyricapi.model.Lyric
 import kotlinx.coroutines.Dispatchers
@@ -115,7 +114,7 @@ class SuperLyricPublisherTest {
     @Test
     fun deduplicatesIdenticalPublishesAndPublishesOnTrackChange() = runBlocking {
         val enabled = MutableStateFlow(true)
-        var snapshot: FloatingLyricsPlaybackSnapshot? = FloatingLyricsPlaybackSnapshot(
+        var snapshot: PlaybackSnapshot? = PlaybackSnapshot(
             song = sampleSong("s1", "First"),
             positionMs = 0L,
             durationMs = 180_000L,
@@ -137,7 +136,7 @@ class SuperLyricPublisherTest {
         Thread.sleep(60L)
         assertEquals(1, transport.published.size)
 
-        snapshot = FloatingLyricsPlaybackSnapshot(
+        snapshot = PlaybackSnapshot(
             song = sampleSong("s2", "Second"),
             positionMs = 0L,
             durationMs = 200_000L,
@@ -157,7 +156,7 @@ class SuperLyricPublisherTest {
         val controller = SuperLyricPublisherController(
             enabledFlow = MutableStateFlow(true),
             playbackSnapshotProvider = {
-                FloatingLyricsPlaybackSnapshot(sampleSong("s1", "Big"), 0L, 180_000L, true, 1f)
+                PlaybackSnapshot(sampleSong("s1", "Big"), 0L, 180_000L, true, 1f)
             },
             lyricsResolver = { flowOf(ResolvedLyrics(listOf(realWordLine()))) },
             transport = transport,
@@ -179,7 +178,7 @@ class SuperLyricPublisherTest {
         val controller = SuperLyricPublisherController(
             enabledFlow = MutableStateFlow(true),
             playbackSnapshotProvider = {
-                FloatingLyricsPlaybackSnapshot(sampleSong("s1", "Retry"), 0L, 180_000L, true, 1f)
+                PlaybackSnapshot(sampleSong("s1", "Retry"), 0L, 180_000L, true, 1f)
             },
             lyricsResolver = { flowOf(ResolvedLyrics(listOf(realWordLine()))) },
             transport = transport,
@@ -203,7 +202,7 @@ class SuperLyricPublisherTest {
         val controller = SuperLyricPublisherController(
             enabledFlow = enabled,
             playbackSnapshotProvider = {
-                FloatingLyricsPlaybackSnapshot(sampleSong("s1", "Toggle"), 0L, 180_000L, true, 1f)
+                PlaybackSnapshot(sampleSong("s1", "Toggle"), 0L, 180_000L, true, 1f)
             },
             lyricsResolver = { flowOf(ResolvedLyrics(listOf(realWordLine()))) },
             transport = transport,

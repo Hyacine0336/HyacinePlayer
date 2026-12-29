@@ -74,7 +74,6 @@ import btm.m.auraplayer.spatialcover.SpatialMattingModel
 import btm.m.auraplayer.playback.StreamQuality
 import btm.m.auraplayer.playback.NowPlayingConfig
 import btm.m.auraplayer.playback.PlayerTheme
-import btm.m.auraplayer.playback.GlowProgressStyle
 import btm.m.auraplayer.playback.PlayerWeather
 import btm.m.auraplayer.playback.CoverAnimation
 import btm.m.auraplayer.playback.CoverTheme
@@ -396,13 +395,10 @@ internal fun PlayerHost(model: AuraViewModel, backdrop: Backdrop, miniVisible: B
     var playerSwipeGesturing by remember { mutableStateOf(false) }
     var backExiting by remember { mutableStateOf(false) }
     var playerImmersiveState by remember { mutableStateOf(false) }
-    var playerSimulatedAodState by remember { mutableStateOf(false) }
-    DisposableEffect(open, foreground, playerSimulatedAodState) {
+    DisposableEffect(open, foreground) {
         model.playerPageVisible = open && foreground
-        model.playerAodPolling = playerSimulatedAodState
         onDispose {
             model.playerPageVisible = false
-            model.playerAodPolling = false
         }
     }
     var swipeDistance by remember { mutableFloatStateOf(0f) }
@@ -414,7 +410,6 @@ internal fun PlayerHost(model: AuraViewModel, backdrop: Backdrop, miniVisible: B
     var actionsBusy by remember { mutableStateOf(false) }
     var shareOpening by remember { mutableStateOf(false) }
     val lyricShareTransition = LocalLyricShareTransition.current
-    val miniSwipeOffset = remember { Animatable(0f) }
     val miniDrag = remember { MiniPlayerDragState() }
     val onLyricsToggle = remember { { lyricsOpen = !lyricsOpen; queueOpen = false } }
     val onQueueToggle = remember { { queueOpen = !queueOpen; lyricsOpen = false } }
@@ -648,13 +643,13 @@ internal fun PlayerHost(model: AuraViewModel, backdrop: Backdrop, miniVisible: B
             appearance.landscapeAutoCoverflow,
         )
     }
-    val stageGyroParallaxActive = open && foreground && !compactOpen && !shareActive && !playerSimulatedAodState && (
+    val stageGyroParallaxActive = open && foreground && !compactOpen && !shareActive && (
         (hostActiveCoverTheme == CoverTheme.COVERFLOW && appearance.coverflowParallax) ||
             (hostActiveCoverTheme == CoverTheme.TILED && appearance.tiledParallax)
         )
-    val spatialLyricsActive = appearance.spatialLyrics && open && foreground && lyricsOpen && !queueOpen && !shareActive && !playerSimulatedAodState
+    val spatialLyricsActive = appearance.spatialLyrics && open && foreground && lyricsOpen && !queueOpen && !shareActive
     val spatialCoverActive = spatialCoverEligible && spatialCoverRequested &&
-        spatialCoverState is SpatialCoverResolveState.Ready && open && foreground && !compactOpen && !shareActive && !playerSimulatedAodState
+        spatialCoverState is SpatialCoverResolveState.Ready && open && foreground && !compactOpen && !shareActive
     val spatialActive = spatialLyricsActive || spatialCoverActive || stageGyroParallaxActive
     val spatialTilt = rememberSpatialGyroTilt(enabled = spatialActive)
     val canPrepareBackground = foreground && miniVisible && !open
@@ -681,8 +676,6 @@ internal fun PlayerHost(model: AuraViewModel, backdrop: Backdrop, miniVisible: B
         val screenCorner = rememberBottomScreenCornerRadius(0.dp)
         val density = LocalDensity.current
         val densityScale = density.density
-        val screenWidthPx = with(density) { screenWidth.toPx() }
-        val miniThresholdPx = with(density) { 42.dp.toPx() }
         val dockNow: () -> Float = { secondaryProgress().coerceIn(0f, 1f) }
         fun miniHeightAt(dock: Float) = lerp(metrics.miniHeight, metrics.barHeight, dock)
         fun miniWidthAt(dock: Float) = lerp(screenWidth - metrics.outerInset * 2, metrics.bodyWidth(screenWidth), dock)
@@ -943,15 +936,14 @@ internal fun PlayerHost(model: AuraViewModel, backdrop: Backdrop, miniVisible: B
         Box(
             surfaceModifier
             .playerMiniDragGesture(enabled = miniSurfaceVisible && !open && !settlingSwipe && !shareOpening,
-                allowTrackSwipe = appearance.swipeTracks,
                 onStart = { axis ->
                     miniDrag.begin(axis, expansion.value)
-                    if (axis == MiniPlayerDragAxis.EXPAND) gesturing = true
+                    gesturing = true
                 },
                 onDelta = { delta ->
                     if (!settlingSwipe) {
                         // 直接跟手拖到全屏：不设 55% 中途吸附，也不会在 34% 高度被截断回弹。
-                        miniDrag.update(delta, swipeRangeNow(), screenWidthPx)
+                        miniDrag.update(delta, swipeRangeNow())
                     }
                 },
                 onEnd = { released ->
@@ -977,31 +969,6 @@ internal fun PlayerHost(model: AuraViewModel, backdrop: Backdrop, miniVisible: B
                                 miniDrag.reset()
                                 settlingSwipe = false
                                 gesturing = false
-                            }
-                        }
-                    } else if (miniDrag.axis == MiniPlayerDragAxis.TRACK) {
-                        val offset = miniSwipeOffset.value + miniDrag.horizontalOffset
-                        val changeTrack = released && abs(offset) > miniThresholdPx
-                        val direction = if (offset < 0f) 1 else -1
-                        scope.launch {
-                            try {
-                                miniSwipeOffset.snapTo(offset)
-                                miniDrag.reset()
-                                if (changeTrack) {
-                                    // 只滑出 26% 宽度：整屏横飞一来幅度过大，二来 180ms 太快，观感很生硬。
-                                    miniSwipeOffset.animateTo(
-                                        direction * screenWidthPx * .26f,
-                                        tween(240, easing = FastOutSlowInEasing),
-                                    )
-                                    if (direction > 0) model.next() else model.previous()
-                                    miniSwipeOffset.snapTo(direction * screenWidthPx * .18f)
-                                    miniSwipeOffset.animateTo(0f, tween(260, easing = FastOutSlowInEasing))
-                                } else {
-                                    miniSwipeOffset.animateTo(0f, spring(dampingRatio = .9f, stiffness = 300f))
-                                }
-                            } finally {
-                                miniDrag.reset()
-                                miniSwipeOffset.snapTo(0f)
                             }
                         }
                     }
@@ -1048,7 +1015,7 @@ internal fun PlayerHost(model: AuraViewModel, backdrop: Backdrop, miniVisible: B
                     Box(Modifier.fillMaxSize()) {
                     PlayerThemeBackground(song.artwork, coverPalette, appearance, lyricProgress.value.coerceIn(0f, 1f),
                         animate = open && foreground && !gesturing && !shareActive &&
-                            !(playerImmersiveState && appearance.immersiveLowPower) && !playerSimulatedAodState,
+                            !(playerImmersiveState && appearance.immersiveLowPower),
                         playing = model.playing,
                         queueBlend = queueBlend.value.coerceIn(0f, 1f),
                         spatialTilt = if (appearance.spatialLyrics && lyricProgress.value > 0f) {
@@ -1064,16 +1031,14 @@ internal fun PlayerHost(model: AuraViewModel, backdrop: Backdrop, miniVisible: B
                         useOklab = colorStyle.isOklab,
                         oklabPaletteIndex = colorStyle.palette,
                         seed = coverSeed,
-                        lowPower = (playerImmersiveState && appearance.immersiveLowPower) || playerSimulatedAodState,
-                        blackout = playerSimulatedAodState)
+                        lowPower = playerImmersiveState && appearance.immersiveLowPower)
                     Box(Modifier.fillMaxSize()) {
                     CompositionLocalProvider(LocalPlayerSurfaceStyle provides surfaceStyle) {
-                    FullPlayer(model, lyricProgress.value, expansion = morphProgress, miniColor = miniColor, miniSwipe = miniSwipeOffset.value + miniDrag.horizontalOffset,
+                    FullPlayer(model, lyricProgress.value, expansion = morphProgress, miniColor = miniColor,
                         coverflowForced = coverflowForced, onCoverLongPress = onCoverLongPress,
                         onCoverflowExit = exitCoverflow, headerBackVisible = railSource,
-                        onImmersiveStateChanged = { immersed, aod ->
+                        onImmersiveStateChanged = { immersed ->
                             playerImmersiveState = immersed
-                            playerSimulatedAodState = aod
                         },
                         miniMetrics = miniMetrics,
                         appearance = appearance, active = open && foreground && !shareActive, controlsUnobscured = !actionsBusy && !lyricMenuOpen && !shareActive,
@@ -1189,13 +1154,13 @@ internal fun PlayerHost(model: AuraViewModel, backdrop: Backdrop, miniVisible: B
                 }
             }
             // 平板/横屏：展开后左栏导航已隐藏，播放器铺满全屏，左上角补一颗返回键。
-            // 歌词沉浸模式（含模拟 AOD）时一起淡出，触摸唤醒后恢复。
+            // 歌词沉浸模式时一起淡出，触摸唤醒后恢复。
             if (railSource) {
                 val railBackPresent by remember(morphProgress, railSource) {
                     derivedStateOf { morphProgress.value > .62f }
                 }
                 val immersiveBackFade by animateFloatAsState(
-                    if (playerImmersiveState || playerSimulatedAodState) 0f else 1f,
+                    if (playerImmersiveState) 0f else 1f,
                     tween(260, easing = FastOutSlowInEasing),
                     label = "immersiveBackFade",
                 )
@@ -1240,26 +1205,13 @@ internal fun PlayerHost(model: AuraViewModel, backdrop: Backdrop, miniVisible: B
     }
 }
 
-private const val PLAYER_AOD_BURN_IN_INTERVAL_MS = 60_000L
-/** AOD 防烧屏像素位移序列（8 个方位循环，单位 dp，最大 6dp）。 */
-private val PLAYER_AOD_BURN_IN_SHIFTS = arrayOf(
-    DpOffset(0.dp, 0.dp),
-    DpOffset(5.dp, -3.dp),
-    DpOffset(-4.dp, 4.dp),
-    DpOffset(3.dp, 6.dp),
-    DpOffset(-6.dp, -3.dp),
-    DpOffset(2.dp, -6.dp),
-    DpOffset(-4.dp, 3.dp),
-    DpOffset(6.dp, 2.dp),
-)
-
 @Composable
 private fun FullPlayer(model: AuraViewModel, progress: Float, expansion: State<Float>,
                        appearance: NowPlayingConfig, active: Boolean, controlsUnobscured: Boolean,
                        spatialTilt: State<Offset>,
                        mixVisual: btm.m.auraplayer.auramix.AuraMixVisualTransition?,
                        shareTransition: LyricShareTransitionState? = null,
-                       miniColor: Color, miniSwipe: Float, miniMetrics: PlayerMiniMetrics,
+                       miniColor: Color, miniMetrics: PlayerMiniMetrics,
                        onExpand: () -> Unit,
                        swipeEnabled: Boolean, onSwipeStart: () -> Unit, onSwipeDelta: (Float) -> Unit,
                        onSwipeRelease: (Float) -> Unit, onSwipeCancel: () -> Unit,
@@ -1281,7 +1233,7 @@ private fun FullPlayer(model: AuraViewModel, progress: Float, expansion: State<F
                        onCoverflowExit: () -> Unit = {},
                        headerBackVisible: Boolean = false,
                        hideWhenCollapsed: Boolean = false,
-                       onImmersiveStateChanged: (Boolean, Boolean) -> Unit = { _, _ -> }) {
+                       onImmersiveStateChanged: (Boolean) -> Unit = {}) {
     val song = model.current ?: return
     val hideCollapsed by remember(hideWhenCollapsed, expansion) {
         derivedStateOf { hideWhenCollapsed && expansion.value <= .05f }
@@ -1341,98 +1293,29 @@ private fun FullPlayer(model: AuraViewModel, progress: Float, expansion: State<F
         val now = android.os.SystemClock.uptimeMillis()
         lastInteraction = if (lyricsOpen && !queueOpen && active) 0L else now
     }
-    // 模拟 AOD 覆盖歌词、封面、列表三种页面：歌词页沿用沉浸后 15s，封面/列表页静置 15s；
-    // 任何有效触摸都会更新 lastInteraction/touching 并立即退出。
-    var simulatedAod by remember { mutableStateOf(false) }
-    val lyricsMode = lyricsOpen && !queueOpen
-    // 封面模式（既不在歌词页也不在列表页）：AOD 下保留操作按钮与顶部操作栏，只压暗画面。
-    val coverMode = !lyricsOpen && !queueOpen
     val controlsVisibility by animateFloatAsState(
-        if (immersive || (simulatedAod && !coverMode)) 0f else 1f,
+        if (immersive) 0f else 1f,
         tween(280, easing = FastOutSlowInEasing),
         label = "immersiveControls",
     )
-    LaunchedEffect(
-        active,
-        expansionSettled,
-        lyricsOpen,
-        queueOpen,
-        appearance.simulatedAod,
-        appearance.immersiveLyrics,
-        immersive,
-        lastInteraction,
-        touching,
-        controlsUnobscured,
-        qualityMenuOpen,
-        p >= .999f,
-    ) {
-        simulatedAod = false
-        if (!active || !appearance.simulatedAod || !expansionSettled || touching ||
-            !controlsUnobscured || qualityMenuOpen
-        ) return@LaunchedEffect
-        val now = android.os.SystemClock.uptimeMillis()
-        val waitMs = if (lyricsMode) {
-            if (p < .999f) return@LaunchedEffect
-            if (appearance.immersiveLyrics) {
-                if (!immersive) return@LaunchedEffect
-                15_000L
-            } else {
-                val idle = if (lastInteraction == 0L) 0L else (now - lastInteraction).coerceAtLeast(0L)
-                (15_000L - idle).coerceAtLeast(0L)
-            }
-        } else {
-            val idle = if (lastInteraction == 0L) 0L else (now - lastInteraction).coerceAtLeast(0L)
-            (15_000L - idle).coerceAtLeast(0L)
-        }
-        if (waitMs > 0L) delay(waitMs)
-        if (appearance.simulatedAod && active && !touching && controlsUnobscured && !qualityMenuOpen &&
-            (!lyricsMode || !appearance.immersiveLyrics || immersive)
-        ) {
-            simulatedAod = true
-        }
-    }
-    LaunchedEffect(immersive, simulatedAod) {
-        onImmersiveStateChanged(immersive, simulatedAod)
+    LaunchedEffect(immersive) {
+        onImmersiveStateChanged(immersive)
     }
     DisposableEffect(Unit) {
-        onDispose { onImmersiveStateChanged(false, false) }
+        onDispose { onImmersiveStateChanged(false) }
     }
-    val aodProgress by animateFloatAsState(
-        if (simulatedAod) 1f else 0f,
-        tween(450, easing = FastOutSlowInEasing),
-        label = "simulatedAodProgress",
-    )
-    // AOD 防烧屏：进入模拟 AOD 后每 60 秒按 8 个方位循环平移 AOD 前景（最大 6dp），
-    // 黑底保持不动，避免封面、歌词与按钮长时间停在同一像素上。退出 AOD 立即归零。
-    val aodBurnInShift by produceState(DpOffset.Zero, simulatedAod) {
-        if (!simulatedAod) {
-            value = DpOffset.Zero
-            return@produceState
-        }
-        val startMs = android.os.SystemClock.elapsedRealtime()
-        while (true) {
-            val elapsed = android.os.SystemClock.elapsedRealtime() - startMs
-            val index = ((elapsed / PLAYER_AOD_BURN_IN_INTERVAL_MS).toInt()) % PLAYER_AOD_BURN_IN_SHIFTS.size
-            value = PLAYER_AOD_BURN_IN_SHIFTS[index]
-            delay(PLAYER_AOD_BURN_IN_INTERVAL_MS - elapsed % PLAYER_AOD_BURN_IN_INTERVAL_MS)
-        }
-    }
-    val lowPowerLyrics = (immersive && appearance.immersiveLowPower) || simulatedAod
-    // 沉浸低功耗与模拟 AOD 在进入前的当前亮度基础上调暗 50%，并钳制不超过当前亮度，
+    val lowPowerLyrics = immersive && appearance.immersiveLowPower
+    // 沉浸低功耗在进入前的当前亮度基础上调暗 50%，并钳制不超过当前亮度，
     // 避免系统处于低亮度时反而被提亮；只改窗口亮度，不改系统设置。
     PlayerImmersiveDimEffect(
-        dimFactor = when {
-            simulatedAod -> PlayerImmersiveDimController.DIM_FACTOR
-            immersive && appearance.immersiveLowPower -> PlayerImmersiveDimController.DIM_FACTOR
-            else -> null
-        },
+        dimFactor = if (immersive && appearance.immersiveLowPower) PlayerImmersiveDimController.DIM_FACTOR else null,
     )
     val shareActive = shareTransition?.active == true
     val shareP = if (shareActive) shareTransition.progress.coerceIn(0f, 1f) else 0f
     val shareChromeAlpha = if (shareActive) 1f - lyricShareSmoothStep(0f, .82f, shareP) else 1f
     val shareChromeBlur = if (shareActive) (shareP * 24f).dp else 0.dp
     BoxWithConstraints(Modifier.fillMaxSize()
-        .pointerInput(simulatedAod, coverMode) {
+        .pointerInput(Unit) {
             awaitPointerEventScope {
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -1449,11 +1332,6 @@ private fun FullPlayer(model: AuraViewModel, progress: Float, expansion: State<F
                         event.changes.firstOrNull { it.pressed }?.let { touchPoint = it.position }
                         lastInteraction = now
                         lastTouchEventAt = now
-                    }
-                    // 歌词/列表 AOD 下控件全部隐藏：第一次触摸只负责唤醒，避免误触隐藏按钮。
-                    // 封面 AOD 保留了操作按钮，不拦截触摸，按钮可直接点击并同时唤醒。
-                    if (simulatedAod && meaningful && !coverMode) {
-                        event.changes.forEach { it.consume() }
                     }
                     touching = pressed
                 }
@@ -1506,9 +1384,7 @@ private fun FullPlayer(model: AuraViewModel, progress: Float, expansion: State<F
         val lowRefreshRate = active && expansionSettled && !shareActive && !touching &&
             controlsUnobscured && !qualityMenuOpen &&
             (immersive || lyricsLowRefresh || landscapeIdle)
-        val simulatedAodActive = simulatedAod && active && expansionSettled && !shareActive
         val refreshScene = when {
-            simulatedAodActive -> PlayerRefreshScene.SIMULATED_AOD
             // 沉浸歌词低功耗档：30Hz；关闭低功耗开关后恢复完整动效，并按设置的 120/90/60/40Hz 档位限制。
             lowRefreshRate && immersive && appearance.immersiveLowPower -> PlayerRefreshScene.IMMERSIVE_LOW_POWER
             lowRefreshRate && immersive -> PlayerRefreshScene.IMMERSIVE
@@ -1533,12 +1409,11 @@ private fun FullPlayer(model: AuraViewModel, progress: Float, expansion: State<F
             effectiveStatus = effectiveStatus,
             effectiveRightInset = effectiveRightInset,
             effectiveBottomInset = effectiveBottomInset,
-            miniSwipe = miniSwipe,
             queueCount = model.queue.size,
             queueBlend = queueBlend,
             motionVideoPath = motionVideoPath,
             spatialTilt = { spatialTilt.value },
-            spatialCoverRequested = spatialCoverRequested && !(simulatedAod && coverMode),
+            spatialCoverRequested = spatialCoverRequested,
             spatialCoverState = spatialCoverState,
             mixVisual = mixVisual,
             shareTransition = shareTransition,
@@ -1560,21 +1435,6 @@ private fun FullPlayer(model: AuraViewModel, progress: Float, expansion: State<F
             tiledChromeVis.animateTo(target, tween(180))
         }
 
-        // 模拟 AOD 纯黑底：盖住外层的主题/模糊背景，位于封面与歌词之下。
-        Box(
-            Modifier
-                .fillMaxSize()
-                .graphicsLayer { alpha = aodProgress }
-                .background(Color.Black),
-        )
-
-        // AOD 防烧屏位移容器：只移动前景（封面、歌词、控件、元数据），纯黑底保持满屏不动。
-        // 只在模拟 AOD 下挂 graphicsLayer，普通播放页不额外生成图层。
-        Box(Modifier.fillMaxSize().then(if (simulatedAod) Modifier.graphicsLayer {
-            translationX = aodBurnInShift.x.toPx()
-            translationY = aodBurnInShift.y.toPx()
-        } else Modifier)) {
-        CompositionLocalProvider(LocalStaticAod provides (simulatedAod && coverMode)) {
         if (m.glassCardRect != null && chromeVisible) {
             FullPlayerGlassCardLayer(
                 m = m,
@@ -1590,27 +1450,24 @@ private fun FullPlayer(model: AuraViewModel, progress: Float, expansion: State<F
             )
         }
 
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - 0.24f * aodProgress }) {
-            FullPlayerArtworkLayer(
-                m = m,
-                miniMetrics = miniMetrics,
-                song = song,
-                onCoverLongPress = onCoverLongPress,
-                appearance = appearance,
-                coverPalette = coverPalette,
-                expressive = expressive,
-                active = active,
-                mixVisual = mixVisual,
-                spatialCoverState = spatialCoverState,
-                motionVideoPath = motionVideoPath,
-                motionVideoAllowed = motionVideoAllowed && !lowPowerLyrics,
-                model = model,
-                lowPower = lowPowerLyrics,
-            )
-        }
+        FullPlayerArtworkLayer(
+            m = m,
+            miniMetrics = miniMetrics,
+            song = song,
+            onCoverLongPress = onCoverLongPress,
+            appearance = appearance,
+            coverPalette = coverPalette,
+            expressive = expressive,
+            active = active,
+            mixVisual = mixVisual,
+            spatialCoverState = spatialCoverState,
+            motionVideoPath = motionVideoPath,
+            motionVideoAllowed = motionVideoAllowed && !lowPowerLyrics,
+            model = model,
+            lowPower = lowPowerLyrics,
+        )
 
         if (m.coverflowActive && (stageVisible || prepareStage)) {
-            Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - 0.24f * aodProgress }) {
             FullPlayerCoverThemeStageLayer(
                 m = m,
                 model = model,
@@ -1626,7 +1483,7 @@ private fun FullPlayer(model: AuraViewModel, progress: Float, expansion: State<F
                 spatialTilt = spatialTilt,
                 motionVideoPath = motionVideoPath,
                 motionVideoAllowed = motionVideoAllowed && !lowPowerLyrics,
-                active = active && !simulatedAod,
+                active = active,
                 stageVisible = stageVisible,
                 lyricsOpen = lyricsOpen,
                 queueOpen = queueOpen,
@@ -1638,7 +1495,6 @@ private fun FullPlayer(model: AuraViewModel, progress: Float, expansion: State<F
                 onCoverflowExit = onCoverflowExit,
                 headerBackVisible = headerBackVisible,
             )
-            }
         }
 
         if (chromeVisible) {
@@ -1655,8 +1511,6 @@ private fun FullPlayer(model: AuraViewModel, progress: Float, expansion: State<F
                 queueOpen = queueOpen,
                 queueBlend = queueBlend,
                 immersive = immersive,
-                simulatedAod = simulatedAod,
-                aodProgress = aodProgress,
                 lowPowerLyrics = lowPowerLyrics,
                 isMultiWindow = isMultiWindow,
                 tiledChromeAlpha = tiledChromeVis.value,
@@ -1671,36 +1525,28 @@ private fun FullPlayer(model: AuraViewModel, progress: Float, expansion: State<F
             )
         }
 
-        // 封面模式 AOD 保留顶部返回/更多与标题操作栏（压暗到与封面一致的 76% 亮度）；
-        // 歌词/列表模式 AOD 仍隐藏元数据层。
-        Box(Modifier.fillMaxSize().graphicsLayer {
-            alpha = if (simulatedAod && coverMode) 1f - 0.24f * aodProgress else 1f - aodProgress
-        }) {
-            FullPlayerMetadataAndActionsLayer(
-                m = m,
-                miniMetrics = miniMetrics,
-                model = model,
-                song = song,
-                appearance = appearance,
-                expressive = expressive,
-                miuixBackdrop = miuixBackdrop,
-                menuTint = menuTint,
-                miniColor = miniColor,
-                mixVisual = mixVisual,
-                spatialCoverRequested = spatialCoverRequested,
-                spatialCoverState = spatialCoverState,
-                tiledChromeAlpha = tiledChromeVis.value,
-                tiledWallDragging = tiledWallDragging,
-                textHeight = textHeight,
-                onTextHeightChange = { textHeight = it },
-                queueBlend = queueBlend,
-                onToggleSpatialCover = onToggleSpatialCover,
-                onMore = onMore,
-                onLyricMenuExpanded = onLyricMenuExpanded,
-            )
-        }
-        }
-        }
+        FullPlayerMetadataAndActionsLayer(
+            m = m,
+            miniMetrics = miniMetrics,
+            model = model,
+            song = song,
+            appearance = appearance,
+            expressive = expressive,
+            miuixBackdrop = miuixBackdrop,
+            menuTint = menuTint,
+            miniColor = miniColor,
+            mixVisual = mixVisual,
+            spatialCoverRequested = spatialCoverRequested,
+            spatialCoverState = spatialCoverState,
+            tiledChromeAlpha = tiledChromeVis.value,
+            tiledWallDragging = tiledWallDragging,
+            textHeight = textHeight,
+            onTextHeightChange = { textHeight = it },
+            queueBlend = queueBlend,
+            onToggleSpatialCover = onToggleSpatialCover,
+            onMore = onMore,
+            onLyricMenuExpanded = onLyricMenuExpanded,
+        )
     }
 }
 
@@ -1752,8 +1598,6 @@ private class FullPlayerMetrics(
     val fullCoverSize: Dp,
     val targetCoverX: Dp,
     val targetCoverY: Dp,
-    val miniShift: Float,
-    val miniAlpha: Float,
     val baseCoverRadius: Dp,
     val spatialCoverAllowed: Boolean,
     val hasCubeOnTitleRow: Boolean,
@@ -1815,7 +1659,6 @@ private fun rememberFullPlayerMetrics(
     effectiveStatus: Dp,
     effectiveRightInset: Dp,
     effectiveBottomInset: Dp,
-    miniSwipe: Float,
     queueCount: Int,
     queueBlend: Float,
     motionVideoPath: String?,
@@ -1999,8 +1842,6 @@ private fun rememberFullPlayerMetrics(
     } else {
         stageCoverHeroY + (smallY - stageCoverHeroY) * p
     }
-    val miniShift = miniSwipe / density.density
-    val miniAlpha = (1f - abs(miniSwipe) / fullWidthPx.coerceAtLeast(1f) * .35f).coerceIn(.55f, 1f)
     val baseCoverRadius = when {
         expressive != null -> 28.dp
         else -> 24.dp
@@ -2080,8 +1921,6 @@ private fun rememberFullPlayerMetrics(
         fullCoverSize = fullCoverSize,
         targetCoverX = targetCoverX,
         targetCoverY = targetCoverY,
-        miniShift = miniShift,
-        miniAlpha = miniAlpha,
         baseCoverRadius = baseCoverRadius,
         spatialCoverAllowed = spatialCoverAllowed,
         hasCubeOnTitleRow = spatialCoverAllowed,
@@ -2172,14 +2011,6 @@ private fun FullPlayerGlassCardLayer(
                 }
             },
     )
-    if (m.p < .01f && !m.landscape) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(glassTop.coerceAtLeast(0.dp))
-                .playerTrackSwipe(appearance.swipeTracks && active, model::next, model::previous),
-        )
-    }
 }
 
 @Composable
@@ -2204,23 +2035,19 @@ private fun FullPlayerArtworkLayer(
     val miniCoverSize = miniMetrics.coverSize
     val miniCoverX = miniMetrics.coverX
     val miniCoverY = miniMetrics.coverY
-    val aodStatic = LocalStaticAod.current
     val pausedScale by animateFloatAsState(
-        if (aodStatic || model.playbackRequested) 1f else 0.92f,
-        if (aodStatic) snap() else tween(220, easing = FastOutSlowInEasing), label = "coverPauseScale",
+        if (model.playbackRequested) 1f else 0.92f,
+        tween(220, easing = FastOutSlowInEasing), label = "coverPauseScale",
     )
     // 切歌淡入/回弹只保留一份状态，横竖屏/沉浸分支切换时封面动效不会重新起跳。
     val miniArtFade = remember { Animatable(1f) }
     val miniArtScale = remember { Animatable(1f) }
-    LaunchedEffect(song.key, aodStatic) {
-        if (!aodStatic && m.e < .45f) {
+    LaunchedEffect(song.key) {
+        if (m.e < .45f) {
             miniArtFade.snapTo(.30f)
             miniArtScale.snapTo(.86f)
             launch { miniArtScale.animateTo(1f, spring(dampingRatio = .78f, stiffness = 520f)) }
             miniArtFade.animateTo(1f, tween(280, easing = FastOutSlowInEasing))
-        } else if (aodStatic) {
-            miniArtFade.snapTo(1f)
-            miniArtScale.snapTo(1f)
         }
     }
     if (immGeom != null) {
@@ -2271,13 +2098,11 @@ private fun FullPlayerArtworkLayer(
                 .size(immCurW, immCurH)
                 .graphicsLayer {
                     transformOrigin = TransformOrigin(0.5f, 0.5f)
-                    scaleX = pausedScale * if (aodStatic) 1f else miniArtScale.value
-                    scaleY = pausedScale * if (aodStatic) 1f else miniArtScale.value
-                    translationX = m.miniShift
-                    this.alpha = m.miniAlpha * (if (aodStatic) 1f else miniArtFade.value) * (1f - m.coverflowReveal) * m.shareChromeAlpha
+                    scaleX = pausedScale * miniArtScale.value
+                    scaleY = pausedScale * miniArtScale.value
+                    this.alpha = miniArtFade.value * (1f - m.coverflowReveal) * m.shareChromeAlpha
                 }
-                .then(if (m.shareChromeBlur > 0.dp) Modifier.blur(m.shareChromeBlur, BlurredEdgeTreatment.Unbounded) else Modifier)
-                .playerTrackSwipe(appearance.swipeTracks && active && m.p < .01f && !m.coverflowActive, model::next, model::previous),
+                .then(if (m.shareChromeBlur > 0.dp) Modifier.blur(m.shareChromeBlur, BlurredEdgeTreatment.Unbounded) else Modifier),
             radius = immCurTopStartRadius,
             topEndRadius = immCurTopEndRadius,
             bottomRadius = immCurBottomStartRadius,
@@ -2287,7 +2112,7 @@ private fun FullPlayerArtworkLayer(
             animation = appearance.coverAnimation,
             animate = active && !lowPower && m.e > .99f && m.coverflowReveal < 0.5f,
             vinylSpin = appearance.coverTheme == CoverTheme.VINYL,
-            spinActive = model.playing && !aodStatic && !lowPower && m.coverflowReveal < 0.5f &&
+            spinActive = model.playing && !lowPower && m.coverflowReveal < 0.5f &&
                 ((active && m.e > .99f) || m.e < .45f),
             transitionKey = song.key,
             mixVisual = mixVisual,
@@ -2317,7 +2142,6 @@ private fun FullPlayerArtworkLayer(
                         .width(scrimWidth)
                         .fillMaxHeight()
                         .graphicsLayer {
-                            translationX = m.miniShift
                             this.alpha = immScrimStrength * m.shareChromeAlpha
                         }
                         .blur(m.shareChromeBlur)
@@ -2339,7 +2163,6 @@ private fun FullPlayerArtworkLayer(
                         .fillMaxWidth()
                         .height(scrimHeight)
                         .graphicsLayer {
-                            translationX = m.miniShift
                             this.alpha = immScrimStrength * m.shareChromeAlpha
                         }
                         .blur(m.shareChromeBlur)
@@ -2377,9 +2200,9 @@ private fun FullPlayerArtworkLayer(
         val animateCover by remember(m, active, lowPower) {
             derivedStateOf { active && !lowPower && m.e > .99f && m.coverflowSharedVis > 0.05f }
         }
-        val spinCover by remember(m, active, lowPower, aodStatic) {
+        val spinCover by remember(m, active, lowPower) {
             derivedStateOf {
-                model.playing && !aodStatic && !lowPower && m.coverflowSharedVis > 0.05f &&
+                model.playing && !lowPower && m.coverflowSharedVis > 0.05f &&
                     ((active && m.e > .99f) || m.e < .45f)
             }
         }
@@ -2387,7 +2210,7 @@ private fun FullPlayerArtworkLayer(
             derivedStateOf { m.spatialCoverRendering && m.coverflowSharedVis > 0.05f }
         }
         val hasMotionVideo = !motionVideoPath.isNullOrBlank()
-        val motionPlaying by remember(m, hasMotionVideo, motionVideoAllowed, mixVisual, aodStatic) {
+        val motionPlaying by remember(m, hasMotionVideo, motionVideoAllowed, mixVisual) {
             derivedStateOf {
                 hasMotionVideo && motionVideoAllowed && model.playing && m.motionOverlayAlpha > 0.01f &&
                     m.coverflowSharedVis > 0.05f && mixVisual == null
@@ -2395,9 +2218,6 @@ private fun FullPlayerArtworkLayer(
         }
         val motionAlpha by remember(m, hasMotionVideo) {
             derivedStateOf { if (hasMotionVideo) m.motionOverlayAlpha * m.coverflowSharedVis else 0f }
-        }
-        val trackSwipeEnabled by remember(m, active, appearance.swipeTracks) {
-            derivedStateOf { appearance.swipeTracks && active && m.p < .01f && !m.fullscreen && !m.coverflowActive }
         }
         val portraitSlideDistancePx = if (m.landscapeGeom == null) {
             with(m.density) { (m.w - m.coverX).toPx() }
@@ -2420,27 +2240,18 @@ private fun FullPlayerArtworkLayer(
                     transformOrigin = TransformOrigin(0f, 0f)
                     scaleX = sharedScale
                     scaleY = sharedScale
-                    translationX = m.miniShift
                     val portraitFullscreenHidden = m.fullscreen && !m.landscape && !m.coverflowActive
-                    // 封面要在整个展开过程里都看得见：旧实现直接乘 miniAlpha，
-                    // 而 miniAlpha 到 e≈0.34 就归零，封面只飞了三分之一便消失、
-                    // 再靠全屏布局自己淡入，观感就是"封面没有共享"。
-                    // 全程 1：展开/收起都由这一份封面承载，不再中途淡出，
-                    // 否则封面飞一半就消失、再让位给另一份淡入，看着就是不共享。
-                    // 竖屏也一样：整段展开/收起都由这一份封面承载。竖屏全屏布局里
-                    // 没有再画一张封面，这里一旦中途归零，屏幕就直接变成没有封面。
                     val sharedCoverHold = 1f
                     this.alpha = sharedCoverHold * (if (portraitFullscreenHidden) 1f - e * (1f - m.p) else 1f) *
-                        m.coverflowSharedVis * m.shareChromeAlpha * (if (aodStatic) 1f else miniArtFade.value)
+                        m.coverflowSharedVis * m.shareChromeAlpha * miniArtFade.value
                 }
                 // 暂停缩小始终以封面中心为基准，不改变封面位置。
                 .graphicsLayer {
                     transformOrigin = TransformOrigin(0.5f, 0.5f)
-                    scaleX = pausedScale * if (aodStatic) 1f else miniArtScale.value
-                    scaleY = pausedScale * if (aodStatic) 1f else miniArtScale.value
+                    scaleX = pausedScale * miniArtScale.value
+                    scaleY = pausedScale * miniArtScale.value
                 }
-                .then(if (m.shareChromeBlur > 0.dp) Modifier.blur(m.shareChromeBlur, BlurredEdgeTreatment.Unbounded) else Modifier)
-                .playerTrackSwipe(trackSwipeEnabled, model::next, model::previous),
+                .then(if (m.shareChromeBlur > 0.dp) Modifier.blur(m.shareChromeBlur, BlurredEdgeTreatment.Unbounded) else Modifier),
             radius = stageCoverHeroRadius,
             coverShapeProvider = sharedShapeProvider,
             onClick = { if (!m.shareActive && m.coverflowSharedVis > 0.5f) m.sharedClick() },
@@ -2579,8 +2390,6 @@ private fun FullPlayerChromeAndLyricsLayer(
     queueOpen: Boolean,
     queueBlend: Float,
     immersive: Boolean,
-    simulatedAod: Boolean,
-    aodProgress: Float,
     lowPowerLyrics: Boolean,
     isMultiWindow: Boolean,
     tiledChromeAlpha: Float,
@@ -2610,7 +2419,7 @@ private fun FullPlayerChromeAndLyricsLayer(
             immGeom != null && m.p < 0.5f -> 0.48f + 0.52f * (m.p / 0.5f)
             else -> 1f
         }
-        val handleAlpha = handleBase * (1f - aodProgress)
+        val handleAlpha = handleBase
         val handleY = when {
             m.coverflowActive -> m.coverThemeHeaderTop + (m.buttonSize - 28.dp) / 2f
             m.landscape || m.compactWindow -> m.effectiveStatus + 2.dp
@@ -2662,7 +2471,7 @@ private fun FullPlayerChromeAndLyricsLayer(
                 expressive = expressive,
                 modifier = queueMod
                     .graphicsLayer {
-                        this.alpha = m.alpha * m.p * queueBlend * (1f - 0.38f * aodProgress)
+                        this.alpha = m.alpha * m.p * queueBlend
                         translationY = (1f - m.p) * 24.dp.toPx()
                     }
                     .blur(((1f - m.p) * 12f + queueBlend * (1f - queueBlend) * 20f).dp),
@@ -2677,11 +2486,7 @@ private fun FullPlayerChromeAndLyricsLayer(
             val rightCtrlHeight = (landscapeGeom.controlStackTop + landscapeGeom.controlStackHeight - rightCtrlTop).coerceAtLeast(110.dp)
             if (normalCtrlAlpha > 0.001f) {
                 val lScale = landscapeGeom.controlsScale
-                val sliderH = when (appearance.glowProgress) {
-                    GlowProgressStyle.ONE -> 32.dp
-                    GlowProgressStyle.HYPER -> 26.dp
-                    GlowProgressStyle.OFF -> 22.dp
-                } * lScale.coerceAtLeast(0.84f)
+                val sliderH = 22.dp * lScale.coerceAtLeast(0.84f)
                 Column(
                     Modifier
                         .offset(x = landscapeGeom.rightPaneX, y = rightCtrlTop)
@@ -2822,16 +2627,8 @@ private fun FullPlayerChromeAndLyricsLayer(
                         )
                         .padding(horizontal = m.margin),
                 ) {
-                    val sliderNormalHeight = when (appearance.glowProgress) {
-                        GlowProgressStyle.ONE -> 36.dp
-                        GlowProgressStyle.HYPER -> 30.dp
-                        GlowProgressStyle.OFF -> 24.dp
-                    } * m.compactScale
-                    val sliderFullHeight = when (appearance.glowProgress) {
-                        GlowProgressStyle.ONE -> 31.dp
-                        GlowProgressStyle.HYPER -> 26.dp
-                        GlowProgressStyle.OFF -> 20.dp
-                    } * m.portraitControlsScale
+                    val sliderNormalHeight = 24.dp * m.compactScale
+                    val sliderFullHeight = 20.dp * m.portraitControlsScale
                     PlayerProgressSection(
                         model = model,
                         song = song,
@@ -2969,10 +2766,9 @@ private fun FullPlayerChromeAndLyricsLayer(
                             it.tokyoLandmark(appearance.tokyoSceneLandmark)
                             it.spatialLyrics(appearance.spatialLyrics && !lowPowerLyrics)
                             it.spatialTilt(if (lowPowerLyrics) 0f else lyricTilt.x, if (lowPowerLyrics) 0f else lyricTilt.y)
-                            // 模拟 AOD 不再用刺眼的纯白，压低到约 72% 亮度；低功耗与 AOD 仍走 30/10Hz 专属限制，
-                            // 关闭低功耗时按设置的 120/90/60/40Hz 档位限制歌词帧订阅。
-                            it.inkColor(if (simulatedAod) 0xFFB8B8B8.toInt() else lyricInk.toArgb())
-                            it.setLowPowerMode(lowPower = lowPowerLyrics, aod = simulatedAod)
+                            // 低功耗走 30Hz 限制，关闭低功耗时按设置的 120/90/60/40Hz 档位限制歌词帧订阅。
+                            it.inkColor(lyricInk.toArgb())
+                            it.setLowPowerMode(lowPower = lowPowerLyrics)
                             it.setFrameRateCap(
                                 if (immersive && !appearance.immersiveLowPower) appearance.immersiveRefreshRateHz else 0,
                             )
@@ -2990,7 +2786,7 @@ private fun FullPlayerChromeAndLyricsLayer(
                             it.doubleTapSeek = appearance.lyricDoubleTapSeek
                             it.onSeek = model::seekTo
                             it.onLongPress = { index -> openSharePage(index, it.rowBoundsInWindow(index)?.toComposeRect(), it.viewportBoundsInWindow().toComposeRect()) }
-                            it.keepScreenOn = appearance.keepLyricsAwake && active && lyricsOpen && !simulatedAod
+                            it.keepScreenOn = appearance.keepLyricsAwake && active && lyricsOpen
                         },
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -3145,7 +2941,6 @@ private fun FullPlayerMetadataAndActionsLayer(
             isLandscape = landscapeGeom != null,
             dockCompact = m.coverflowMetrics?.dockCompact ?: m.tiledWallMetrics?.dockCompact ?: false,
             showCardContainer = false,
-            glowProgress = appearance.glowProgress,
             hasExpressive = expressive != null,
             playing = model.playbackRequested,
         )
@@ -3206,7 +3001,6 @@ private fun FullPlayerMetadataAndActionsLayer(
     val mixProgress = mixVisual?.progress?.coerceIn(0f, 1f)
     val mixFromAlpha = mixProgress?.let { (1f - it).coerceIn(0f, 1f) } ?: 0f
     val mixToAlpha = mixProgress?.coerceIn(0f, 1f) ?: 0f
-    val aodStatic = LocalStaticAod.current
     val metaInteractive by remember(m, tiledWallDragging, landscapeGeom) {
         derivedStateOf {
             val e = m.e
@@ -3219,21 +3013,21 @@ private fun FullPlayerMetadataAndActionsLayer(
     }
     val showMiniArtist by remember(m) { derivedStateOf { m.e < .985f } }
     val actionsVisible by remember(m) { derivedStateOf { m.alpha > 0f } }
-    val cubeVisible by remember(m, aodStatic) {
+    val cubeVisible by remember(m) {
         derivedStateOf {
             val cubeModeVis = (1f - (m.p / 0.72f).coerceIn(0f, 1f))
             val cubeRevealVis = if (m.usesStageDock) m.stageRevealAlpha else 1f
-            !aodStatic && m.hasCubeOnTitleRow && cubeModeVis * cubeRevealVis > 0.001f
+            m.hasCubeOnTitleRow && cubeModeVis * cubeRevealVis > 0.001f
         }
     }
-    val moreVisible by remember(m, aodStatic, landscapeGeom) {
+    val moreVisible by remember(m, landscapeGeom) {
         derivedStateOf {
             val moreVis = if (landscapeGeom != null) 1f - m.p * (1f - m.controlsVisibility) else 1f
-            !aodStatic && moreVis > 0.001f
+            moreVis > 0.001f
         }
     }
-    val singVisible by remember(m, aodStatic, queueBlend) {
-        derivedStateOf { !aodStatic && m.alpha > 0f && m.p > 0f && queueBlend < .01f && m.controlsVisibility > .001f }
+    val lyricOptionsVisible by remember(m, queueBlend) {
+        derivedStateOf { m.alpha > 0f && m.p > 0f && queueBlend < .01f && m.controlsVisibility > .001f }
     }
     fun morphGeometry() = resolvePlayerMetadataMorphGeometry(
         m = m,
@@ -3251,15 +3045,12 @@ private fun FullPlayerMetadataAndActionsLayer(
     )
     val trackFade = remember { Animatable(1f) }
     val trackShift = remember { Animatable(0f) }
-    LaunchedEffect(song.key, aodStatic) {
-        if (mixVisual == null && !aodStatic) {
+    LaunchedEffect(song.key) {
+        if (mixVisual == null) {
             trackFade.snapTo(0f)
             trackShift.snapTo(10f)
             launch { trackShift.animateTo(0f, tween(560, easing = FastOutSlowInEasing)) }
             trackFade.animateTo(1f, tween(560, easing = FastOutSlowInEasing))
-        } else if (aodStatic) {
-            trackFade.snapTo(1f)
-            trackShift.snapTo(0f)
         }
     }
     Box(
@@ -3290,8 +3081,7 @@ private fun FullPlayerMetadataAndActionsLayer(
                 val p = m.p
                 val sharedMetaVis = if (m.usesStageDock) m.coverflowSharedVis else 1f
                 val landscapeMetaChrome = (if (landscapeGeom != null) 1f - e * p * (1f - m.controlsVisibility) else 1f) * sharedMetaVis
-                translationX = m.miniShift
-                this.alpha = m.miniAlpha * m.shareChromeAlpha * landscapeMetaChrome * tiledChromeAlpha
+                this.alpha = m.shareChromeAlpha * landscapeMetaChrome * tiledChromeAlpha
                 setPlayerLayerBlur(m.shareChromeBlur)
             },
     ) {
@@ -3305,8 +3095,8 @@ private fun FullPlayerMetadataAndActionsLayer(
                     transformOrigin = TransformOrigin(0f, 0f)
                     scaleX = scale
                     scaleY = scale
-                    translationY = if (mixVisual == null && !aodStatic) trackShift.value.dp.toPx() else 0f
-                    this.alpha = m.miniAlpha * if (aodStatic) 1f else if (mixVisual == null) trackFade.value else mixFromAlpha
+                    translationY = if (mixVisual == null) trackShift.value.dp.toPx() else 0f
+                    this.alpha = if (mixVisual == null) trackFade.value else mixFromAlpha
                 },
         ) {
             Box(Modifier.fillMaxWidth()) {
@@ -3344,7 +3134,7 @@ private fun FullPlayerMetadataAndActionsLayer(
                             color = miniColor.copy(alpha = .8f),
                             fontSize = 16.sp,
                             lineHeight = 21.sp,
-                            static = aodStatic,
+                            static = false,
                         )
                     }
                 }
@@ -3371,7 +3161,7 @@ private fun FullPlayerMetadataAndActionsLayer(
                             transformOrigin = TransformOrigin(0f, 0f)
                             scaleX = scale
                             scaleY = scale
-                            this.alpha = m.miniAlpha * mixToAlpha
+                            this.alpha = mixToAlpha
                         },
                 ) {
                     Text(
@@ -3531,7 +3321,7 @@ private fun FullPlayerMetadataAndActionsLayer(
         }
     }
 
-    if (singVisible && !appearance.singAndTranslationInMoreSheet) {
+    if (lyricOptionsVisible && !appearance.singAndTranslationInMoreSheet) {
         val lowerMenuAnchorX = if (landscapeGeom != null) {
             landscapeGeom.rightPaneX
         } else if (m.squareCardFullscreen) {
@@ -3545,8 +3335,8 @@ private fun FullPlayerMetadataAndActionsLayer(
             m.seekY - 50.dp
         }
         val menuMaxTop = if (landscapeGeom != null) landscapeGeom.usableTop else m.effectiveStatus + 8.dp
-        // Restore the lyric options puck above the seek bar: translation / pronunciation /
-        // translation source (and lyric size when it is not hosted by the overflow sheet).
+        // Restore the lyric options puck above the seek bar: translation / pronunciation
+        // (and lyric size when it is not hosted by the overflow sheet).
         LyricOptionsMenu(
             model = model,
             backdrop = miuixBackdrop,
@@ -3561,24 +3351,6 @@ private fun FullPlayerMetadataAndActionsLayer(
                 this.alpha = m.alpha * m.p * m.controlsVisibility * m.shareChromeAlpha
                 setPlayerLayerBlur(m.shareChromeBlur)
             },
-        )
-        val singAnchorX = if (landscapeGeom != null) {
-            landscapeGeom.rightPaneX + landscapeGeom.rightPaneWidth - 44.dp
-        } else {
-            m.w - m.margin - 44.dp
-        }
-        AuraSingControl(
-            backdrop = miuixBackdrop,
-            monetTint = menuTint,
-            anchorX = singAnchorX,
-            anchorY = lowerMenuAnchorY,
-            topInset = menuMaxTop,
-            paneLeftX = lowerMenuAnchorX,
-            modifier = Modifier
-                .graphicsLayer {
-                    this.alpha = m.alpha * m.p * m.controlsVisibility * m.shareChromeAlpha
-                    setPlayerLayerBlur(m.shareChromeBlur)
-                },
         )
     }
 }
@@ -3607,51 +3379,9 @@ private fun PlayerProgressSliderHost(
     val bufferedFraction = if (appearance.showBufferedProgress && duration > 0) (model.bufferedPosition.toFloat() / duration).coerceIn(0f, 1f) else 0f
     val playing = model.playing && scrub == null
     val surfaceStyle = LocalPlayerSurfaceStyle.current
-    val aodStatic = LocalStaticAod.current
     // 切歌时重建滑块及其手势状态，避免旧歌的 dragging/dragFraction 残留到新歌。
     key(songKey) {
         when {
-            // 封面模拟 AOD：固定平面进度条，取消 HYPER/ONE 炫光、波纹与发光拖尾。
-            aodStatic -> PillSlider(
-                value = value,
-                label = tr("playback_progress", "播放进度"),
-                modifier = sliderMod,
-                onChange = onScrub,
-                onFinished = onFinish,
-                onCancelled = onCancel,
-                enabled = duration > 0 && !queueOpen,
-                inkColor = surfaceStyle.activeInk,
-                staticOnly = true,
-                buffered = bufferedFraction,
-            )
-            appearance.glowProgress != GlowProgressStyle.OFF -> {
-                val isLightGlowSurface = (expressive?.dark == false) ||
-                    (!surfaceStyle.isDark && expressive == null)
-                val glowAccent = expressive?.primary
-                    ?: surfaceStyle.glowAccent
-                    ?: vibrantCoverGlowColor(coverPalette, isLightSurface = isLightGlowSurface)
-                val glowTrack = when {
-                    expressive != null -> expressive.surfaceContainerHighest.copy(alpha = if (expressive.dark) .55f else .85f)
-                    else -> surfaceStyle.activeInk.copy(alpha = if (isLightGlowSurface) .18f else .28f)
-                }
-                GlowProgressSlider(
-                    style = appearance.glowProgress,
-                    value = value,
-                    playing = playing,
-                    label = tr("playback_progress", "播放进度"),
-                    accentColor = glowAccent,
-                    trackColor = glowTrack,
-                    isLightSurface = isLightGlowSurface,
-                    waveform = model.app.effects.outputWaveform,
-                    active = active && !queueOpen && controlsVisibility > .01f,
-                    modifier = sliderMod,
-                    onChange = onScrub,
-                    onFinished = onFinish,
-                    onCancelled = onCancel,
-                    enabled = duration > 0 && !queueOpen,
-                    buffered = bufferedFraction,
-                )
-            }
             expressive != null -> MaterialWavyProgressSlider(
                 value = value,
                 playing = playing,
@@ -5114,18 +4844,12 @@ internal fun PillSlider(value: Float, label: String, modifier: Modifier, onChang
                        buffered: Float = 0f) {
     val isDark = LocalPlayerSurfaceStyle.current.isDark
     val change by rememberUpdatedState(onChange); val finish by rememberUpdatedState(onFinished); val cancel by rememberUpdatedState(onCancelled)
-    var dragging by remember { mutableStateOf(false) }
-    val hyperGlow by animateFloatAsState(
-        if (!staticOnly && dragging) 1f else 0f,
-        if (staticOnly) snap() else tween(160, easing = FastOutSlowInEasing),
-        label = "volumeHyperGlow",
-    )
     Canvas(modifier.semantics {
         contentDescription = label; progressBarRangeInfo = ProgressBarRangeInfo(value.coerceIn(0f, 1f), 0f..1f)
         if (enabled) setProgress { change(it.coerceIn(0f, 1f)); finish(); true } else disabled()
     }.pointerInput(enabled) {
         if (enabled) awaitEachGesture {
-            val down = awaitFirstDown(); down.consume(); dragging = true
+            val down = awaitFirstDown(); down.consume()
             var released = false
             try {
                 change((down.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f))
@@ -5136,33 +4860,20 @@ internal fun PillSlider(value: Float, label: String, modifier: Modifier, onChang
                     if (!pressed) released = true
                 }
             } finally {
-                dragging = false
                 if (released) finish() else cancel()
             }
         }
     }) {
         val thickness = min(8.dp.toPx(), size.height)
         val top = (size.height - thickness) / 2
-        if (!staticOnly && hyperGlow > 0.02f) {
-            // 拖动时套用歌曲进度条同款 HYPER 炫光。
-            drawHyperGlowProgress(
-                fraction = value.coerceIn(0f, 1f),
-                dragging = true,
-                thicknessPx = thickness,
-                accentColor = inkColor,
-                trackColor = inkColor.copy(alpha = if (isDark) .32f else .18f),
-                isLightSurface = !isDark,
-            )
-        } else {
-            drawRoundRect(inkColor.copy(alpha = if (isDark) .32f else .18f), Offset(0f, top), Size(size.width, thickness), CornerRadius(thickness / 2))
-            // 缓冲段：已下载/已缓存到但还没播放到的部分，介于轨道与播放填充之间的不透明度。
-            val bufferedWidth = size.width * buffered.coerceIn(0f, 1f)
-            if (bufferedWidth > 1f && buffered > value) {
-                drawRoundRect(inkColor.copy(alpha = if (isDark) .50f else .40f), Offset(0f, top), Size(bufferedWidth, thickness), CornerRadius(thickness / 2))
-            }
-            val fill = size.width * value.coerceIn(0f, 1f)
-            if (fill > 0) drawRoundRect(inkColor.copy(alpha = if (isDark) .82f else .78f), Offset(0f, top), Size(fill, thickness), CornerRadius(thickness / 2))
+        drawRoundRect(inkColor.copy(alpha = if (isDark) .32f else .18f), Offset(0f, top), Size(size.width, thickness), CornerRadius(thickness / 2))
+        // 缓冲段：已下载/已缓存到但还没播放到的部分，介于轨道与播放填充之间的不透明度。
+        val bufferedWidth = size.width * buffered.coerceIn(0f, 1f)
+        if (bufferedWidth > 1f && buffered > value) {
+            drawRoundRect(inkColor.copy(alpha = if (isDark) .50f else .40f), Offset(0f, top), Size(bufferedWidth, thickness), CornerRadius(thickness / 2))
         }
+        val fill = size.width * value.coerceIn(0f, 1f)
+        if (fill > 0) drawRoundRect(inkColor.copy(alpha = if (isDark) .82f else .78f), Offset(0f, top), Size(fill, thickness), CornerRadius(thickness / 2))
     }
 }
 
@@ -5220,7 +4931,7 @@ private fun VolumeControl(modifier: Modifier) {
                 }
             },
         )
-        PillSlider(displayedVolume, tr("media_volume", "媒体音量"), Modifier.weight(1f).height(44.dp), staticOnly = LocalStaticAod.current, onChange = {
+        PillSlider(displayedVolume, tr("media_volume", "媒体音量"), Modifier.weight(1f).height(44.dp), onChange = {
             adjusting = true
             dragVolume = it
             if (usbActive) {

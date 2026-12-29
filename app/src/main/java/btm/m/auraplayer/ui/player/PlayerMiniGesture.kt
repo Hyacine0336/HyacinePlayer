@@ -11,7 +11,7 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import kotlin.math.abs
 
-internal enum class MiniPlayerDragAxis { TRACK, EXPAND }
+internal enum class MiniPlayerDragAxis { EXPAND }
 
 /** Gesture-only values. Ownership transfers to the expansion animation before reset. */
 @Stable
@@ -19,8 +19,6 @@ internal class MiniPlayerDragState {
     var axis by mutableStateOf<MiniPlayerDragAxis?>(null)
         private set
     var progress by mutableFloatStateOf(0f)
-        private set
-    var horizontalOffset by mutableFloatStateOf(0f)
         private set
     private var origin = 0f
     private var distanceY = 0f
@@ -32,15 +30,11 @@ internal class MiniPlayerDragState {
         progress = origin
     }
 
-    fun update(delta: Offset, range: Float, width: Float) {
+    fun update(delta: Offset, range: Float) {
         when (axis) {
             MiniPlayerDragAxis.EXPAND -> {
                 distanceY += delta.y
                 progress = (origin - distanceY / range.coerceAtLeast(1f)).coerceIn(0f, 1f)
-            }
-            MiniPlayerDragAxis.TRACK -> {
-                val limit = width.coerceAtLeast(1f)
-                horizontalOffset = (horizontalOffset + delta.x).coerceIn(-limit, limit)
             }
             null -> Unit
         }
@@ -49,7 +43,6 @@ internal class MiniPlayerDragState {
     fun reset() {
         axis = null
         progress = 0f
-        horizontalOffset = 0f
         origin = 0f
         distanceY = 0f
     }
@@ -59,13 +52,11 @@ internal class MiniPlayerDragState {
 @Composable
 internal fun Modifier.playerMiniDragGesture(
     enabled: Boolean,
-    allowTrackSwipe: Boolean,
     onStart: (MiniPlayerDragAxis) -> Unit,
     onDelta: (Offset) -> Unit,
     onEnd: (Boolean) -> Unit,
 ): Modifier {
     val canStart by rememberUpdatedState(enabled)
-    val canSwipeTracks by rememberUpdatedState(allowTrackSwipe)
     val startCallback by rememberUpdatedState(onStart)
     val deltaCallback by rememberUpdatedState(onDelta)
     val endCallback by rememberUpdatedState(onEnd)
@@ -85,10 +76,10 @@ internal fun Modifier.playerMiniDragGesture(
                 var axis: MiniPlayerDragAxis? = null
                 var startRoot = downRoot
                 val start = awaitTouchSlopOrCancellation(down.id) { change, delta ->
-                    axis = when {
-                        abs(delta.x) > abs(delta.y) && canSwipeTracks -> MiniPlayerDragAxis.TRACK
-                        abs(delta.y) >= abs(delta.x) && delta.y < 0f -> MiniPlayerDragAxis.EXPAND
-                        else -> null
+                    axis = if (abs(delta.y) >= abs(delta.x) && delta.y < 0f) {
+                        MiniPlayerDragAxis.EXPAND
+                    } else {
+                        null
                     }
                     if (axis != null) {
                         startRoot = rootOf(change.position)

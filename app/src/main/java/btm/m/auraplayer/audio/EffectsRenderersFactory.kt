@@ -6,7 +6,6 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.audio.*
 import btm.m.auraplayer.audio.usb.UsbExclusiveAudioSink
 import btm.m.auraplayer.auramix.AuraMixGainController
-import btm.m.auraplayer.sing.AuraSingEngine
 
 /**
  * 强制走 PCM 解码路径，即使外接/蓝牙设备声称支持硬件 Offload。
@@ -20,7 +19,6 @@ import btm.m.auraplayer.sing.AuraSingEngine
 class EffectsRenderersFactory(
     context: Context,
     private val store: EffectsStore,
-    private val auraSing: AuraSingEngine? = null,
     private val auraMixGain: AuraMixGainController? = null,
     private val onUsbSinkCreated: (UsbExclusiveAudioSink) -> Unit = {},
     /**
@@ -72,7 +70,6 @@ class EffectsRenderersFactory(
         return ProcessingAudioSink(
             sink = usbSink,
             waveform = store.outputWaveform,
-            auraSing = auraSing,
             smartStyle = { store.activeSmartStyle },
             trackGeneration = { store.trackGeneration },
             onSmartConfig = { store.liveSmartConfig = it },

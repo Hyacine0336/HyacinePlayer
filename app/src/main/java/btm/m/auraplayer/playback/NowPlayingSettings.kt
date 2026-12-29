@@ -123,7 +123,6 @@ data class NowPlayingConfig(
     val openFromNotification: Boolean = true,
     val keepLyricsAwake: Boolean = false,
     val showAudioInfo: Boolean = true,
-    val swipeTracks: Boolean = true,
     /** 歌单列表单击歌曲只播放当前这首，而不是把整个歌单塞进队列。 */
     val singleTapPlaysOnlySong: Boolean = false,
     val immersiveLyrics: Boolean = false,
@@ -132,14 +131,11 @@ data class NowPlayingConfig(
     val lyricDoubleTapSeek: Boolean = false,
     /** 沉浸歌词低功耗：30Hz、降亮度、关闭歌词模糊/发光/逐字与背景模糊、暂停封面/背景动效。关闭后恢复完整动效并使用沉浸歌词刷新率档位。 */
     val immersiveLowPower: Boolean = true,
-    /** 沉浸歌词完整动效时的刷新率上限，可选 120/90/60/40Hz；低功耗（30Hz）与模拟 AOD（10Hz）不受此项影响。 */
+    /** 沉浸歌词完整动效时的刷新率上限，可选 120/90/60/40Hz；低功耗（30Hz）不受此项影响。 */
     val immersiveRefreshRateHz: Int = IMMERSIVE_REFRESH_RATE_DEFAULT_HZ,
-    /** 模拟 AOD：歌词/封面/列表模式静置 15 秒后进入纯黑低亮显示，降低刷新的目标档位，触摸立即退出。 */
-    val simulatedAod: Boolean = false,
     val fullscreenGlass: Boolean = true,
     val materialBackground: MaterialPlayerBackground = MaterialPlayerBackground.MATERIAL,
     val materialColorMix: Int = 50,
-    val glowProgress: GlowProgressStyle = GlowProgressStyle.OFF,
     /** 进度条缓冲段：在播放进度条上叠加半透明色显示已缓存区间。 */
     val showBufferedProgress: Boolean = true,
     val lyricTheme: LyricTheme = LyricTheme.BLUR,
@@ -253,15 +249,14 @@ internal object NowPlayingCodec {
         put("blur", c.blur); put("weather", c.weather.name)
         put("coverAnimation", c.coverAnimation.name); put("immersiveCover", c.immersiveCover); put("showVolume", c.showVolume)
         put("openFromNotification", c.openFromNotification); put("keepLyricsAwake", c.keepLyricsAwake)
-        put("showAudioInfo", c.showAudioInfo); put("swipeTracks", c.swipeTracks)
+        put("showAudioInfo", c.showAudioInfo)
         put("singleTapPlaysOnlySong", c.singleTapPlaysOnlySong)
         put("immersiveLyrics", c.immersiveLyrics); put("immersiveSeconds", c.immersiveSeconds)
         put("lyricDoubleTapSeek", c.lyricDoubleTapSeek)
         put("immersiveLowPower", c.immersiveLowPower)
         put("immersiveRefreshRateHz", c.immersiveRefreshRateHz)
-        put("simulatedAod", c.simulatedAod)
         put("fullscreenGlass", c.fullscreenGlass); put("materialBackground", c.materialBackground.name)
-        put("materialColorMix", c.materialColorMix); put("glowProgress", c.glowProgress.name)
+        put("materialColorMix", c.materialColorMix)
         put("showBufferedProgress", c.showBufferedProgress)
         put("lyricTheme", c.lyricTheme.name)
         put("tokyoSceneTime", c.tokyoSceneTime.name)
@@ -325,18 +320,15 @@ internal object NowPlayingCodec {
             openFromNotification = j.optBoolean("openFromNotification", defaults.openFromNotification),
             keepLyricsAwake = j.optBoolean("keepLyricsAwake", defaults.keepLyricsAwake),
             showAudioInfo = j.optBoolean("showAudioInfo", defaults.showAudioInfo),
-            swipeTracks = j.optBoolean("swipeTracks", defaults.swipeTracks),
             singleTapPlaysOnlySong = j.optBoolean("singleTapPlaysOnlySong", defaults.singleTapPlaysOnlySong),
             immersiveLyrics = j.optBoolean("immersiveLyrics", defaults.immersiveLyrics),
             immersiveSeconds = j.optInt("immersiveSeconds", defaults.immersiveSeconds).coerceIn(0, 30),
             lyricDoubleTapSeek = j.optBoolean("lyricDoubleTapSeek", defaults.lyricDoubleTapSeek),
             immersiveLowPower = j.optBoolean("immersiveLowPower", defaults.immersiveLowPower),
             immersiveRefreshRateHz = clampImmersiveRefreshRate(j.optInt("immersiveRefreshRateHz", defaults.immersiveRefreshRateHz)),
-            simulatedAod = j.optBoolean("simulatedAod", j.optBoolean("simulatedAodInImmersive", defaults.simulatedAod)),
             fullscreenGlass = j.optBoolean("fullscreenGlass", defaults.fullscreenGlass),
             materialBackground = MaterialPlayerBackground.entries.firstOrNull { it.name == j.optString("materialBackground") } ?: defaults.materialBackground,
             materialColorMix = j.optInt("materialColorMix", defaults.materialColorMix).coerceIn(0, 100),
-            glowProgress = GlowProgressStyle.entries.firstOrNull { it.name == j.optString("glowProgress") } ?: defaults.glowProgress,
             showBufferedProgress = j.optBoolean("showBufferedProgress", defaults.showBufferedProgress),
             lyricTheme = LyricTheme.entries.firstOrNull { it.name == j.optString("lyricTheme") } ?: defaults.lyricTheme,
             tokyoSceneTime = TokyoSceneTime.entries.firstOrNull { it.name == j.optString("tokyoSceneTime") } ?: defaults.tokyoSceneTime,

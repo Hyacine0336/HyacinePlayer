@@ -132,7 +132,7 @@ data class DesktopWidgetConfig(
     }
 
     fun resolveEffectiveGlowProgress(nowPlaying: NowPlayingConfig): GlowProgressStyle = when (glowProgress) {
-        WidgetGlowProgressStyle.FOLLOW_PLAYER -> nowPlaying.glowProgress
+        WidgetGlowProgressStyle.FOLLOW_PLAYER -> GlowProgressStyle.OFF
         WidgetGlowProgressStyle.OFF -> GlowProgressStyle.OFF
         WidgetGlowProgressStyle.HYPER -> GlowProgressStyle.HYPER
         WidgetGlowProgressStyle.ONE -> GlowProgressStyle.ONE

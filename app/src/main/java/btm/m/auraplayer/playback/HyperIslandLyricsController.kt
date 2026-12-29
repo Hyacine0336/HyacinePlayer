@@ -44,7 +44,6 @@ import btm.m.auraplayer.data.HyperIslandSummaryLayout
 import btm.m.auraplayer.data.Song
 import btm.m.auraplayer.lyrics.LyricLine
 import btm.m.auraplayer.lyrics.ResolvedLyrics
-import btm.m.auraplayer.ui.FloatingLyricsPlaybackSnapshot
 import btm.m.auraplayer.ui.OklabThemeEngine
 import btm.m.auraplayer.ui.colorPresets
 import btm.m.auraplayer.ui.tr
@@ -64,7 +63,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.max
@@ -133,7 +131,8 @@ class HyperIslandLyricsController(
     @Volatile private var coverArtworkKey: String? = null
     @Volatile private var coverIconCache: Icon? = null
     @Volatile private var appIconCache: Icon? = null
-    @Volatile private var uiPlaybackFallback: FloatingLyricsPlaybackSnapshot? = null
+    @Volatile private var uiPlaybackFallback: PlaybackSnapshot? = null
+    @Volatile private var uiPlaybackFallbackCapturedElapsedMs: Long = 0L
     @Volatile private var mainActivityForeground: Boolean = false
     @Volatile private var screenInteractive: Boolean = powerManager?.isInteractive != false
     @Volatile private var pausedSinceElapsedMs: Long = 0L
@@ -220,14 +219,6 @@ class HyperIslandLyricsController(
                 }
             }
         }
-        scope.launch {
-            app.llmTranslation.revision.drop(1).collect {
-                currentLyricSongKey = null
-                if (store.state.value.enabled) {
-                    refreshIslandNotification(forceImmediate = true)
-                }
-            }
-        }
     }
 
     fun hasNotificationPermission(): Boolean {
@@ -248,8 +239,9 @@ class HyperIslandLyricsController(
         }
     }
 
-    internal fun updateUiPlaybackFallback(snapshot: FloatingLyricsPlaybackSnapshot?) {
+    internal fun updateUiPlaybackFallback(snapshot: PlaybackSnapshot?) {
         uiPlaybackFallback = snapshot
+        uiPlaybackFallbackCapturedElapsedMs = if (snapshot == null) 0L else SystemClock.elapsedRealtime()
         if (store.state.value.enabled) {
             refreshIslandNotification(forceImmediate = false)
         }
@@ -767,10 +759,12 @@ class HyperIslandLyricsController(
         }
     }
 
-    private fun interpolatedPositionMs(snapshot: FloatingLyricsPlaybackSnapshot): Long {
+    private fun interpolatedPositionMs(snapshot: PlaybackSnapshot): Long {
         val base = snapshot.positionMs.coerceAtLeast(0L)
         if (!snapshot.isPlaying) return base
-        val elapsedDelta = (SystemClock.elapsedRealtime() - snapshot.capturedElapsedMs).coerceAtLeast(0L)
+        val capturedAt = if (snapshot === uiPlaybackFallback) uiPlaybackFallbackCapturedElapsedMs else return base
+        if (capturedAt <= 0L) return base
+        val elapsedDelta = (SystemClock.elapsedRealtime() - capturedAt).coerceAtLeast(0L)
         val raw = base + (elapsedDelta * snapshot.playbackSpeed.coerceAtLeast(0.1f)).toLong()
         return if (snapshot.durationMs > 0L) raw.coerceIn(0L, snapshot.durationMs) else raw
     }
@@ -906,8 +900,8 @@ class HyperIslandLyricsController(
         }
     }
 
-    private fun currentPlaybackSnapshot(): FloatingLyricsPlaybackSnapshot? =
-        PlaybackService.activeInstance?.currentFloatingLyricsPlayback() ?: uiPlaybackFallback
+    private fun currentPlaybackSnapshot(): PlaybackSnapshot? =
+        PlaybackService.activeInstance?.currentPlaybackSnapshot() ?: uiPlaybackFallback
 
     private fun resolveFallbackThemeAccent(): Int {
         val appearance = app.settings.value

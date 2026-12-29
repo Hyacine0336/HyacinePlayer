@@ -524,7 +524,6 @@ private fun decimal(v: Double) = String.format(Locale.ROOT, "%.1f", v)
     val auraMix by app.auraMix.state.collectAsState()
     val state by store.state.collectAsState()
     val usbStatus by store.usbStatus.collectAsState()
-    val auraSingState by app.auraSing.uiState.collectAsState()
     var decoderNoticeMode by remember { mutableStateOf<AudioDecoderMode?>(null) }
     DisposableEffect(context, state.usbExclusive) {
         store.refreshUsbStatus()
@@ -876,20 +875,6 @@ private fun decimal(v: Double) = String.format(Locale.ROOT, "%.1f", v)
             }
         } }
         item { AudioScanGroup(model, open) }
-        item {
-            Group(tr("experimental_features", "实验性功能")) {
-                Preference(
-                    title = tr("aura_sing_title", "Aura Sing"),
-                    summary = if (auraSingState.enabled) {
-                        tr("aura_sing_entry_enabled_summary", "已开启 · %s").format(
-                            tr(auraSingState.model.labelKey, auraSingState.model.fallbackLabel),
-                        )
-                    } else {
-                        tr("aura_sing_entry_summary", "AI 伴唱与人声/伴奏音轨分离实验性功能")
-                    },
-                ) { open("aura_sing") }
-            }
-        }
     }
     val noticeMode = decoderNoticeMode
     val noticeSummary = when (noticeMode) {

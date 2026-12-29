@@ -65,6 +65,7 @@ import btm.m.auraplayer.data.LiquidGlassVersion
 import btm.m.auraplayer.data.PROVIDER_KUGOU
 import btm.m.auraplayer.data.SearchMaterial
 import btm.m.auraplayer.data.SongSort
+import btm.m.auraplayer.playback.PlaybackSnapshot
 import btm.m.auraplayer.update.AppUpdateManager
 import btm.m.auraplayer.update.UpdateInfo
 import btm.m.auraplayer.ui.navigation.*
@@ -381,17 +382,6 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
         if (mediaPlayerRequest > handledMediaPlayerRequest && model.current != null) {
             handledMediaPlayerRequest = mediaPlayerRequest
             if (model.app.nowPlaying.state.value.openFromNotification) playerOpen = true
-        }
-    }
-    val floatingLyricsSettingsRequest = mainActivity.floatingLyricsSettingsRequest
-    var handledFloatingLyricsRequest by rememberSaveable { mutableIntStateOf(0) }
-    LaunchedEffect(floatingLyricsSettingsRequest) {
-        if (floatingLyricsSettingsRequest > handledFloatingLyricsRequest) {
-            handledFloatingLyricsRequest = floatingLyricsSettingsRequest
-            playerOpen = false
-            if (pages.lastOrNull() != "floating_lyrics") {
-                pages.add("floating_lyrics")
-            }
         }
     }
     var songActions by remember { mutableStateOf<SongActionRequest?>(null) }
@@ -1520,7 +1510,6 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                 val activeThemePrimaryArgb = MiuixTheme.colorScheme.primary.toArgb()
                 LaunchedEffect(activeThemePrimaryArgb) {
                     model.app.cutoutRingController.updateThemePrimaryColor(activeThemePrimaryArgb)
-                    model.app.floatingLyricsController.updateThemePrimaryColor(activeThemePrimaryArgb)
                     model.app.hyperIslandLyricsController.updateThemePrimaryColor(activeThemePrimaryArgb)
                 }
                 // 播放进度只在协程内用 snapshotFlow 观察，避免进度每秒变化时让整个 AuraRoot 重组；
@@ -1537,7 +1526,7 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                         )
                     }.collect { snapshot ->
                         val song = snapshot.song
-                        val lyricsSnapshot = if (song == null) null else FloatingLyricsPlaybackSnapshot(
+                        val lyricsSnapshot = if (song == null) null else PlaybackSnapshot(
                             song = song,
                             positionMs = snapshot.positionMs,
                             durationMs = snapshot.durationMs,
@@ -1553,7 +1542,6 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                                 artworkUri = song.artwork,
                             ),
                         )
-                        model.app.floatingLyricsController.updateUiPlaybackFallback(lyricsSnapshot)
                         model.app.hyperIslandLyricsController.updateUiPlaybackFallback(lyricsSnapshot)
                     }
                 }
@@ -1644,9 +1632,6 @@ private fun auraContentPadding(padding: PaddingValues, bottom: Int, extraStart: 
 @Composable
 private fun DetailPage(route: String, model: AuraViewModel, back: () -> Unit, open: (String) -> Unit, isActive: Boolean, onEnterOobe: () -> Unit = {}) {
     var presetTab by rememberSaveable { mutableIntStateOf(0) }
-    var floatingLyricsMaterialTab by rememberSaveable {
-        mutableIntStateOf(model.app.floatingLyrics.state.value.backgroundMaterial.ordinal)
-    }
     var cloudTab by rememberSaveable { mutableIntStateOf(0) }
     var widgetTierTab by rememberSaveable { mutableIntStateOf(3) }
     var kugouChartsTab by rememberSaveable { mutableIntStateOf(0) }
@@ -1656,7 +1641,6 @@ private fun DetailPage(route: String, model: AuraViewModel, back: () -> Unit, op
     val albumInfoDestination = route.takeIf { it.substringBefore(':') in setOf("albumInfo", "artistInfo", "artistSongs", "artistAlbums", "artistSingles") }?.substringAfter(':')?.toLongOrNull()?.let(model::collectionDestination)
     val page = when {
         route.startsWith("tagEditor:") -> "tagEditor"
-        route.startsWith("llm_translation_edit:") -> "llm_translation_edit"
         route.startsWith("song_credits:") -> "song_credits"
         route.startsWith("collection:") -> "collection"
         route.startsWith("spatial_cover_preview:") -> "spatial_cover_preview"
@@ -1733,25 +1717,14 @@ private fun DetailPage(route: String, model: AuraViewModel, back: () -> Unit, op
         "audio_settings" -> tr("audio_settings", "音频")
         "blocked_songs" -> tr("blocked_songs", "已屏蔽的歌曲")
         "artist_album_settings" -> tr("artist_and_album", "艺术家与专辑")
-        "llm_translation" -> tr("llm_translation", "大模型翻译")
-        "llm_translation_cache" -> tr("llm_translation_cache", "翻译缓存")
-        "llm_raw_output_history" -> tr("llm_raw_history_title", "历史输出")
-        "llm_translation_edit" -> tr("llm_edit_lines", "编辑译文")
-        "llm_auto_language_rules" -> tr("llm_auto_rules_title", "自动翻译语言规则")
         "song_credits" -> tr("production_team", "制作团队")
         "now_playing_settings" -> tr("now_playing_page", "正在播放界面")
         "lyrics_settings" -> tr("lyrics", "歌词")
         "lyric_library" -> tr("lyric_library", "歌词库")
-        "floating_lyrics" -> tr("floating_lyrics_title", "悬浮歌词")
-        "floating_lyrics_material" -> tr("floating_lyrics_material_title", "背景材质参数调整")
         "island_lyrics" -> tr("island_lyrics_title", "超级岛歌词")
-        "aura_sing" -> tr("aura_sing_title", "Aura Sing")
-        "aura_sing_downloads" -> tr("spatial_model_downloads", "模型下载")
-        "aura_sing_cache" -> tr("aura_sing_cache_title", "伴奏与人声分离缓存")
         "spatial_cover_downloads" -> tr("spatial_model_downloads", "模型下载")
         "spatial_cover_cache" -> tr("spatial_cover_cache_title", "空间封面数据缓存")
         "cutout_ring" -> tr("cutout_ring", "挖孔光环")
-        "rear_screen" -> tr("rear_screen", "背屏")
         "about" -> tr("about", "关于")
         "diagnostics" -> tr("diagnostics_center", "诊断与导出")
         "performance_monitor" -> tr("performance_monitor", "性能统计")
@@ -1790,32 +1763,6 @@ private fun DetailPage(route: String, model: AuraViewModel, back: () -> Unit, op
     if (page == "spatial_cover_preview") {
         val key = route.substringAfter(':')
         SpatialCoverPreviewPage(key, back)
-        return
-    }
-    if (page == "llm_translation_cache") {
-        LlmTranslationCachePage(
-            model = model,
-            back = back,
-            open = open,
-            isActive = isActive,
-        )
-        return
-    }
-    if (page == "llm_raw_output_history") {
-        LlmRawOutputHistoryPage(
-            model = model,
-            back = back,
-            isActive = isActive,
-        )
-        return
-    }
-    if (page == "llm_translation_edit") {
-        val cacheKey = Uri.decode(route.substringAfter(':'))
-        LlmTranslationLineEditorRoute(
-            cacheKey = cacheKey,
-            model = model,
-            back = back,
-        )
         return
     }
     val detailContext = LocalContext.current
@@ -2021,13 +1968,6 @@ private fun DetailPage(route: String, model: AuraViewModel, back: () -> Unit, op
                     placeholder = tr("settings_search_hint", "搜索设置项"),
                 )
                 "effect_library" -> SoftGlassHeaderTabs(listOf(tr("builtin_presets", "内置预设"), tr("user_presets", "用户预设")), presetTab) { presetTab = it }
-                "floating_lyrics_material" -> SoftGlassHeaderTabs(
-                    listOf(
-                        tr("floating_lyrics_material_solid", "纯色"),
-                        tr("floating_lyrics_material_blur", "模糊"),
-                    ),
-                    floatingLyricsMaterialTab.coerceIn(0, btm.m.auraplayer.data.FloatingLyricsBackgroundMaterial.entries.lastIndex),
-                ) { floatingLyricsMaterialTab = it }
                 "cloud_settings" -> {
                     val cloudTabs = listOf(tr("cloud_tab_general", "通用"), tr("kugou_music", "酷狗概念版"))
                     SoftGlassHeaderTabs(cloudTabs, cloudTab.coerceIn(0, cloudTabs.lastIndex)) {
@@ -2143,7 +2083,7 @@ private fun DetailPage(route: String, model: AuraViewModel, back: () -> Unit, op
         pageBackground = when {
             page == "settings" || page.endsWith("_settings") || page in setOf(
                 "theme", "navigation_material", "alive_material", "kugou_login",
-                "floating_lyrics", "island_lyrics", "cutout_ring", "rear_screen", "llm_translation",
+                "island_lyrics", "cutout_ring",
             ) -> ({
                 PageBackgroundLayer(
                     mode = model.settings.value.pageBackgroundMode,
@@ -2224,34 +2164,17 @@ private fun DetailPage(route: String, model: AuraViewModel, back: () -> Unit, op
             "effect_custom" -> CustomEffectsPage(contentPadding)
             "audio_settings" -> AudioPreferencesPage(model, contentPadding, open)
             "blocked_songs" -> BlockedSongsPage(model, contentPadding)
-            "aura_sing" -> AuraSingPage(contentPadding, isActive, open)
-            "aura_sing_downloads" -> AuraSingDownloadsPage(contentPadding)
-            "aura_sing_cache" -> AuraSingCachePage(contentPadding)
             "effect_online" -> Box(Modifier.fillMaxSize().padding(contentPadding))
             "artist_album_settings" -> ArtistAlbumSettingsPage(contentPadding)
-            "llm_translation" -> LlmTranslationSettingsPage(model, contentPadding, open)
-            "llm_auto_language_rules" -> LlmAutoLanguageRulesPage(contentPadding)
             "song_credits" -> route.substringAfter(':').takeIf(String::isNotBlank)?.let { songKey ->
                 SongCreditsPage(songKey, model, contentPadding)
             }
             "now_playing_settings" -> NowPlayingSettingsPage(contentPadding, open)
             "lyrics_settings" -> LyricsSettingsPage(contentPadding, open)
-            "floating_lyrics" -> FloatingLyricsSettingsPage(contentPadding, open)
             "island_lyrics" -> HyperIslandLyricsSettingsPage(contentPadding)
-            "floating_lyrics_material" -> FloatingLyricsMaterialPage(
-                model = model,
-                padding = contentPadding,
-                material = btm.m.auraplayer.data.FloatingLyricsBackgroundMaterial.entries[
-                    floatingLyricsMaterialTab.coerceIn(
-                        0,
-                        btm.m.auraplayer.data.FloatingLyricsBackgroundMaterial.entries.lastIndex,
-                    ),
-                ],
-            )
             "spatial_cover_downloads" -> SpatialCoverDownloadsPage(contentPadding)
             "spatial_cover_cache" -> SpatialCoverCachePage(contentPadding, open)
             "cutout_ring" -> CutoutRingSettingsPage(contentPadding)
-            "rear_screen" -> RearScreenSettingsPage(contentPadding)
             "about" -> AboutPage(model, contentPadding, open, onEnterOobe)
             "diagnostics" -> DiagnosticsPage(model, contentPadding, open)
             "performance_monitor" -> PerformanceMonitorPage(model, contentPadding)
@@ -2342,7 +2265,7 @@ internal fun shouldHideStatusBar(
     btm.m.auraplayer.playback.StatusBarHideMode.LANDSCAPE_ONLY -> isLandscape
 }
 
-private val CHROME_HIDDEN_ROUTES = setOf("navigation_material", "alive_material", "floating_lyrics_material", "lyricShare", "about", "spatial_cover_preview")
+private val CHROME_HIDDEN_ROUTES = setOf("navigation_material", "alive_material", "lyricShare", "about", "spatial_cover_preview")
 
 internal fun shouldHideBottomChrome(pages: List<String>, closingIndex: Int): Boolean {
     val topIndex = pages.lastIndex

@@ -39,11 +39,8 @@ class AuraApplication : Application(), SingletonImageLoader.Factory {
             .build()
     }
     lateinit var nowPlaying: btm.m.auraplayer.playback.NowPlayingSettings; private set
-    lateinit var rearScreen: btm.m.auraplayer.rear.RearScreenSettings; private set
-    lateinit var llmTranslation: btm.m.auraplayer.lyrics.LlmTranslationSettings; private set
     lateinit var rearPrivilege: btm.m.auraplayer.rear.RearScreenPrivilegeManager; private set
     lateinit var effects: btm.m.auraplayer.audio.EffectsStore; private set
-    lateinit var auraSing: btm.m.auraplayer.sing.AuraSingEngine; private set
     lateinit var auraMix: btm.m.auraplayer.auramix.AuraMixSettings; private set
     lateinit var settings: AuraSettings; private set
     lateinit var cutoutRing: CutoutRingSettings; private set
@@ -51,8 +48,6 @@ class AuraApplication : Application(), SingletonImageLoader.Factory {
     lateinit var cutoutRingController: btm.m.auraplayer.ui.CutoutRingOverlayController; private set
     lateinit var lyricLibrary: btm.m.auraplayer.lyrics.LyricLibraryStore; private set
     lateinit var lyricsRepository: btm.m.auraplayer.lyrics.LyricsRepository; private set
-    lateinit var floatingLyrics: FloatingLyricsSettings; private set
-    lateinit var floatingLyricsController: btm.m.auraplayer.ui.FloatingLyricsOverlayController; private set
     lateinit var hyperIslandLyrics: HyperIslandLyricsSettings; private set
     lateinit var lyriconProviderController: btm.m.auraplayer.playback.LyriconProviderController; private set
     lateinit var hyperIslandLyricsController: btm.m.auraplayer.playback.HyperIslandLyricsController; private set
@@ -89,12 +84,9 @@ class AuraApplication : Application(), SingletonImageLoader.Factory {
         navigationMaterial = btm.m.auraplayer.ui.navigation.NavigationMaterialStore(this)
         aliveMaterial = btm.m.auraplayer.ui.navigation.alive.AliveMaterialStore(this)
         nowPlaying = btm.m.auraplayer.playback.NowPlayingSettings(this)
-        rearScreen = btm.m.auraplayer.rear.RearScreenSettings(this)
-        llmTranslation = btm.m.auraplayer.lyrics.LlmTranslationSettings(this)
         rearPrivilege = btm.m.auraplayer.rear.RearScreenPrivilegeManager(this)
         effects = btm.m.auraplayer.audio.EffectsStore(this)
         effects.registerProcessUsbMonitor()
-        auraSing = btm.m.auraplayer.sing.AuraSingEngine(this)
         auraMix = btm.m.auraplayer.auramix.AuraMixSettings(this)
         history = LibraryHistory(this)
         lyricBookmarks = LyricBookmarkStore(this)
@@ -123,14 +115,10 @@ class AuraApplication : Application(), SingletonImageLoader.Factory {
         lyricLibrary = btm.m.auraplayer.lyrics.LyricLibraryStore(this)
         lyricsRepository = btm.m.auraplayer.lyrics.LyricsRepository(
             context = this,
-            llmConfigProvider = { llmTranslation.current },
-            llmApiKeyProvider = { llmTranslation.apiKeyFor() },
             preferEmbeddedLyricsProvider = { nowPlaying.state.value.preferEmbeddedLyrics },
             lyricLibraryProvider = { lyricLibrary },
             preferLyricLibraryProvider = { nowPlaying.state.value.preferLyricLibrary },
         )
-        floatingLyrics = FloatingLyricsSettings(this)
-        floatingLyricsController = btm.m.auraplayer.ui.FloatingLyricsOverlayController(this, floatingLyrics)
         hyperIslandLyrics = HyperIslandLyricsSettings(this)
         lyriconProviderController = btm.m.auraplayer.playback.LyriconProviderController(this)
         hyperIslandLyricsController = btm.m.auraplayer.playback.HyperIslandLyricsController(this, hyperIslandLyrics)
@@ -151,7 +139,6 @@ class AuraApplication : Application(), SingletonImageLoader.Factory {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         cutoutRingController.onConfigurationChanged()
-        floatingLyricsController.onConfigurationChanged()
         if (btm.m.auraplayer.widget.WidgetUpdateCoordinator.hasActiveWidgets(this)) {
             btm.m.auraplayer.widget.WidgetUpdateCoordinator.requestUpdate(this)
         }

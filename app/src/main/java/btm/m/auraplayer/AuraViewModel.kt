@@ -21,8 +21,6 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import btm.m.auraplayer.data.*
-import btm.m.auraplayer.lyrics.LlmTranslationConfig
-import btm.m.auraplayer.lyrics.LlmTranslator
 import btm.m.auraplayer.lyrics.loadOnlineLyricForCredits
 import btm.m.auraplayer.playback.PlaybackService
 import btm.m.auraplayer.playback.SleepTimerEnd
@@ -1664,16 +1662,6 @@ class AuraViewModel(application: Application) : AndroidViewModel(application) {
             refreshDownloadedSongs()
         }
         downloadsPreferences.registerOnSharedPreferenceChangeListener(downloadsListener)
-        viewModelScope.launch {
-            app.llmTranslation.revision.drop(1).collect {
-                lyricRepository.clear()
-                btm.m.auraplayer.lyrics.LlmTranslator.clearMemoryCache()
-                current?.let { activeSong ->
-                    lyricKey = null
-                    loadLyrics(activeSong)
-                }
-            }
-        }
         searchHistory = history.searchHistory().take(settings.value.search.historyLimit)
         syncSearchStateToSettings(forceDefaults = true)
         viewModelScope.launch {
@@ -2122,7 +2110,7 @@ class AuraViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 lyricRepository.resolveLyrics(song).collect { resolved ->
                     resolvedLyricsVariant = resolved
-                    hasDualTranslationSources = resolved.hasDualTranslationSources
+                    hasDualTranslationSources = false
                     lyrics = resolved.select(lyricTranslationSource)
                     publishBluetoothLyrics(song.key)
                     publishColorOsLyrics(song)
@@ -2178,55 +2166,8 @@ class AuraViewModel(application: Application) : AndroidViewModel(application) {
         resolvedLyricsVariant?.let { lyrics = it.select(source) }
         publishBluetoothLyrics(lyricKey.orEmpty())
         current?.let { publishColorOsLyrics(it) }
-        app.floatingLyricsController.notifyTranslationSourceChanged()
         app.hyperIslandLyricsController.notifyTranslationSourceChanged()
         app.superLyricController.notifyPlaybackChanged()
-    }
-    internal suspend fun generateCurrentLlmTranslation(
-        song: Song,
-        config: LlmTranslationConfig,
-        additionalStylePrompt: String,
-    ): Boolean {
-        if (current?.key != song.key || lyricKey != song.key) return false
-        val resolved = resolvedLyricsVariant ?: return false
-        val translated = LlmTranslator.translate(
-            songKey = song.key,
-            songTitle = song.title,
-            artist = song.artist,
-            albumTitle = song.album,
-            lines = resolved.primaryLines,
-            config = config,
-            apiKey = app.llmTranslation.apiKeyFor(config.provider),
-            cacheRoot = app.cacheDir,
-            forceRefresh = true,
-            additionalStylePrompt = additionalStylePrompt,
-        ) ?: return false
-        val updated = resolved.copy(llmLines = translated)
-        if (current?.key == song.key && lyricKey == song.key) {
-            lyricJob?.cancel()
-            resolvedLyricsVariant = updated
-            hasDualTranslationSources = updated.hasDualTranslationSources
-            lyrics = updated.select(lyricTranslationSource)
-            publishBluetoothLyrics(song.key)
-            publishColorOsLyrics(song)
-            lyricsLoading = false
-        }
-        app.floatingLyricsController.updateResolvedLyrics(song.key, updated)
-        app.hyperIslandLyricsController.updateResolvedLyrics(song.key, updated)
-        app.superLyricController.updateResolvedLyrics(song.key, updated)
-        lyricRepository.updateResolvedLyrics(song.key, updated)
-        return true
-    }
-
-    fun notifyLlmTranslationCacheChanged(songKey: String? = null) {
-        LlmTranslator.clearMemoryCache()
-        if (songKey == null) lyricRepository.clear() else lyricRepository.invalidate(songKey)
-        current?.let { activeSong ->
-            if (songKey == null || activeSong.key == songKey) {
-                lyricKey = null
-                loadLyrics(activeSong)
-            }
-        }
     }
     fun seekTo(value: Long) {
         val player = controller ?: return

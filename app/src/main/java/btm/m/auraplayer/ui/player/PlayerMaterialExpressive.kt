@@ -542,13 +542,6 @@ internal fun MaterialExpressiveVolumeSlider(
                 },
                 enabled = sliderEnabled
             )
-            HyperGlowDragOverlay(
-                fraction = displayedValue,
-                active = dragging && sliderEnabled && !aodStatic,
-                accentColor = colors.primary,
-                isLightSurface = !colors.dark,
-                modifier = Modifier.matchParentSize(),
-            )
         }
         Spacer(Modifier.width(8.dp))
         Box(

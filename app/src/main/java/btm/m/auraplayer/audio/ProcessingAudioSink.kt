@@ -8,21 +8,19 @@ import androidx.media3.exoplayer.audio.*
 import btm.m.auraplayer.auramix.AuraMixDiag
 import btm.m.auraplayer.auramix.AuraMixGainController
 import btm.m.auraplayer.data.PlayerAudioStats
-import btm.m.auraplayer.sing.AuraSingEngine
 import java.nio.ByteBuffer
 
 @UnstableApi
 internal class ProcessingAudioSink(
     sink: AudioSink,
     private val waveform: OutputWaveform? = null,
-    private val auraSing: AuraSingEngine? = null,
     private val smartStyle: () -> SoundStyle? = { null },
     trackGeneration: () -> Long = { 0L },
     onSmartConfig: (DspConfig) -> Unit = {},
     private val antiClipping: () -> Boolean = { false },
     private val mixGain: AuraMixGainController? = null,
     private val config: () -> DspConfig,
-    /** v86: false for a muted helper player so it does not touch shared waveform/AuraSing/smart state. */
+    /** v86: false for a muted helper player so it does not touch shared waveform/smart state. */
     private val sideChannels: () -> Boolean = { true },
 ) : ForwardingAudioSink(sink) {
     // Process before DefaultAudioSink's format conversion, so 24/32-bit sources are not
@@ -37,7 +35,6 @@ internal class ProcessingAudioSink(
     )
     private var pendingInput: ByteBuffer? = null
     private var pendingOutput: ByteBuffer? = null
-    private var singScratch: ByteBuffer? = null
     private var readPosition = 0
     private var startPosition = 0
     private var frameSize = 1
@@ -137,7 +134,6 @@ internal class ProcessingAudioSink(
         super.configure(inputFormat, specifiedBufferSize, outputChannels)
     }
     override fun handleDiscontinuity() {
-        if (sideChannels()) auraSing?.onAudioSinkDiscontinuity()
         super.handleDiscontinuity()
     }
 
@@ -177,24 +173,8 @@ internal class ProcessingAudioSink(
                 val chunk = buffer.duplicate().apply { position(readPosition); limit(end) }
                 chunkTimeUs = presentationTimeUs + (readPosition - startPosition).toLong() / frameSize * 1_000_000 / sampleRate
                 val side = sideChannels()
-                val inputForProcessor = if (side && auraSing != null && auraSing.isAudioMixingActive) {
-                    val len = chunk.remaining()
-                    var scratch = singScratch
-                    if (scratch == null || scratch.capacity() < len) {
-                        scratch = ByteBuffer.allocateDirect(len)
-                        singScratch = scratch
-                    }
-                    scratch.clear()
-                    scratch.put(chunk)
-                    scratch.flip()
-                    auraSing.processAudioChunk(scratch, chunkTimeUs, encoding, channels, sampleRate)
-                    scratch
-                } else {
-                    if (side) auraSing?.processAudioChunk(chunk, chunkTimeUs, encoding, channels, sampleRate)
-                    chunk
-                }
                 processor.setChunkPresentationTimeUs((chunkTimeUs - streamOffsetUs).coerceAtLeast(0L))
-                processor.queueInput(inputForProcessor)
+                processor.queueInput(chunk)
                 pendingOutput = processor.output
                 if (side) waveform?.offer(pendingOutput!!, encoding, channels, sampleRate)
                 readPosition = end
@@ -221,7 +201,6 @@ internal class ProcessingAudioSink(
             mixGain?.isActive != true &&
             (!side || (
                 smartStyle() == null &&
-                    (auraSing?.isAudioMixingActive != true) &&
                     w?.enabled != true && w?.spectrumEnabled != true && w?.levelEnabled != true
                 ))
     }
@@ -231,7 +210,6 @@ internal class ProcessingAudioSink(
         directBufferPinned = false
         if (sideChannels()) {
             waveform?.reset()
-            auraSing?.onAudioSinkFlush()
         }
         pendingInput = null; pendingOutput = null
         if (configured) processor.flush(AudioProcessor.StreamMetadata.DEFAULT)
@@ -242,7 +220,6 @@ internal class ProcessingAudioSink(
         directBufferPinned = false
         if (sideChannels()) {
             waveform?.reset()
-            auraSing?.onAudioSinkFlush()
         }
         pendingInput = null; pendingOutput = null; configured = false
         processor.reset(); super.reset()

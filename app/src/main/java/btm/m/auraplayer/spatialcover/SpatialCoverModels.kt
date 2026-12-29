@@ -300,8 +300,7 @@ object SpatialModelStore {
         listOfNotNull(runtimeResource()) +
             listOfNotNull(btm.m.auraplayer.sing.AuraSingQualcommNpu.runtimeResource()) +
             SpatialDepthModel.entries.map { it.resource } +
-            SpatialMattingModel.downloadableEntries.mapNotNull { it.resource } +
-            btm.m.auraplayer.sing.AuraSingModel.entries.map { it.resource }
+            SpatialMattingModel.downloadableEntries.mapNotNull { it.resource }
 
     suspend fun download(
         context: Context,

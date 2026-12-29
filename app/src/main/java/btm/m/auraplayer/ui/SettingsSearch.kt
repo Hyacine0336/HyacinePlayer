@@ -25,7 +25,6 @@ import btm.m.auraplayer.data.Appearance
 import btm.m.auraplayer.data.CutoutRingConfig
 import btm.m.auraplayer.data.CutoutRingContent
 import btm.m.auraplayer.data.DesktopWidgetConfig
-import btm.m.auraplayer.lyrics.LlmTranslationConfig
 import btm.m.auraplayer.ui.navigation.NavigationMaterialSettings
 import btm.m.auraplayer.ui.navigation.NavigationStyle
 import kotlinx.coroutines.delay
@@ -209,9 +208,7 @@ internal fun filterSettingsSearchEntries(
 internal fun buildSettingsSearchEntries(
     settings: Appearance,
     widgetState: DesktopWidgetConfig,
-    llmState: LlmTranslationConfig,
     cutoutRingState: CutoutRingConfig,
-    rearScreenSupported: Boolean,
 ): List<SettingsSearchEntry> {
     val appearance = tr("appearance", "外观")
     val features = tr("features", "功能")
@@ -225,16 +222,13 @@ internal fun buildSettingsSearchEntries(
     val sidebarTitle = tr("home_sidebar", "首页侧边栏")
     val artistAlbumTitle = tr("artist_and_album", "艺术家与专辑")
     val widgetTitle = tr("desktop_widgets", "桌面小部件")
-    val llmTitle = tr("llm_translation", "大模型翻译")
     val audioEffectsTitle = tr("audio_effects", "音效")
     val nowPlayingTitle = tr("now_playing_page", "正在播放界面")
     val lyricsTitle = tr("lyrics", "歌词")
     val lyricLibraryTitle = tr("lyric_library", "歌词库")
     val audioTitle = tr("audio_settings", "音频")
     val cutoutRingTitle = tr("cutout_ring", "挖孔光环")
-    val rearScreenTitle = tr("rear_screen", "背屏")
     val softwareUpdateTitle = tr("software_update", "软件更新")
-    val floatingLyricsTitle = tr("floating_lyrics_title", "悬浮歌词")
 
     val navigation = NavigationStyle.fromPreference(settings.navigation)
     val navMaterialVisible = navigation in NavigationMaterialSettings.styles
@@ -250,9 +244,6 @@ internal fun buildSettingsSearchEntries(
             CutoutRingContent.AUDIO_LEVEL -> tr("cutout_ring_content_audio_level", "音频律动")
             CutoutRingContent.SLEEP_TIMER -> tr("cutout_ring_content_sleep_timer", "睡眠定时")
         }
-    } else null
-    val llmSummary = if (llmState.enabled) {
-        llmState.activeModel().ifBlank { tr("llm_translation_enabled_summary", "使用兼容大模型智能翻译歌词") }
     } else null
 
     return buildList {
@@ -760,8 +751,6 @@ internal fun buildSettingsSearchEntries(
                     lyricLibraryTitle,
                     tr("prefer_lyric_library", "优先使用歌词库内歌词"),
                     tr("player_prefer_embedded_lyrics", "优先显示音频内置歌词"),
-                    llmTitle,
-                    floatingLyricsTitle,
                     tr("island_lyrics_title", "超级岛歌词"),
                     tr("player_lyric_copy_mode", "歌词复制方式"),
                     "lyrics", "lrc", "ttml", "歌词库", "歌词",
@@ -809,56 +798,6 @@ internal fun buildSettingsSearchEntries(
                 path = listOf(lyricsTitle),
                 keywords = listOf(playback, lyricsTitle, "copy", "复制", "原文", "翻译"),
                 target = SettingsSearchTarget.Route("lyrics_settings"),
-            ),
-        )
-        add(
-            SettingsSearchEntry(
-                id = "llm_translation",
-                category = SettingsSearchCategory.PLAYBACK,
-                title = llmTitle,
-                summary = llmSummary,
-                path = listOf(lyricsTitle),
-                keywords = listOf(
-                    playback,
-                    lyricsTitle,
-                    tr("settings_group_playback_lyrics", "播放与歌词"),
-                    tr("llm_api_group", "接口与模型"),
-                    tr("llm_language_group", "语言"),
-                    tr("llm_prompt_group", "提示词"),
-                    tr("llm_cache_group", "缓存"),
-                    "ai", "llm", "openai", "gemini", "translate", "歌词翻译", "模型", "prompt",
-                ),
-                target = SettingsSearchTarget.Route("llm_translation"),
-            ),
-        )
-        add(
-            SettingsSearchEntry(
-                id = "llm_auto_language_rules",
-                category = SettingsSearchCategory.PLAYBACK,
-                title = tr("llm_auto_rules_title", "自动翻译语言规则"),
-                path = listOf(lyricsTitle, llmTitle),
-                keywords = listOf(playback, lyricsTitle, "llm", "language", "规则", "翻译"),
-                target = SettingsSearchTarget.Route("llm_auto_language_rules"),
-            ),
-        )
-        add(
-            SettingsSearchEntry(
-                id = "llm_translation_cache",
-                category = SettingsSearchCategory.PLAYBACK,
-                title = tr("llm_translation_cache", "翻译缓存"),
-                path = listOf(lyricsTitle, llmTitle),
-                keywords = listOf(playback, lyricsTitle, "llm", "cache", "导入", "歌词翻译"),
-                target = SettingsSearchTarget.Route("llm_translation_cache"),
-            ),
-        )
-        add(
-            SettingsSearchEntry(
-                id = "llm_raw_output_history",
-                category = SettingsSearchCategory.PLAYBACK,
-                title = tr("llm_raw_history_title", "历史输出"),
-                path = listOf(lyricsTitle, llmTitle),
-                keywords = listOf(playback, lyricsTitle, "llm", "history", "log", "调试", "翻译"),
-                target = SettingsSearchTarget.Route("llm_raw_output_history"),
             ),
         )
 
@@ -921,39 +860,6 @@ internal fun buildSettingsSearchEntries(
                     "player", "lyrics", "cover", "封面", "歌词", "背景", "动效", "沉浸",
                 ),
                 target = SettingsSearchTarget.Route("now_playing_settings"),
-            ),
-        )
-        add(
-            SettingsSearchEntry(
-                id = "floating_lyrics",
-                category = SettingsSearchCategory.PLAYBACK,
-                title = floatingLyricsTitle,
-                path = listOf(lyricsTitle),
-                keywords = listOf(
-                    playback,
-                    lyricsTitle,
-                    tr("floating_lyrics_group_appearance", "外观与动效"),
-                    tr("floating_lyrics_group_behavior", "交互与行为"),
-                    tr("floating_lyrics_group_brand", "机型权限与后台适配"),
-                    "lyrics", "overlay", "desktop lyrics", "桌面歌词", "悬浮窗",
-                ),
-                target = SettingsSearchTarget.Route("floating_lyrics"),
-            ),
-        )
-        add(
-            SettingsSearchEntry(
-                id = "floating_lyrics_material",
-                category = SettingsSearchCategory.PLAYBACK,
-                title = tr("floating_lyrics_material_title", "悬浮歌词背景材质"),
-                path = listOf(lyricsTitle, floatingLyricsTitle),
-                keywords = listOf(
-                    playback,
-                    lyricsTitle,
-                    tr("floating_lyrics_material_solid", "纯色"),
-                    tr("floating_lyrics_material_blur", "模糊"),
-                    "blur", "solid", "材质",
-                ),
-                target = SettingsSearchTarget.Route("floating_lyrics_material"),
             ),
         )
         add(
@@ -1028,16 +934,6 @@ internal fun buildSettingsSearchEntries(
         )
         add(
             SettingsSearchEntry(
-                id = "aura_sing",
-                category = SettingsSearchCategory.PLAYBACK,
-                title = tr("aura_sing_title", "Aura Sing"),
-                path = listOf(audioTitle),
-                keywords = listOf(playback, "aurasing", "vocal", "karaoke", "人声", "伴奏", "消音"),
-                target = SettingsSearchTarget.Route("aura_sing"),
-            ),
-        )
-        add(
-            SettingsSearchEntry(
                 id = "blocked_songs",
                 category = SettingsSearchCategory.PLAYBACK,
                 title = tr("blocked_songs", "已屏蔽歌曲"),
@@ -1063,22 +959,6 @@ internal fun buildSettingsSearchEntries(
                 target = SettingsSearchTarget.Route("cutout_ring"),
             ),
         )
-        if (rearScreenSupported) {
-            add(
-                SettingsSearchEntry(
-                    id = "rear_screen",
-                    category = SettingsSearchCategory.DEVICE_EXTENSIONS,
-                    title = rearScreenTitle,
-                    keywords = listOf(
-                        playback,
-                        tr("settings_group_device_extensions", "桌面与设备扩展"),
-                        tr("rear_screen_cast_group", "投放"),
-                        "rear", "secondary", "背屏", "副屏",
-                    ),
-                    target = SettingsSearchTarget.Route("rear_screen"),
-                ),
-            )
-        }
 
         // --- Information ---
         add(

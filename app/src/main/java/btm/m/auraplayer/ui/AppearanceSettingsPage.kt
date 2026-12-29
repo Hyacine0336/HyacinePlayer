@@ -198,15 +198,15 @@ private fun NotificationButtonPreference(
     selected: NotificationButtonAction,
     onSelected: (NotificationButtonAction) -> Unit,
 ) {
-    val actions = NotificationButtonAction.entries
+    val actions = NotificationButtonAction.entries.filterNot { it.prefValue == "floating_lyrics" }
     val labels = actions.map { action ->
         when (action) {
             NotificationButtonAction.NONE -> tr("notification_action_none", "无")
             NotificationButtonAction.FAVORITE -> tr("notification_action_favorite", "收藏")
             NotificationButtonAction.PLAYBACK_MODE -> tr("notification_action_playback_mode", "播放模式")
-            NotificationButtonAction.FLOATING_LYRICS -> tr("notification_action_floating_lyrics", "悬浮歌词")
             NotificationButtonAction.SLEEP_TIMER -> tr("notification_action_sleep_timer", "定时关闭")
             NotificationButtonAction.SHARE -> tr("notification_action_share", "分享")
+            else -> tr("notification_action_none", "无")
         }
     }
     SettingsHighlightItem(highlightId) {
