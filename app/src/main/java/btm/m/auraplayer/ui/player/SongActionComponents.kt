@@ -24,8 +24,6 @@ import androidx.compose.ui.unit.sp
 import btm.m.auraplayer.AuraViewModel
 import btm.m.auraplayer.data.Song
 import btm.m.auraplayer.data.isKugou
-import btm.m.auraplayer.data.isQq
-import btm.m.auraplayer.data.qqMid
 import btm.m.auraplayer.download.MusicDownloads
 import btm.m.auraplayer.playback.*
 import btm.m.auraplayer.ui.*
@@ -244,15 +242,13 @@ internal fun SongDownloadPreference(
         if (!active || !song.cloud) return@LaunchedEffect
         loading = true; failed = false
         try {
-            levels = when {
-                song.isQq -> model.app.qq.qualityDetails(song.qqMid())
-                song.isKugou -> {
-                    val uri = android.net.Uri.parse(song.uri)
-                    val hash = uri.lastPathSegment.orEmpty()
-                    val albumAudioId = uri.getQueryParameter("albumAudioId").orEmpty()
-                    if (hash.isBlank()) emptyList() else model.app.kugou.qualityDetails(hash, albumAudioId)
-                }
-                else -> model.app.api.qualityDetails(song.id)
+            levels = if (song.isKugou) {
+                val uri = android.net.Uri.parse(song.uri)
+                val hash = uri.lastPathSegment.orEmpty()
+                val albumAudioId = uri.getQueryParameter("albumAudioId").orEmpty()
+                if (hash.isBlank()) emptyList() else model.app.kugou.qualityDetails(hash, albumAudioId)
+            } else {
+                emptyList()
             }
         }
         catch (e: CancellationException) { throw e }

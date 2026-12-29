@@ -8,7 +8,7 @@ import btm.m.auraplayer.AuraApplication
 import btm.m.auraplayer.data.ListeningSource
 
 /**
- * Tracks actual listening time for all playback sources (Local, NetEase, QQ Music) inside
+ * Tracks actual listening time for all playback sources (Local, Kugou) inside
  * [PlaybackService] and persists qualified plays into [AuraApplication.listeningProfileStore].
  */
 internal class ListeningProfileTracker(
@@ -108,7 +108,7 @@ internal class ListeningProfileTracker(
         val rawPlayedSec = (session.accumulatedPlayMs / 1000L).toInt()
         val totalSec = (session.durationMs / 1000L).toInt().coerceAtLeast(0)
         val playedSec = if (totalSec > 0) rawPlayedSec.coerceAtMost(totalSec) else rawPlayedSec
-        if (!NeteaseScrobbleTracker.isQualifiedListen(playedSec, totalSec, completed)) return
+        if (!isQualifiedListen(playedSec, totalSec, completed)) return
 
         session.recorded = true
         val effectiveTotalSec = totalSec.coerceAtLeast(playedSec)
@@ -130,6 +130,12 @@ internal class ListeningProfileTracker(
         )
     }
 
+    private fun isQualifiedListen(playedSec: Int, totalSec: Int, completed: Boolean): Boolean {
+        if (playedSec < 1) return false
+        if (completed) return playedSec >= 10 || (totalSec in 1..15 && playedSec >= totalSec / 2)
+        return playedSec >= 30 || (totalSec > 0 && playedSec * 2 >= totalSec && playedSec >= 10)
+    }
+
     private fun resolveSongKey(item: MediaItem?): String? {
         if (item == null) return null
         val key = item.mediaId.ifBlank { item.localConfiguration?.uri?.toString().orEmpty() }
@@ -143,19 +149,11 @@ internal class ListeningProfileTracker(
         val source = when {
             uri?.scheme == "aura" && uri.host == "kugou" -> ListeningSource.KUGOU
             songKey.startsWith("cloud:kugou:") -> ListeningSource.KUGOU
-            uri?.scheme == "aura" && uri.host == "netease" -> ListeningSource.NETEASE
-            uri?.scheme == "aura" && uri.host == "qqmusic" -> ListeningSource.QQ
-            songKey.startsWith("cloud:qq:") -> ListeningSource.QQ
-            songKey.startsWith("cloud:") -> ListeningSource.NETEASE
             else -> ListeningSource.LOCAL
         }
         val md = item?.mediaMetadata ?: return null
         val extras = md.extras
         val songId = when (source) {
-            ListeningSource.NETEASE -> uri?.lastPathSegment?.toLongOrNull()
-                ?: songKey.removePrefix("cloud:").toLongOrNull()
-                ?: 0L
-            ListeningSource.QQ -> songKey.removePrefix("cloud:qq:").toLongOrNull() ?: 0L
             ListeningSource.KUGOU -> 0L
             ListeningSource.LOCAL -> extras?.getLong("songId")
                 ?: uri?.lastPathSegment?.toLongOrNull()

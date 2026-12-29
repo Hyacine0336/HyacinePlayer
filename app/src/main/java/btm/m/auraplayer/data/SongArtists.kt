@@ -13,13 +13,10 @@ fun Song.creditedArtists(): List<SongArtist> = artists.ifEmpty {
 
 /**
  * 这个歌手条目是否带有「当前音源」的合法歌手 id。
- * QQ / 酷狗跳歌手页必须带各自音源的远程歌手 id（singermid / singerid，存在 remoteId）；
- * 网易云歌手页只认数字 id（remoteId 恒为空）。旧数据或早期换源遗留的条目会把别的音源的
- * 歌手 id 张冠李戴（例如网易云陶喆的 artistId=5196 恰好等于酷狗歌手「罗敏庄」的 singerid=5196），
- * 所以用之前必须按当前音源校验，不能盲信 extras。
+ * 酷狗跳歌手页必须带远程歌手 id（singerid，存在 remoteId）。
  */
 fun SongArtist.fitsCloudProvider(provider: String): Boolean = when (provider) {
-    PROVIDER_KUGOU, PROVIDER_QQ -> id > 0L && remoteId.isNotBlank()
+    PROVIDER_KUGOU -> id > 0L && remoteId.isNotBlank()
     else -> id > 0L && remoteId.isBlank()
 }
 

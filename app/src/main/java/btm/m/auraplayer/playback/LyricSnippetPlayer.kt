@@ -63,22 +63,9 @@ internal class LyricSnippetPlayer(
         player?.let { return it }
         val app = appContext as AuraApplication
         val http = OkHttpDataSource.Factory(CloudHttpClient.media)
-            .setDefaultRequestProperties(mapOf("Referer" to "https://music.163.com/"))
         val audioCache = PlaybackAudioCache.get(appContext)
         val resolving = ResolvingDataSource.Factory(http) { spec ->
-            if (spec.uri.scheme == "aura" && spec.uri.host == "netease") {
-                val id = spec.uri.lastPathSegment?.toLongOrNull() ?: throw java.io.IOException("INVALID_SONG")
-                val level = spec.uri.getQueryParameter("quality")
-                    ?: PlaybackPreferences(appContext).defaultQualityFor(isQq = false).level
-                val resolvedUrl = app.api.resolveBlocking(id, level)
-                spec.withUri(Uri.parse(resolvedUrl))
-            } else if (spec.uri.scheme == "aura" && spec.uri.host == "qqmusic") {
-                val mid = spec.uri.lastPathSegment ?: throw java.io.IOException("INVALID_SONG")
-                val level = spec.uri.getQueryParameter("quality")
-                    ?: PlaybackPreferences(appContext).defaultQualityFor(isQq = true).level
-                val resolvedUrl = app.qq.resolveBlocking(mid, level)
-                spec.withUri(Uri.parse(resolvedUrl))
-            } else if (spec.uri.scheme == "aura" && spec.uri.host == "kugou") {
+            if (spec.uri.scheme == "aura" && spec.uri.host == "kugou") {
                 val hash = spec.uri.lastPathSegment ?: throw java.io.IOException("INVALID_SONG")
                 val albumAudioId = spec.uri.getQueryParameter("albumAudioId").orEmpty()
                 val level = spec.uri.getQueryParameter("quality")
@@ -97,31 +84,20 @@ internal class LyricSnippetPlayer(
             if (uri.scheme == "aura") {
                 val host = uri.host.orEmpty()
                 val trackId = uri.lastPathSegment
-                if (trackId != null && (host == "netease" || host == "qqmusic" || host == "kugou")) {
+                if (trackId != null && host == "kugou") {
                     val prefs = PlaybackPreferences(appContext)
-                    val requestedLevel = uri.getQueryParameter("quality") ?: prefs.defaultQualityForProvider(
-                        when (host) {
-                            "qqmusic" -> btm.m.auraplayer.data.PROVIDER_QQ
-                            "kugou" -> btm.m.auraplayer.data.PROVIDER_KUGOU
-                            else -> ""
-                        },
-                    ).level
+                    val requestedLevel = uri.getQueryParameter("quality")
+                        ?: prefs.defaultQualityForProvider(btm.m.auraplayer.data.PROVIDER_KUGOU).level
                     val requestedQuality = StreamQuality.entries.firstOrNull { it.level == requestedLevel }
                         ?: StreamQuality.STANDARD
                     val metered = NetworkTrafficPolicy.isMetered(appContext)
                     val targetQuality = prefs.effectiveQuality(requestedQuality, metered)
-                    val scope = when (host) {
-                        "netease" -> app.neteaseAudioCacheScope()
-                        "qqmusic" -> app.qqAudioCacheScope()
-                        else -> app.kugouAudioCacheScope()
-                    }
+                    val scope = app.kugouAudioCacheScope()
                     val effectiveLevel = targetQuality.level
                     val key = playbackAudioCacheKey(host, trackId, effectiveLevel, scope)
                     val uriBuilder = uri.buildUpon().clearQuery().appendQueryParameter("quality", effectiveLevel)
-                    if (host == "kugou") {
-                        uri.getQueryParameter("albumAudioId")?.takeIf(String::isNotBlank)?.let {
-                            uriBuilder.appendQueryParameter("albumAudioId", it)
-                        }
+                    uri.getQueryParameter("albumAudioId")?.takeIf(String::isNotBlank)?.let {
+                        uriBuilder.appendQueryParameter("albumAudioId", it)
                     }
                     val effectiveUri = uriBuilder.build()
                     if (key != null) {

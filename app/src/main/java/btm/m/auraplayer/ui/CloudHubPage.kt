@@ -54,7 +54,6 @@ import btm.m.auraplayer.data.CloudPlaylist
 import btm.m.auraplayer.data.CloudVipInfo
 import btm.m.auraplayer.data.SearchCategory
 import btm.m.auraplayer.data.SearchContentScope
-import btm.m.auraplayer.data.cloudSection
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -94,19 +93,8 @@ internal fun CloudHubPage(
     openPage: (String) -> Unit = {},
     favoritesOnly: Boolean = false,
 ) {
-    val user = model.account
     val settings = model.settings.value
-    val source = when {
-        settings.kugouOnly -> "kugou"
-        settings.cloudSource == "netease" || settings.cloudSource == "qq" || settings.cloudSource == "kugou" ->
-            settings.cloudSource
-        user != null -> "netease"
-        model.qqAccount != null -> "qq"
-        else -> "kugou"
-    }
-    val showNetease = !settings.kugouOnly && source != "qq" && source != "kugou"
-    val showQq = !settings.kugouOnly && source != "netease" && source != "kugou"
-    val showKugou = settings.kugouOnly || (source != "netease" && source != "qq")
+    val source = "kugou"
     val pullToRefreshState = rememberPullToRefreshState()
     val favoritesListState = rememberLazyListState()
     val favoritesScrolling = remember { { favoritesListState.isScrollInProgress } }
@@ -117,17 +105,11 @@ internal fun CloudHubPage(
         val start = System.currentTimeMillis()
         try {
             model.refreshLibrary()
-            model.refreshCloud()
-            if (showNetease) model.refreshCloudHubExtras(force = true)
-            if (showKugou) {
-                model.refreshKugou(force = true)
-                model.refreshKugouLiked(force = true)
-                model.refreshKugouCharts(force = true)
-                model.refreshKugouHome(force = true)
-            }
-            snapshotFlow {
-                model.cloudPlaylistsLoading || model.subscribedAlbumsLoading || model.qqLoading || model.kugouLoading
-            }.first { !it }
+            model.refreshKugou(force = true)
+            model.refreshKugouLiked(force = true)
+            model.refreshKugouCharts(force = true)
+            model.refreshKugouHome(force = true)
+            snapshotFlow { model.kugouLoading }.first { !it }
             val elapsed = System.currentTimeMillis() - start
             if (elapsed < 350L) delay(350L - elapsed)
         } finally {
@@ -135,57 +117,13 @@ internal fun CloudHubPage(
         }
     }
 
-    LaunchedEffect(showQq, model.app.qqEndpoint) {
-        if (showQq && model.qqPlaylists.isEmpty() && model.qqRecommended.isEmpty()) model.refreshQq()
+    LaunchedEffect(model.kugouLoggedIn) {
+        if (model.kugouPlaylists.isEmpty() && model.kugouRecommended.isEmpty()) model.refreshKugou()
+        model.refreshKugouLiked()
     }
-    LaunchedEffect(showNetease, user?.userId) {
-        if (showNetease && user != null) model.refreshCloudHubExtras(force = false)
-    }
-    LaunchedEffect(showKugou, model.kugouLoggedIn) {
-        if (showKugou && model.kugouPlaylists.isEmpty() && model.kugouRecommended.isEmpty()) model.refreshKugou()
-        if (showKugou) model.refreshKugouLiked()
-    }
-    LaunchedEffect(showKugou) {
-        if (showKugou) {
-            model.refreshKugouCharts()
-            model.refreshKugouHome()
-        }
-    }
-
-    val likedNeteasePlaylist = remember(model.cloudPlaylists, user?.userId) {
-        user?.let { u ->
-            model.cloudPlaylists.firstOrNull { it.specialType == 5 && it.creatorId == u.userId }
-        }
-    }
-    val createdNeteasePlaylists = remember(model.cloudPlaylists, user?.userId, likedNeteasePlaylist?.id) {
-        if (user == null) emptyList()
-        else model.cloudPlaylists.filter { it.creatorId == user.userId && it.id != likedNeteasePlaylist?.id }
-    }
-    val collectedNeteasePlaylists = remember(model.cloudPlaylists, user?.userId) {
-        if (user == null) emptyList()
-        else model.cloudPlaylists.filter { it.creatorId != user.userId }
-    }
-    val neteasePurchasedCount = remember(
-        model.cloudPurchasedAlbumsTotal,
-        model.cloudPurchasedAlbums.size,
-        model.cloudPurchasedSongsTotal,
-        model.cloudPurchasedSongs.size,
-    ) {
-        maxOf(model.cloudPurchasedAlbumsTotal, model.cloudPurchasedAlbums.size) +
-            maxOf(model.cloudPurchasedSongsTotal, model.cloudPurchasedSongs.size)
-    }
-    val neteasePurchasedArtwork = remember(model.cloudPurchasedAlbums, model.cloudPurchasedSongs) {
-        model.cloudPurchasedAlbums.firstOrNull()?.artwork?.takeIf { it.isNotBlank() }
-            ?: model.cloudPurchasedSongs.firstOrNull()?.artwork.orEmpty()
-    }
-    val reportCoverArtwork = remember(user?.userId, model.cloudRankPreviewSongs, model.cloudRecentSongs) {
-        val topCandidates = (model.cloudRankPreviewSongs.ifEmpty { model.cloudRecentSongs })
-            .take(10)
-            .mapNotNull { it.artwork.takeIf(String::isNotBlank) }
-            .distinct()
-        val rankTopArtwork = model.cloudRankPreviewSongs.firstOrNull()?.artwork.orEmpty()
-        val pool = topCandidates.filterNot { it == rankTopArtwork }.ifEmpty { topCandidates }
-        pool.randomOrNull().orEmpty()
+    LaunchedEffect(Unit) {
+        model.refreshKugouCharts()
+        model.refreshKugouHome()
     }
 
     val pageMargin = LocalAuraLayout.current.pageMargin
@@ -223,161 +161,8 @@ internal fun CloudHubPage(
                         loginKugou = loginKugou,
                     )
                 }
-            } else if (showKugou && settings.kugouOnly) {
-                kugouFavoritesSection(model, settings.dynamicColorEnabled, pageMargin, loginKugou)
             } else {
-            // 旧的多来源布局（关闭「仅酷狗概念版」时仍可用）。
-            if (showNetease) {
-                item("account") {
-                    CloudAccountHeaderCard(
-                        avatar = user?.avatar.orEmpty(),
-                        name = user?.nickname ?: tr("netease", "网易云音乐"),
-                        idLabel = user?.let { "UID ${it.userId}" }.orEmpty(),
-                        vipInfo = model.cloudVipInfo,
-                        showVipLevel = settings.cloudShowVipLevel,
-                        modifier = Modifier.padding(horizontal = pageMargin),
-                        expired = model.neteaseSessionExpired,
-                        onClick = login,
-                    )
-                }
-                item("netease_quick_cards") {
-                    val bookmarks = remember(model.lyricBookmarks.revision) { model.lyricBookmarks.all() }
-                    val quickCards = listOf(
-                        CloudQuickCardData(
-                            key = "liked",
-                            title = tr("liked_short", "喜欢"),
-                            count = likedNeteasePlaylist?.count?.takeIf { it > 0 },
-                            artwork = likedNeteasePlaylist?.artwork.orEmpty(),
-                            fallbackIcon = MiuixIcons.Symbol.Music1.toImageVector(),
-                            playable = true,
-                            onClick = {
-                                when {
-                                    user == null -> login()
-                                    likedNeteasePlaylist != null -> model.openCloudPlaylist(likedNeteasePlaylist)
-                                    else -> model.refreshCloud()
-                                }
-                            },
-                            onPlay = {
-                                when {
-                                    user == null -> login()
-                                    likedNeteasePlaylist != null -> model.playCloudPlaylist(likedNeteasePlaylist)
-                                    else -> model.refreshCloud()
-                                }
-                            },
-                        ),
-                        CloudQuickCardData(
-                            key = "recent",
-                            title = tr("recent_short", "最近"),
-                            count = model.cloudRecentSongs.size.takeIf { it > 0 },
-                            artwork = model.cloudRecentSongs.firstOrNull()?.artwork.orEmpty(),
-                            fallbackIcon = MiuixIcons.Symbol.Notes.toImageVector(),
-                            playable = true,
-                            onClick = { if (user == null) login() else model.openCloudRecent() },
-                            onPlay = {
-                                when {
-                                    user == null -> login()
-                                    model.cloudRecentSongs.isNotEmpty() -> model.play(model.cloudRecentSongs, 0)
-                                    else -> model.openCloudRecent()
-                                }
-                            },
-                        ),
-                        CloudQuickCardData(
-                            key = "report",
-                            title = tr("listening_report", "听歌报告"),
-                            count = null,
-                            artwork = reportCoverArtwork,
-                            fallbackIcon = MiuixIcons.Symbol.Notes.toImageVector(),
-                            playable = false,
-                            onClick = { if (user == null) login() else openReport() },
-                        ),
-                        CloudQuickCardData(
-                            key = "rank",
-                            title = tr("listening_rank", "听歌排行"),
-                            count = model.cloudRankPreviewSongs.size.takeIf { it > 0 },
-                            artwork = model.cloudRankPreviewSongs.firstOrNull()?.artwork.orEmpty(),
-                            fallbackIcon = MiuixIcons.Symbol.Music1.toImageVector(),
-                            playable = true,
-                            onClick = { if (user == null) login() else model.openListeningRank() },
-                            onPlay = {
-                                when {
-                                    user == null -> login()
-                                    model.cloudRankPreviewSongs.isNotEmpty() -> model.play(model.cloudRankPreviewSongs, 0)
-                                    else -> model.openListeningRank()
-                                }
-                            },
-                        ),
-                        CloudQuickCardData(
-                            key = "music_cloud_drive",
-                            title = tr("netease_cloud_drive", "音乐云盘"),
-                            count = null,
-                            artwork = model.cloudDriveArtwork.orEmpty(),
-                            fallbackIcon = MiuixIcons.Symbol.UploadCloud.toImageVector(),
-                            playable = false,
-                            onClick = { if (user == null) login() else model.openNeteaseCloudDrive() },
-                        ),
-                        CloudQuickCardData(
-                            key = "follows",
-                            title = tr("my_follows", "我的关注"),
-                            count = model.cloudFollowsTotal.takeIf { it > 0 },
-                            artwork = model.cloudFollowsPreview.firstOrNull()?.avatar.orEmpty(),
-                            fallbackIcon = MiuixIcons.Symbol.Music1.toImageVector(),
-                            playable = false,
-                            onClick = { if (user == null) login() else openFollows() },
-                        ),
-                        CloudQuickCardData(
-                            key = "lyric_bookmarks",
-                            title = tr("lyric_bookmarks", "歌词收藏夹"),
-                            count = bookmarks.size.takeIf { it > 0 },
-                            artwork = bookmarks.firstOrNull { it.songArtwork.isNotBlank() }?.songArtwork.orEmpty(),
-                            fallbackIcon = MiuixIcons.Symbol.BookmarkSelected.toImageVector(),
-                            playable = false,
-                            onClick = openLyricBookmarks,
-                        ),
-                        CloudQuickCardData(
-                            key = "purchased",
-                            title = tr("purchased_music", "已购"),
-                            count = neteasePurchasedCount.takeIf { it > 0 },
-                            artwork = neteasePurchasedArtwork,
-                            fallbackIcon = MiuixIcons.Symbol.Album1.toImageVector(),
-                            playable = true,
-                            onClick = { if (user == null) login() else openPurchased() },
-                            onPlay = {
-                                when {
-                                    user == null -> login()
-                                    model.cloudPurchasedSongs.isNotEmpty() -> model.play(model.cloudPurchasedSongs, 0)
-                                    model.cloudPurchasedAlbums.isNotEmpty() -> model.openCatalogAlbum(model.cloudPurchasedAlbums.first().toCatalogAlbum())
-                                    else -> openPurchased()
-                                }
-                            },
-                        ),
-                    )
-                    CloudQuickAccessRow(quickCards, PaddingValues(horizontal = pageMargin))
-                }
-                item("netease_library_card") {
-                    CloudLibraryTabsCard(
-                        loggedIn = user != null,
-                        loginPrompt = tr("login_required", "请先登录网易云音乐"),
-                        onLogin = login,
-                        dynamicColorEnabled = settings.dynamicColorEnabled,
-                        createdPlaylists = createdNeteasePlaylists,
-                        collectedPlaylists = collectedNeteasePlaylists,
-                        savedAlbums = model.subscribedAlbums,
-                        playlistsLoading = model.cloudPlaylistsLoading,
-                        playlistsFailed = model.cloudPlaylistsFailed,
-                        playlistsHasMore = model.cloudPlaylistsHasMore,
-                        onLoadMorePlaylists = model::loadMoreCloudPlaylists,
-                        albumsLoading = model.subscribedAlbumsLoading,
-                        albumsFailed = model.subscribedAlbumsFailed,
-                        albumsHasMore = model.subscribedAlbumsHasMore,
-                        onLoadMoreAlbums = { model.loadMoreSubscribedAlbums() },
-                        onOpenPlaylist = model::openCloudPlaylist,
-                        onOpenAlbum = model::openCatalogAlbum,
-                        modifier = Modifier.padding(horizontal = pageMargin),
-                    )
-                }
-            }
-            if (showQq) qqSection(model, settings.cloudShowVipLevel, settings.dynamicColorEnabled, pageMargin, loginQq, openQqPurchased, openQqCharts)
-            if (showKugou) kugouSection(model, settings.cloudShowVipLevel, settings.dynamicColorEnabled, pageMargin, loginKugou, openKugouPurchased, openKugouCharts)
+                kugouFavoritesSection(model, settings.dynamicColorEnabled, pageMargin, loginKugou)
             }
         }
     }
@@ -413,97 +198,30 @@ private fun UnifiedFavoritesContent(
     loginQq: () -> Unit,
     loginKugou: () -> Unit,
 ) {
-    val isKugou = source == "kugou"
-    val isQq = source == "qq"
+    val isKugou = true
+    val isQq = false
     val navigationStyle = settings.navigation
-    val login = when {
-        isKugou -> loginKugou
-        isQq -> loginQq
-        else -> loginNetease
-    }
+    val login = loginKugou
 
-    val qqUser = model.qqAccount
-    val qqLoggedIn = qqUser != null || model.app.qqUin.isNotBlank() || model.app.qqCookie.isNotBlank()
-    val qqOwner = qqUser?.userId ?: model.app.qq.userUin().toLongOrNull() ?: 0L
-
-    val loggedIn = when {
-        isKugou -> model.kugouLoggedIn
-        isQq -> qqLoggedIn
-        else -> model.account != null
+    val loggedIn = model.kugouLoggedIn
+    val loginPrompt = tr("kugou_login_required", "请先登录酷狗概念版")
+    val liked = model.kugouPlaylists.firstOrNull { it.specialType == 5 }
+    val createdPlaylists = model.kugouPlaylists.filter {
+        it.specialType != 5 && model.isKugouOwnPlaylist(it)
     }
-    val loginPrompt = when {
-        isKugou -> tr("kugou_login_required", "请先登录酷狗概念版")
-        isQq -> tr("qq_login_required", "请先登录 QQ音乐")
-        else -> tr("login_required", "请先登录网易云音乐")
+    val collectedPlaylists = if (!model.kugouLoggedIn) emptyList() else model.kugouPlaylists.filter {
+        it.specialType != 5 && !model.isKugouOwnPlaylist(it)
     }
-    val liked = when {
-        isKugou -> model.kugouPlaylists.firstOrNull { it.specialType == 5 }
-        isQq -> model.qqPlaylists.firstOrNull { it.specialType == 5 }
-        else -> model.cloudPlaylists.firstOrNull {
-            it.specialType == 5 && model.account != null && it.creatorId == model.account?.userId
-        }
+    val albums = run {
+        val local = model.localFavoriteAlbums.filter { it.provider == "kugou" }
+        (model.kugouSubscribedAlbums + local).distinctBy { it.remoteId.ifBlank { it.id.toString() } }
     }
-    val createdPlaylists = when {
-        // 酷狗的自建/收藏必须按服务端 type=0 判定（model.isKugouOwnPlaylist）。
-        // 不能再用 creatorId == 当前用户：/user/playlist 里收藏来的歌单 creatorId
-        // 解析出来也等于自己，导致收藏歌单全部跑进「自建歌单」；
-        // 也不能用 id 正负：global_collection_id 的 hashCode 有一半概率是负数。
-        isKugou -> model.kugouPlaylists.filter {
-            it.specialType != 5 && model.isKugouOwnPlaylist(it)
-        }
-        isQq -> model.qqPlaylists.filter {
-            it.specialType != 5 && it.id != liked?.id && (qqOwner <= 0L || it.creatorId == qqOwner)
-        }
-        else -> model.cloudPlaylists.filter {
-            it.specialType != 5 && it.id != liked?.id && model.account != null && it.creatorId == model.account?.userId
-        }
-    }
-    val collectedPlaylists = when {
-        isKugou -> if (!model.kugouLoggedIn) emptyList() else model.kugouPlaylists.filter {
-            it.specialType != 5 && !model.isKugouOwnPlaylist(it)
-        }
-        isQq -> model.qqPlaylists.filter {
-            it.specialType != 5 && it.id != liked?.id && qqOwner > 0L && it.creatorId != qqOwner
-        }
-        else -> model.cloudPlaylists.filter {
-            it.specialType != 5 && it.id != liked?.id && model.account != null && it.creatorId != model.account?.userId
-        }
-    }
-    val albums = when {
-        isKugou -> {
-            val local = model.localFavoriteAlbums.filter { it.provider == "kugou" }
-            (model.kugouSubscribedAlbums + local).distinctBy { it.remoteId.ifBlank { it.id.toString() } }
-        }
-        isQq -> model.qqSubscribedAlbums
-        else -> model.subscribedAlbums
-    }
-    val loading = when {
-        isKugou -> model.kugouLoading
-        isQq -> model.qqLoading
-        else -> model.cloudPlaylistsLoading || model.subscribedAlbumsLoading
-    }
-    val failed = when {
-        isKugou -> model.kugouFailed
-        isQq -> model.qqFailed
-        else -> model.cloudPlaylistsFailed || model.subscribedAlbumsFailed
-    }
-    val message = when {
-        isKugou -> model.kugouMessage
-        isQq -> model.qqMessage
-        else -> ""
-    }
+    val loading = model.kugouLoading
+    val failed = model.kugouFailed
+    val message = model.kugouMessage
     val onRefresh: () -> Unit = {
-        when {
-            isKugou -> {
-                model.refreshKugou(force = true)
-                model.refreshKugouLiked(force = true)
-            }
-            isQq -> model.refreshQq()
-            else -> {
-                model.refreshCloud()
-                model.refreshCloudHubExtras(force = true)
-            }
-        }
+        model.refreshKugou(force = true)
+        model.refreshKugouLiked(force = true)
     }
 
     val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
@@ -717,17 +435,6 @@ private fun UnifiedFavoritesContent(
                                 FavoriteGrid(entries, gridShape, gridRadius, container, showBorder, borderColor, navigationStyle, scrolling)
                             }
                         }
-                        if (tab < 2 && ((!isKugou && !isQq && model.cloudPlaylistsHasMore) || (isQq && false))) {
-                            // NetEase keeps its paging footer; QQ/Kugou return a full list.
-                        }
-                        if (!isKugou && !isQq && tab < 2 && model.cloudPlaylistsHasMore) {
-                            CloudPagingFooter(model.cloudPlaylistsLoading, model.cloudPlaylistsFailed, model::loadMoreCloudPlaylists)
-                        }
-                        if (!isKugou && !isQq && tab == 2 && model.subscribedAlbumsHasMore) {
-                            CloudPagingFooter(model.subscribedAlbumsLoading, model.subscribedAlbumsFailed) {
-                                model.loadMoreSubscribedAlbums()
-                            }
-                        }
                     }
                 }
             }
@@ -754,11 +461,7 @@ private fun UnifiedFavoritesContent(
             GlassDialogButton({ createOpen = false }, Modifier.weight(1f)) { Text(tr("cancel", "取消")) }
             GlassDialogButton({
                 val done: (Boolean) -> Unit = { ok -> if (ok) createOpen = false }
-                when {
-                    isKugou -> model.kugouCreatePlaylist(createName, done)
-                    isQq -> done(false)
-                    else -> model.createCloudPlaylist(createName, done)
-                }
+                model.kugouCreatePlaylist(createName, done)
             }, Modifier.weight(1f), enabled = createName.isNotBlank() && !model.kugouPlaylistBusy) { Text(tr("create", "创建")) }
         }
     }
@@ -1171,8 +874,6 @@ internal fun CloudVipBadgeBox(vipInfo: CloudVipInfo, modifier: Modifier = Modifi
     val (accent, container) = when (vipInfo.tier) {
         "svip" -> if (dark) Color(0xFFFFD580) to Color(0xFF3E2E14) else Color(0xFF9A6300) to Color(0xFFFFF2D6)
         "vip" -> if (dark) Color(0xFFFF9E9E) to Color(0xFF3D1E20) else Color(0xFFB3261E) to Color(0xFFFFE5E4)
-        "qq_svip" -> if (dark) Color(0xFFFFD580) to Color(0xFF3B2E12) else Color(0xFF8F6200) to Color(0xFFFFF3D1)
-        "qq_green" -> if (dark) Color(0xFF7BE3A1) to Color(0xFF153823) else Color(0xFF137333) to Color(0xFFE0F7E9)
         else -> MiuixTheme.colorScheme.primary to MiuixTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
     }
     val text = if (vipInfo.level > 0) "${vipInfo.label} · Lv.${vipInfo.level}" else vipInfo.label
@@ -1506,191 +1207,6 @@ private fun CloudLibraryTabsCard(
     }
 }
 
-@Composable
-internal fun CloudFollowsPage(model: AuraViewModel, padding: PaddingValues) {
-    val user = model.account?.takeIf { model.cloudEnabled } ?: return
-    val follows = remember(user.userId) { mutableStateListOf<CloudFollow>() }
-    var offset by remember(user.userId) { mutableIntStateOf(0) }
-    var hasMore by remember(user.userId) { mutableStateOf(true) }
-    var loading by remember(user.userId) { mutableStateOf(true) }
-    var failed by remember(user.userId) { mutableStateOf(false) }
-    var request by remember(user.userId) { mutableIntStateOf(0) }
-    LaunchedEffect(user.userId, request) {
-        loading = true
-        failed = false
-        val page = cloudSection { model.app.api.follows(user.userId, offset) }
-        if (page == null) failed = true
-        else {
-            val existing = follows.mapTo(hashSetOf()) { it.userId }
-            follows.addAll(page.items.filter { existing.add(it.userId) })
-            offset = page.nextOffset
-            hasMore = page.hasMore
-        }
-        loading = false
-    }
-    val listState = rememberLazyListState()
-    var wasEmpty by remember(user.userId) { mutableStateOf(follows.isEmpty()) }
-    LaunchedEffect(follows.isEmpty()) {
-        if (wasEmpty && follows.isNotEmpty() && listState.firstVisibleItemIndex > 0) {
-            listState.scrollToItem(0)
-        }
-        wasEmpty = follows.isEmpty()
-    }
-    WheelLazyColumn(pageContentModifier(), state = listState, contentPadding = padding, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(follows, key = { it.userId }) { follow ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Artwork(follow.avatar, Modifier.size(46.dp), circular = true)
-                Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                    Text(follow.nickname, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (follow.signature.isNotBlank()) Text(
-                        follow.signature,
-                        style = MiuixTheme.textStyles.body2,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-        if (loading || failed || hasMore) item(if (follows.isEmpty()) "initial_more" else "more") {
-            CloudPagingFooter(loading, failed) { if (!loading) request++ }
-        } else if (follows.isEmpty()) item("empty") {
-            Text(tr("no_follows", "暂无关注"), color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-        }
-    }
-}
-
-/** QQ Music section of the Cloud tab: account/service entry, quick cards, Neutral Pills library card, then recommendations. */
-private fun androidx.compose.foundation.lazy.LazyListScope.qqSection(
-    model: AuraViewModel,
-    showVipLevel: Boolean,
-    dynamicColorEnabled: Boolean,
-    pageMargin: androidx.compose.ui.unit.Dp,
-    loginQq: () -> Unit,
-    openQqPurchased: () -> Unit,
-    openCharts: () -> Unit,
-) {
-    val qqUser = model.qqAccount
-    val hasUser = qqUser != null || model.app.qqUin.isNotBlank() || model.app.qqCookie.isNotBlank()
-    val likedQqPlaylist = model.qqPlaylists.firstOrNull { it.specialType == 5 }
-    val qqOwnerId = qqUser?.userId ?: model.app.qq.userUin().toLongOrNull() ?: 0L
-    val createdQqPlaylists = model.qqPlaylists.filter {
-        it.id != likedQqPlaylist?.id && (qqOwnerId <= 0L || it.creatorId == qqOwnerId)
-    }
-    val collectedQqPlaylists = model.qqPlaylists.filter {
-        it.id != likedQqPlaylist?.id && qqOwnerId > 0L && it.creatorId != qqOwnerId
-    }
-
-    item("qq_account") {
-        CloudAccountHeaderCard(
-            avatar = qqAccountAvatar(qqUser),
-            name = qqUser?.nickname ?: tr("qq_music", "QQ音乐"),
-            idLabel = qqUser?.takeIf { it.userId > 0L }?.let { "QQ ${it.userId}" }.orEmpty(),
-            vipInfo = model.qqVipInfo,
-            showVipLevel = showVipLevel,
-            modifier = Modifier.padding(horizontal = pageMargin),
-            expired = model.qqSessionExpired,
-            onClick = loginQq,
-        )
-    }
-    item("qq_quick_cards") {
-        val qqCards = listOf(
-            CloudQuickCardData(
-                key = "qq_liked",
-                title = tr("liked_short", "喜欢"),
-                count = likedQqPlaylist?.count?.takeIf { it > 0 },
-                artwork = likedQqPlaylist?.artwork.orEmpty(),
-                fallbackIcon = MiuixIcons.Symbol.Music1.toImageVector(),
-                playable = true,
-                onClick = {
-                    when {
-                        !hasUser -> loginQq()
-                        likedQqPlaylist != null -> model.openCloudPlaylist(likedQqPlaylist)
-                        else -> model.refreshQq()
-                    }
-                },
-                onPlay = {
-                    when {
-                        !hasUser -> loginQq()
-                        likedQqPlaylist != null -> model.playCloudPlaylist(likedQqPlaylist)
-                        else -> model.refreshQq()
-                    }
-                },
-            ),
-            CloudQuickCardData(
-                key = "qq_charts",
-                title = tr("charts", "排行榜"),
-                count = null,
-                artwork = model.qqCharts.firstOrNull()?.charts?.firstOrNull()?.playlist?.artwork.orEmpty(),
-                fallbackIcon = MiuixIcons.Symbol.Notes.toImageVector(),
-                playable = false,
-                onClick = openCharts,
-            ),
-            CloudQuickCardData(
-                key = "qq_purchased",
-                title = tr("purchased_music", "已购"),
-                count = (model.qqPurchasedAlbums.size + model.qqPurchasedSongs.size).takeIf { it > 0 },
-                artwork = model.qqPurchasedAlbums.firstOrNull()?.artwork?.takeIf { it.isNotBlank() }
-                    ?: model.qqPurchasedSongs.firstOrNull()?.artwork.orEmpty(),
-                fallbackIcon = MiuixIcons.Symbol.Album1.toImageVector(),
-                playable = true,
-                onClick = { if (!hasUser) loginQq() else openQqPurchased() },
-                onPlay = {
-                    when {
-                        !hasUser -> loginQq()
-                        model.qqPurchasedSongs.isNotEmpty() -> model.play(model.qqPurchasedSongs, 0)
-                        model.qqPurchasedAlbums.isNotEmpty() -> model.openCatalogAlbum(model.qqPurchasedAlbums.first().toCatalogAlbum())
-                        else -> openQqPurchased()
-                    }
-                },
-            ),
-        )
-        CloudQuickAccessRow(qqCards, PaddingValues(horizontal = pageMargin))
-    }
-    item("qq_library_card") {
-        CloudLibraryTabsCard(
-            loggedIn = hasUser,
-            loginPrompt = tr("qq_login_required", "请先登录 QQ音乐"),
-            onLogin = loginQq,
-            dynamicColorEnabled = dynamicColorEnabled,
-            createdPlaylists = createdQqPlaylists,
-            collectedPlaylists = collectedQqPlaylists,
-            savedAlbums = model.qqSubscribedAlbums,
-            playlistsLoading = model.qqLoading,
-            playlistsFailed = model.qqFailed,
-            playlistsHasMore = false,
-            onLoadMorePlaylists = model::refreshQq,
-            albumsLoading = model.qqLoading,
-            albumsFailed = false,
-            albumsHasMore = false,
-            onLoadMoreAlbums = model::refreshQq,
-            onOpenPlaylist = model::openCloudPlaylist,
-            onOpenAlbum = model::openCatalogAlbum,
-            modifier = Modifier.padding(horizontal = pageMargin),
-            emptyPlaylistMessage = if (model.qqFailed) model.qqMessage else tr("no_qq_playlists", "暂无 QQ音乐 歌单"),
-        )
-    }
-    if (model.qqRecommended.isNotEmpty()) item("qq_recommended") {
-        Box(Modifier.padding(horizontal = pageMargin)) {
-            Group(tr("recommended_playlists", "推荐歌单")) {
-                model.qqRecommended.take(12).forEach { playlist ->
-                    ArrowPreference(
-                        title = playlist.name,
-                        summary = if (playlist.count > 0) "${playlist.count} ${tr("song_count", "首歌曲")}" else null,
-                        onClick = { model.openCloudPlaylist(playlist) },
-                        startAction = {
-                            Artwork(
-                                playlist.artwork,
-                                Modifier.padding(end = 12.dp).size(48.dp),
-                                cornerRadius = ListArtworkCornerRadius,
-                            )
-                        },
-                    )
-                }
-            }
-        }
-    }
-}
 
 /** 酷狗概念版区块：账号卡、快捷入口、歌单库、推荐歌单，与 QQ 音乐区块结构一致。 */
 private fun androidx.compose.foundation.lazy.LazyListScope.kugouSection(
@@ -1850,146 +1366,6 @@ private fun androidx.compose.foundation.lazy.LazyListScope.kugouSection(
     }
 }
 
-/** 网易云账号对应的「收藏」页：账号卡 + 我喜欢的音乐 + 自建/收藏歌单/专辑。 */
-private fun androidx.compose.foundation.lazy.LazyListScope.neteaseFavoritesSection(
-    model: AuraViewModel,
-    settings: Appearance,
-    pageMargin: androidx.compose.ui.unit.Dp,
-    login: () -> Unit,
-) {
-    val user = model.account
-    val liked = model.cloudPlaylists.firstOrNull { it.specialType == 5 && user != null && it.creatorId == user.userId }
-    val created = if (user == null) emptyList() else model.cloudPlaylists.filter {
-        it.creatorId == user.userId && it.id != liked?.id
-    }
-    val collected = if (user == null) emptyList() else model.cloudPlaylists.filter {
-        it.creatorId != user.userId
-    }
-    item("netease_favorites_account") {
-        CloudAccountHeaderCard(
-            avatar = user?.avatar.orEmpty(),
-            name = user?.nickname ?: tr("netease", "网易云音乐"),
-            idLabel = user?.let { "UID ${it.userId}" }.orEmpty(),
-            vipInfo = model.cloudVipInfo,
-            showVipLevel = settings.cloudShowVipLevel,
-            modifier = Modifier.padding(horizontal = pageMargin),
-            expired = model.neteaseSessionExpired,
-            onClick = login,
-        )
-    }
-    if (user != null && liked != null) item("netease_favorites_liked") {
-        Box(Modifier.padding(horizontal = pageMargin)) {
-            Group(tr("favorites", "收藏")) {
-                ArrowPreference(
-                    title = tr("liked_songs", "我喜欢的音乐"),
-                    summary = if (liked.count > 0) "${liked.count} ${tr("song_count", "首歌曲")}" else null,
-                    onClick = { model.openCloudPlaylist(liked) },
-                    startAction = {
-                        Artwork(
-                            liked.artwork,
-                            Modifier.padding(end = 12.dp).size(48.dp),
-                            cornerRadius = ListArtworkCornerRadius,
-                        )
-                    },
-                )
-            }
-        }
-    }
-    item("netease_favorites_library") {
-        CloudLibraryTabsCard(
-            loggedIn = user != null,
-            loginPrompt = tr("login_required", "请先登录网易云音乐"),
-            onLogin = login,
-            dynamicColorEnabled = settings.dynamicColorEnabled,
-            createdPlaylists = created,
-            collectedPlaylists = collected,
-            savedAlbums = model.subscribedAlbums,
-            playlistsLoading = model.cloudPlaylistsLoading,
-            playlistsFailed = model.cloudPlaylistsFailed,
-            playlistsHasMore = model.cloudPlaylistsHasMore,
-            onLoadMorePlaylists = model::loadMoreCloudPlaylists,
-            albumsLoading = model.subscribedAlbumsLoading,
-            albumsFailed = model.subscribedAlbumsFailed,
-            albumsHasMore = model.subscribedAlbumsHasMore,
-            onLoadMoreAlbums = { model.loadMoreSubscribedAlbums() },
-            onOpenPlaylist = model::openCloudPlaylist,
-            onOpenAlbum = model::openCatalogAlbum,
-            modifier = Modifier.padding(horizontal = pageMargin),
-        )
-    }
-}
-
-/** QQ音乐账号对应的「收藏」页，结构与网易云收藏页保持一致。 */
-private fun androidx.compose.foundation.lazy.LazyListScope.qqFavoritesSection(
-    model: AuraViewModel,
-    settings: Appearance,
-    pageMargin: androidx.compose.ui.unit.Dp,
-    loginQq: () -> Unit,
-) {
-    val qqUser = model.qqAccount
-    val hasUser = qqUser != null || model.app.qqUin.isNotBlank() || model.app.qqCookie.isNotBlank()
-    val owner = qqUser?.userId ?: model.app.qq.userUin().toLongOrNull() ?: 0L
-    val liked = model.qqPlaylists.firstOrNull { it.specialType == 5 }
-    val created = model.qqPlaylists.filter {
-        it.id != liked?.id && (owner <= 0L || it.creatorId == owner)
-    }
-    val collected = model.qqPlaylists.filter {
-        it.id != liked?.id && owner > 0L && it.creatorId != owner
-    }
-    item("qq_favorites_account") {
-        CloudAccountHeaderCard(
-            avatar = qqAccountAvatar(qqUser),
-            name = qqUser?.nickname ?: tr("qq_music", "QQ音乐"),
-            idLabel = qqUser?.takeIf { it.userId > 0L }?.let { "QQ ${it.userId}" }.orEmpty(),
-            vipInfo = model.qqVipInfo,
-            showVipLevel = settings.cloudShowVipLevel,
-            modifier = Modifier.padding(horizontal = pageMargin),
-            expired = model.qqSessionExpired,
-            onClick = loginQq,
-        )
-    }
-    if (hasUser && liked != null) item("qq_favorites_liked") {
-        Box(Modifier.padding(horizontal = pageMargin)) {
-            Group(tr("favorites", "收藏")) {
-                ArrowPreference(
-                    title = tr("liked_songs", "我喜欢的音乐"),
-                    summary = if (liked.count > 0) "${liked.count} ${tr("song_count", "首歌曲")}" else null,
-                    onClick = { model.openCloudPlaylist(liked) },
-                    startAction = {
-                        Artwork(
-                            liked.artwork,
-                            Modifier.padding(end = 12.dp).size(48.dp),
-                            cornerRadius = ListArtworkCornerRadius,
-                        )
-                    },
-                )
-            }
-        }
-    }
-    item("qq_favorites_library") {
-        CloudLibraryTabsCard(
-            loggedIn = hasUser,
-            loginPrompt = tr("qq_login_required", "请先登录 QQ音乐"),
-            onLogin = loginQq,
-            dynamicColorEnabled = settings.dynamicColorEnabled,
-            createdPlaylists = created,
-            collectedPlaylists = collected,
-            savedAlbums = model.qqSubscribedAlbums,
-            playlistsLoading = model.qqLoading,
-            playlistsFailed = model.qqFailed,
-            playlistsHasMore = false,
-            onLoadMorePlaylists = model::refreshQq,
-            albumsLoading = model.qqLoading,
-            albumsFailed = false,
-            albumsHasMore = false,
-            onLoadMoreAlbums = model::refreshQq,
-            onOpenPlaylist = model::openCloudPlaylist,
-            onOpenAlbum = model::openCatalogAlbum,
-            modifier = Modifier.padding(horizontal = pageMargin),
-            emptyPlaylistMessage = if (model.qqFailed) model.qqMessage else tr("no_qq_playlists", "暂无 QQ音乐 歌单"),
-        )
-    }
-}
 
 /** 仅酷狗模式下的「收藏」页：默认展示收藏歌单，其次收藏专辑。 */
 private fun androidx.compose.foundation.lazy.LazyListScope.kugouFavoritesSection(

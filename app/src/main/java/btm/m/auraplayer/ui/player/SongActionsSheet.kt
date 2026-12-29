@@ -40,7 +40,6 @@ import top.yukonga.miuix.kmp.icon.symbol.Info
 import top.yukonga.miuix.kmp.icon.symbol.Layers
 import top.yukonga.miuix.kmp.icon.symbol.Merge
 import top.yukonga.miuix.kmp.icon.symbol.Playlist
-import top.yukonga.miuix.kmp.icon.symbol.UploadCloud
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
 import top.yukonga.miuix.kmp.preference.ArrowPreference
@@ -55,8 +54,6 @@ internal fun SongActionsSheet(model: AuraViewModel, request: SongActionRequest, 
                               dismiss: () -> Unit, onDismissFinished: () -> Unit,
                               openPage: (String) -> Unit = {}) {
     val song = request.song
-    // 仅酷狗模式下不显示网易云音乐云盘上传入口。
-    val showCloudUpload = !song.cloud && model.showLocalCloudUpload && !model.settings.value.kugouOnly
     val editTags = LocalOpenTagEditor.current
     val foreground = sheetForeground()
     val expressive = if (LocalAppUiStyle.current == AppUiStyle.MATERIAL) {
@@ -151,23 +148,11 @@ internal fun SongActionsSheet(model: AuraViewModel, request: SongActionRequest, 
             divider()
             val groupModifier = if (expressive != null) Modifier.fillMaxWidth().padding(horizontal = 16.dp) else Modifier.fillMaxWidth()
             Column(groupModifier, verticalArrangement = Arrangement.spacedBy(if (expressive != null) 2.dp else 0.dp)) {
-                if (song.netease) SongDownloadPreference(model, song, show, request.backdrop, expressive = expressive, position = SheetItemPosition.TOP)
                 action(MiuixIcons.Symbol.Layers.toImageVector(), tr("play_next", "下一首播放"),
-                    position = if (song.netease) SheetItemPosition.MIDDLE else SheetItemPosition.TOP) { model.enqueueNext(song); dismiss() }
+                    position = SheetItemPosition.TOP) { model.enqueueNext(song); dismiss() }
                 action(MiuixIcons.Symbol.Playlist.toImageVector(), tr("add_to_queue", "添加到播放队列"), position = SheetItemPosition.MIDDLE) { model.enqueue(song); dismiss() }
                 action(MiuixIcons.Symbol.AddFolder.toImageVector(), tr("add_to_playlist", "收藏到歌单"),
-                    position = if (showCloudUpload || request.remove != null) SheetItemPosition.MIDDLE else SheetItemPosition.BOTTOM) { playlistMounted = true; playlistOpen = true }
-                if (showCloudUpload) {
-                    action(
-                        MiuixIcons.Symbol.UploadCloud.toImageVector(),
-                        tr("netease_cloud_upload", "上传到音乐云盘"),
-                        enabled = model.neteaseCloudUploadProgress == null,
-                        position = if (request.remove != null) SheetItemPosition.MIDDLE else SheetItemPosition.BOTTOM,
-                    ) {
-                        model.uploadLocalSongsToNetease(listOf(song))
-                        dismiss()
-                    }
-                }
+                    position = if (request.remove != null) SheetItemPosition.MIDDLE else SheetItemPosition.BOTTOM) { playlistMounted = true; playlistOpen = true }
                 request.remove?.let { remove ->
                     action(MiuixIcons.Symbol.Delete.toImageVector(), tr("remove_from_playlist", "从歌单移除"), position = SheetItemPosition.BOTTOM) { remove(); dismiss() }
                 }
@@ -273,19 +258,12 @@ internal fun SongPlaylistPicker(model: AuraViewModel, song: Song, show: Boolean,
     LaunchedEffect(show) { if (show) { busy = false; failed = false } }
     var name by remember { mutableStateOf("") }
     var createOpen by remember { mutableStateOf(false) }
-    val currentSource = model.settings.value.cloudSource
-    // 先看歌曲自己的音源：全局默认音源（如仍是酷狗）不能把 QQ/网易云的歌带进酷狗歌单分支，
-    // 否则会提示「请先登录酷狗概念版」并拒绝添加。
     val targetSource = when {
         song.isKugou -> "kugou"
-        song.isQq -> "qq"
-        song.netease -> "netease"
-        currentSource == "kugou" || currentSource == "qq" || currentSource == "netease" -> currentSource
-        else -> "local"
+        !song.cloud -> "local"
+        else -> "unsupported"
     }
     val kugouOwn = model.kugouPlaylists.filter { it.specialType != 5 && model.isKugouOwnPlaylist(it) }
-    val neteaseOwn = model.cloudPlaylists.filter { it.creatorId == model.account?.userId && it.specialType != 5 }
-    val qqOwn = model.qqPlaylists.filter { it.specialType != 5 }
     OverlayBottomSheet(show, title = tr("add_to_playlist", "收藏到歌单"), onDismissRequest = { if (!busy) dismiss() },
         onDismissFinished = onDismissFinished, modifier = Modifier.neutralSheetMaterial(backdrop),
         backgroundColor = androidx.compose.ui.graphics.Color.Transparent, insideMargin = DpSize(0.dp, 0.dp), allowDismiss = !busy,
@@ -329,45 +307,12 @@ internal fun SongPlaylistPicker(model: AuraViewModel, song: Song, show: Boolean,
                     }
                     BasicComponent(title = tr("new_playlist", "新建歌单"), enabled = song.isKugou, onClick = { createOpen = true })
                 }
-                targetSource == "qq" -> {
-                    if (model.qqAccount == null && model.app.qqUin.isBlank()) {
-                        Text(tr("qq_login_required", "请先登录 QQ音乐"), Modifier.padding(20.dp), color = foreground)
-                    }
+                else -> {
                     Text(
-                        tr("qq_playlist_add_unsupported", "QQ音乐暂不支持从客户端添加歌单，歌单可在 QQ音乐 App 内管理"),
-                        Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                        tr("cloud_playlist_add_unsupported", "当前歌曲所属音源暂不支持收藏到歌单"),
+                        Modifier.padding(20.dp),
                         color = foreground.copy(alpha = .68f),
                     )
-                    qqOwn.forEach { playlist ->
-                        BasicComponent(title = playlist.name, summary = tr("qq_playlist", "QQ音乐歌单"), enabled = false,
-                            startAction = { Artwork(playlist.artwork, Modifier.padding(end = 12.dp).size(44.dp), cornerRadius = ListArtworkCornerRadius) },
-                            onClick = {})
-                    }
-                }
-                else -> {
-                    if (model.account == null) {
-                        Text(tr("login_required", "请先登录网易云音乐"), Modifier.padding(20.dp), color = foreground)
-                    }
-                    if (!song.netease) {
-                        Text(
-                            tr("playlist_wrong_source_netease", "当前音源为网易云音乐，这首歌不是网易云歌曲，无法加入网易云歌单"),
-                            Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                            color = foreground.copy(alpha = .7f),
-                        )
-                    }
-                    neteaseOwn.forEach { playlist ->
-                        BasicComponent(title = playlist.name, summary = tr("cloud_playlist", "云端歌单"),
-                            enabled = !busy && song.netease,
-                            startAction = { Artwork(playlist.artwork, Modifier.padding(end = 12.dp).size(44.dp), cornerRadius = ListArtworkCornerRadius) },
-                            onClick = { busy = true; failed = false; model.addSongToCloudPlaylist(playlist, song) { success ->
-                                busy = false; failed = !success; if (success) dismiss()
-                            } })
-                    }
-                    if (model.cloudPlaylistsHasMore || model.cloudPlaylistsLoading || model.cloudPlaylistsFailed)
-                        CloudPagingFooter(model.cloudPlaylistsLoading, model.cloudPlaylistsFailed, model::loadMoreCloudPlaylists)
-                    if (model.account != null && neteaseOwn.isEmpty() && !model.cloudPlaylistsLoading)
-                        Text(tr("no_playlists", "暂无可用歌单"), Modifier.padding(20.dp), color = foreground.copy(alpha = .68f))
-                    BasicComponent(title = tr("new_playlist", "新建歌单"), enabled = song.netease, onClick = { createOpen = true })
                 }
             }
             if (busy) Text(tr("saving", "正在保存…"), Modifier.padding(20.dp), color = foreground)
@@ -392,11 +337,6 @@ internal fun SongPlaylistPicker(model: AuraViewModel, song: Song, show: Boolean,
                 }
                 targetSource == "kugou" && song.isKugou -> {
                     model.kugouCreatePlaylistAndAddSong(name.trim(), song) { ok ->
-                        if (ok) { createOpen = false; dismiss() }
-                    }
-                }
-                targetSource == "netease" && song.netease -> {
-                    model.createCloudPlaylistAndAddSong(name.trim(), song) { ok ->
                         if (ok) { createOpen = false; dismiss() }
                     }
                 }

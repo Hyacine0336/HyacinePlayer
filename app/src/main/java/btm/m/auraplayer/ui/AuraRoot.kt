@@ -62,12 +62,9 @@ import btm.m.auraplayer.AuraViewModel
 import btm.m.auraplayer.BuildConfig
 import btm.m.auraplayer.data.BottomNavigationTab
 import btm.m.auraplayer.data.LiquidGlassVersion
-import btm.m.auraplayer.data.NETEASE_CLOUD_DRIVE_SOURCE
 import btm.m.auraplayer.data.PROVIDER_KUGOU
-import btm.m.auraplayer.data.PROVIDER_QQ
 import btm.m.auraplayer.data.SearchMaterial
 import btm.m.auraplayer.data.SongSort
-import btm.m.auraplayer.data.netease
 import btm.m.auraplayer.update.AppUpdateManager
 import btm.m.auraplayer.update.UpdateInfo
 import btm.m.auraplayer.ui.navigation.*
@@ -231,9 +228,7 @@ private fun AuraSourceSwitchHost(model: AuraViewModel, content: @Composable () -
 
         if (progress > 0.01f) {
             val label = when (switchingTo) {
-                "qq" -> tr("qq_music", "QQ音乐")
                 "kugou" -> tr("kugou_music", "酷狗概念版")
-                "netease" -> tr("netease", "网易云音乐")
                 else -> tr("all_sources", "全部音源")
             }
             Box(
@@ -721,7 +716,7 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
         label = "baseBlur",
     )
     val homeContent = if (settings.cloudDisabled) "local" else settings.homeContent
-    val homeLibrary = if (homeContent != "netease" && homeContent != "qq") rememberHomeLibrary(model) else null
+    val homeLibrary = rememberHomeLibrary(model)
     val settingsHighlight = remember { SettingsHighlightController() }
     // 总开关：关闭一镜展开时清除已有 entry，本次及后续页面切换走经典滑动+淡入转场。
     seamless.enabled = settings.seamlessAnimationEnabled
@@ -1072,8 +1067,6 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                                             localPlaylistSheetMounted = true
                                             localPlaylistSheetOpen = true
                                         },
-                                        onUpload = null,
-                                        uploadEnabled = false,
                                         onClose = {
                                             localSelectionMode = false
                                             localSelectedKeys = emptySet()
@@ -1656,12 +1649,6 @@ private fun DetailPage(route: String, model: AuraViewModel, back: () -> Unit, op
     }
     var cloudTab by rememberSaveable { mutableIntStateOf(0) }
     var widgetTierTab by rememberSaveable { mutableIntStateOf(3) }
-    var reportTab by rememberSaveable { mutableIntStateOf(0) }
-    var reportRefreshNonce by rememberSaveable { mutableIntStateOf(0) }
-    var chartsTab by rememberSaveable { mutableIntStateOf(0) }
-    var qqChartsTab by rememberSaveable { mutableIntStateOf(0) }
-    var purchasedTab by rememberSaveable { mutableIntStateOf(0) }
-    var qqPurchasedTab by rememberSaveable { mutableIntStateOf(0) }
     var kugouChartsTab by rememberSaveable { mutableIntStateOf(0) }
     var kugouPurchasedTab by rememberSaveable { mutableIntStateOf(0) }
     val tagEditorExitGuard = LocalTagEditorExitGuard.current
@@ -1733,16 +1720,10 @@ private fun DetailPage(route: String, model: AuraViewModel, back: () -> Unit, op
         "theme" -> tr("theme_color", "主题与颜色")
         "navigation_material" -> tr("nav_material_title", "材质参数调整")
         "alive_material" -> tr("alive_material_title", "Alive 材质")
-        "login" -> tr("netease", "网易云音乐")
-        "qq_login" -> tr("qq_music", "QQ音乐")
         "home_order" -> tr("home_section_order", "首页排序")
-        "switch_user", "qq_switch_user" -> tr("switch_user", "切换账号")
-        "cloud_recommended" -> tr("recommended_playlists", "推荐歌单")
-        "cloud_charts", "qq_charts", "kugou_charts" -> tr("charts", "排行榜")
+        "kugou_charts" -> tr("charts", "排行榜")
         "kugou_recommended" -> tr("recommended_playlists", "推荐歌单")
-        "cloud_follows" -> tr("my_follows", "我的关注")
-        "cloud_report" -> tr("listening_report", "听歌报告")
-        "cloud_purchased", "qq_purchased", "kugou_purchased" -> tr("purchased_music", "已购")
+        "kugou_purchased" -> tr("purchased_music", "已购")
         "kugou_login" -> tr("kugou_music", "酷狗概念版")
         "downloads" -> tr("downloaded_music", "已下载的音乐")
         "audio_effects" -> tr("audio_effects", "音效")
@@ -1843,10 +1824,6 @@ private fun DetailPage(route: String, model: AuraViewModel, back: () -> Unit, op
     val playlistRevision = model.history.revision
     val playlistSortRevision = model.playlistSort.revision
     val playlistCloud = destination?.cloud
-    val isNeteaseCloudDrive = playlistPage && playlistCloud?.source == NETEASE_CLOUD_DRIVE_SOURCE
-    val selectCloudUploadFiles = if (isNeteaseCloudDrive) {
-        rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments(), model::uploadFilesToNeteaseCloud)
-    } else null
     val playlistSortOrder = if (playlistPage && effectiveCollection != null) {
         remember(effectiveCollection.key, playlistSortRevision) {
             model.playlistSortOrder(effectiveCollection.key)
@@ -1858,7 +1835,7 @@ private fun DetailPage(route: String, model: AuraViewModel, back: () -> Unit, op
         }
     } else null
     val isLocalUserPlaylist = localPlaylist != null
-    val isOwnedCloudPlaylist = playlistPage && model.isOwnedNeteasePlaylist(playlistCloud)
+    val isOwnedCloudPlaylist = false
     val isDailyCollection = effectiveCollection?.key == "cloud:daily"
     val playlistRawTracks = remember(
         playlistPage,
@@ -1962,29 +1939,11 @@ private fun DetailPage(route: String, model: AuraViewModel, back: () -> Unit, op
         }
     AppPage(title, back, showLargeTitle = page != "about" && page != "collection" && (!catalog || page in setOf("artistSongs", "artistAlbums", "artistSingles")),
         actions = {
-            if (page == "cloud_report") {
-                GlassToolbarIconButton(MiuixIcons.Symbol.Refresh.toImageVector(), tr("refresh", "刷新")) { reportRefreshNonce++ }
-            } else if (page == "cloud_charts") {
-                GlassToolbarIconButton(MiuixIcons.Symbol.Refresh.toImageVector(), tr("refresh", "刷新")) { model.refreshCloudCharts(force = true) }
-            } else if (page == "qq_charts") {
-                GlassToolbarIconButton(MiuixIcons.Symbol.Refresh.toImageVector(), tr("refresh", "刷新")) { model.refreshQqCharts(force = true) }
-            } else if (page == "kugou_charts") {
+            if (page == "kugou_charts") {
                 GlassToolbarIconButton(MiuixIcons.Symbol.Refresh.toImageVector(), tr("refresh", "刷新")) { model.refreshKugouCharts(force = true) }
-            } else if (page == "cloud_purchased") {
-                GlassToolbarIconButton(MiuixIcons.Symbol.Refresh.toImageVector(), tr("refresh", "刷新")) { model.refreshCloudPurchased(force = true) }
-            } else if (page == "qq_purchased") {
-                GlassToolbarIconButton(MiuixIcons.Symbol.Refresh.toImageVector(), tr("refresh", "刷新")) { model.refreshQq() }
             } else if (page == "kugou_purchased") {
                 GlassToolbarIconButton(MiuixIcons.Symbol.Refresh.toImageVector(), tr("refresh", "刷新")) { model.refreshKugou() }
             } else if (playlistPage && effectiveCollection != null) {
-                if (selectCloudUploadFiles != null && model.cloudEnabled &&
-                    model.account != null && model.neteaseCloudUploadProgress == null
-                ) {
-                    GlassToolbarIconButton(
-                        MiuixIcons.Symbol.UploadCloud.toImageVector(),
-                        tr("netease_cloud_upload", "上传到音乐云盘"),
-                    ) { selectCloudUploadFiles.launch(arrayOf("audio/*")) }
-                }
                 PlaylistToolbarMenu(
                     model = model,
                     isLocalUserPlaylist = isLocalUserPlaylist,
@@ -2008,10 +1967,8 @@ private fun DetailPage(route: String, model: AuraViewModel, back: () -> Unit, op
         floatingToolbarPosition = ToolbarPosition.BottomCenter,
         floatingToolbar = {
             if (playlistPage && effectiveCollection != null) {
-                val showDownload = playlistCloud?.playlist?.provider != PROVIDER_QQ &&
-                    playlistCloud?.playlist?.provider != PROVIDER_KUGOU &&
-                    (playlistCloud != null || playlistDisplayedTracks.any { it.netease })
-                val downloadEnabled = selectedPlaylistSongs.any { it.netease }
+                val showDownload = false
+                val downloadEnabled = false
                 val showDelete = isLocalUserPlaylist || isOwnedCloudPlaylist
                 SongMultiSelectFloatingToolbar(
                     visible = playlistSelectionMode,
@@ -2047,10 +2004,6 @@ private fun DetailPage(route: String, model: AuraViewModel, back: () -> Unit, op
                         playlistAddSheetOpen = true
                     },
                     onClose = closePlaylistSelection,
-                    onUpload = if (model.showLocalCloudUpload && playlistDisplayedTracks.any { !it.cloud }) ({
-                        if (model.uploadLocalSongsToNetease(selectedPlaylistSongs)) closePlaylistSelection()
-                    }) else null,
-                    uploadEnabled = selectedPlaylistSongs.any { !it.cloud } && model.neteaseCloudUploadProgress == null,
                 )
             }
         },
@@ -2076,28 +2029,9 @@ private fun DetailPage(route: String, model: AuraViewModel, back: () -> Unit, op
                     floatingLyricsMaterialTab.coerceIn(0, btm.m.auraplayer.data.FloatingLyricsBackgroundMaterial.entries.lastIndex),
                 ) { floatingLyricsMaterialTab = it }
                 "cloud_settings" -> {
-                    val kugouOnly = model.settings.value.kugouOnly
-                    val cloudTabs = if (kugouOnly) {
-                        listOf(tr("cloud_tab_general", "通用"), tr("kugou_music", "酷狗概念版"))
-                    } else {
-                        listOf(
-                            tr("cloud_tab_general", "通用"),
-                            tr("netease", "网易云音乐"),
-                            tr("qq_music", "QQ音乐"),
-                            tr("kugou_music", "酷狗概念版"),
-                        )
-                    }
-                    val displayCloudTab = if (kugouOnly) {
-                        if (cloudTab == 3) 1 else 0
-                    } else {
-                        cloudTab.coerceIn(0, cloudTabs.lastIndex)
-                    }
-                    SoftGlassHeaderTabs(cloudTabs, displayCloudTab) {
-                        cloudTab = if (kugouOnly) {
-                            if (it == 1) 3 else 0
-                        } else {
-                            it
-                        }
+                    val cloudTabs = listOf(tr("cloud_tab_general", "通用"), tr("kugou_music", "酷狗概念版"))
+                    SoftGlassHeaderTabs(cloudTabs, cloudTab.coerceIn(0, cloudTabs.lastIndex)) {
+                        cloudTab = it
                     }
                 }
                 "desktop_widget_settings" -> SoftGlassHeaderTabs(
@@ -2106,40 +2040,10 @@ private fun DetailPage(route: String, model: AuraViewModel, back: () -> Unit, op
                     widthScale = 1f,
                     scrollable = true,
                 ) { widgetTierTab = it }
-                "cloud_report" -> SoftGlassHeaderTabs(
-                    listOf(tr("report_day", "日"), tr("report_week", "周"), tr("report_month", "月"), tr("report_year", "年")),
-                    reportTab,
-                ) { reportTab = it }
-                "cloud_purchased" -> SoftGlassHeaderTabs(
-                    listOf(tr("purchased_albums", "数字专辑"), tr("purchased_songs", "已购单曲")),
-                    purchasedTab,
-                ) { purchasedTab = it }
-                "qq_purchased" -> SoftGlassHeaderTabs(
-                    listOf(tr("purchased_albums", "数字专辑"), tr("purchased_songs", "已购单曲")),
-                    qqPurchasedTab,
-                ) { qqPurchasedTab = it }
                 "kugou_purchased" -> SoftGlassHeaderTabs(
                     listOf(tr("purchased_albums", "数字专辑"), tr("purchased_songs", "已购单曲")),
                     kugouPurchasedTab,
                 ) { kugouPurchasedTab = it }
-                "cloud_charts" -> SoftGlassHeaderTabs(
-                    tabs = listOf(
-                        tr("charts_tab_all", "全部"),
-                        tr("charts_group_featured", "精选榜"),
-                        tr("charts_group_genre", "曲风榜"),
-                        tr("charts_group_global", "全球榜"),
-                        tr("charts_group_language", "语种榜"),
-                    ),
-                    selected = chartsTab,
-                    widthScale = 1f,
-                    scrollable = true,
-                ) { chartsTab = it }
-                "qq_charts" -> SoftGlassHeaderTabs(
-                    tabs = listOf(tr("charts_tab_all", "全部")) + model.qqCharts.map { qqChartGroupTitle(it.title) },
-                    selected = qqChartsTab.coerceAtMost(model.qqCharts.size),
-                    widthScale = 1f,
-                    scrollable = true,
-                ) { qqChartsTab = it }
                 // 排行榜只有一组数据，不显示只有「全部」一项的筛选条。
                 "kugou_charts" -> Unit
                 "collection" -> if (playlistSearchSupported) {
@@ -2303,31 +2207,16 @@ private fun DetailPage(route: String, model: AuraViewModel, back: () -> Unit, op
             "theme" -> ThemePage(model, contentPadding)
             "navigation_material" -> NavigationMaterialPage(model, contentPadding)
             "alive_material" -> AliveMaterialPage(model, contentPadding)
-            "login" -> LoginPage(model, contentPadding, open)
-            "qq_login" -> QqMusicPage(model, contentPadding, open)
             "home_order" -> HomeOrderPage(
                 model = model,
-                target = when (route.substringAfter(':', "")) {
-                    "qq" -> btm.m.auraplayer.data.HomeSectionTarget.QQ
-                    "kugou" -> btm.m.auraplayer.data.HomeSectionTarget.KUGOU
-                    else -> btm.m.auraplayer.data.HomeSectionTarget.NETEASE
-                },
+                target = btm.m.auraplayer.data.HomeSectionTarget.KUGOU,
                 padding = contentPadding,
             )
-            "switch_user" -> SwitchUserPage(model, contentPadding)
-            "qq_switch_user" -> SwitchUserPage(model, contentPadding, isQq = true)
-            "cloud_recommended" -> CloudRecommendedPage(model, contentPadding)
-            "cloud_charts" -> CloudChartsPage(model, contentPadding, chartsTab)
-            "qq_charts" -> CloudChartsPage(model, contentPadding, qqChartsTab, isQq = true)
             "kugou_charts" -> CloudChartsPage(model, contentPadding, kugouChartsTab, isKugou = true)
             "kugou_recommended" -> {
                 LaunchedEffect(Unit) { if (model.kugouRecommended.isEmpty()) model.refreshKugou() }
                 KugouRecommendedPage(model, contentPadding)
             }
-            "cloud_follows" -> CloudFollowsPage(model, contentPadding)
-            "cloud_report" -> NeteaseListenReportPage(model, contentPadding, reportTab, reportRefreshNonce) { open("login") }
-            "cloud_purchased" -> CloudPurchasedPage(model, contentPadding, purchasedTab, isQq = false)
-            "qq_purchased" -> CloudPurchasedPage(model, contentPadding, qqPurchasedTab, isQq = true)
             "kugou_purchased" -> CloudPurchasedPage(model, contentPadding, kugouPurchasedTab, isKugou = true)
             "downloads" -> DownloadedMusicPage(model, contentPadding)
             "audio_effects" -> AudioEffectsPage(model, contentPadding, isActive, open)

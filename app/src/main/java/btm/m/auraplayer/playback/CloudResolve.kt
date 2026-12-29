@@ -9,7 +9,7 @@ import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * 云端播放地址解析（网易云 / QQ / 酷狗）的硬超时闸门。
+ * 云端播放地址解析（酷狗）的硬超时闸门。
  *
  * 取源调用跑在 ExoPlayer 的 loader 线程里，底层是阻塞网络请求：一旦上游接口或进程内的酷狗取源服务
  * 卡住（既不返回也不断开），loader 会无限期停在 DataSource.open() 里。播放器表现就是停在 0:00 缓冲：

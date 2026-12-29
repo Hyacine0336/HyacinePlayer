@@ -59,8 +59,6 @@ import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-private const val PROVIDER_NETEASE = "netease"
-private const val PROVIDER_QQ = "qq"
 private const val PROVIDER_KUGOU = "kugou"
 
 private data class MyAction(
@@ -135,43 +133,18 @@ internal fun MyPage(
     val settings = model.settings.value
     val providers = listOf(
         MyProviderState(
-            PROVIDER_NETEASE, tr("netease", "网易云音乐"), model.account, model.cloudVipInfo,
-            "login", qualityText(model.neteaseQuality.level),
-        ),
-        MyProviderState(
-            PROVIDER_QQ, tr("qq_music", "QQ音乐"), model.qqAccount, model.qqVipInfo,
-            "qq_login", qualityText(model.qqQuality.level),
-        ),
-        MyProviderState(
             PROVIDER_KUGOU, tr("kugou_music", "酷狗概念版"), model.kugouAccount, model.kugouVipInfo,
             "kugou_login", qualityText(model.kugouQuality.level),
         ),
     )
-    val fallbackProvider = when {
-        model.account != null -> PROVIDER_NETEASE
-        model.qqAccount != null -> PROVIDER_QQ
-        else -> PROVIDER_KUGOU
-    }
-    val activeProvider = settings.cloudSource.takeIf {
-        it == PROVIDER_NETEASE || it == PROVIDER_QQ || it == PROVIDER_KUGOU
-    } ?: fallbackProvider
-    val current = providers.firstOrNull { it.key == activeProvider } ?: providers.last()
-    val isKugou = current.key == PROVIDER_KUGOU
+    val current = providers.first()
 
-    val actions = if (isKugou) listOf(
+    val actions = listOf(
         MyAction(tr("daily_recommend", "每日推荐"), MiuixIcons.Symbol.Music1.toImageVector()) { model.openKugouDaily() },
         MyAction(tr("new_songs", "新歌速递"), MiuixIcons.Symbol.Recent.toImageVector()) { model.openKugouNew() },
         MyAction(tr("settings", "设置"), MiuixIcons.Symbol.Settings.toImageVector()) { open("settings") },
         MyAction(tr("purchased_music", "已购"), MiuixIcons.Symbol.Album1.toImageVector()) { open("kugou_purchased") },
         MyAction(tr("history", "历史播放"), MiuixIcons.Symbol.Recent.toImageVector()) { model.openRecentPlayed() },
-    ) else listOf(
-        MyAction(tr("recent", "历史"), MiuixIcons.Symbol.Recent.toImageVector()) { model.openCloudRecent() },
-        MyAction(tr("listening_rank", "排行"), MiuixIcons.Symbol.Sort1.toImageVector()) { model.openListeningRank() },
-        MyAction(tr("listening_report", "听歌报告"), MiuixIcons.Symbol.Notes.toImageVector()) { open("cloud_report") },
-        MyAction(tr("cloud_drive", "云盘"), MiuixIcons.Symbol.Album1.toImageVector()) { model.openNeteaseCloudDrive() },
-        MyAction(tr("purchased_music", "已购"), MiuixIcons.Symbol.Album1.toImageVector()) {
-            open(if (current.key == PROVIDER_QQ) "qq_purchased" else "cloud_purchased")
-        },
     )
 
     val pullToRefreshState = rememberPullToRefreshState()
@@ -188,18 +161,9 @@ internal fun MyPage(
         if (!isRefreshing) return@LaunchedEffect
         val start = System.currentTimeMillis()
         try {
-            when (current.key) {
-                PROVIDER_QQ -> model.refreshQq()
-                PROVIDER_KUGOU -> {
-                    model.refreshKugou(force = true)
-                    model.refreshKugouLiked(force = true)
-                }
-                else -> {
-                    model.refreshCloud()
-                    model.refreshCloudHubExtras(force = true)
-                }
-            }
-            snapshotFlow { model.cloudPlaylistsLoading || model.qqLoading || model.kugouLoading }.first { !it }
+            model.refreshKugou(force = true)
+            model.refreshKugouLiked(force = true)
+            snapshotFlow { model.kugouLoading }.first { !it }
             val elapsed = System.currentTimeMillis() - start
             if (elapsed < 350L) delay(350L - elapsed)
         } finally {
@@ -234,11 +198,11 @@ internal fun MyPage(
             ),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            item("my_providers") {
+            if (providers.size > 1) item("my_providers") {
                 ProviderRow(providers, current.key, settings.navigation) { model.selectMusicSource(it) }
             }
             item("my_account") { AccountCard(current, open) }
-            if (isKugou) item("my_signin") { KugouSignCard(model, open) }
+            item("my_signin") { KugouSignCard(model, open) }
             item("my_listening_stats") { MyListeningStatsCard(model) }
             item("my_actions") { ActionRow(actions) }
         }
@@ -526,16 +490,13 @@ private fun KugouSignCard(model: AuraViewModel, open: (String) -> Unit) {
 private fun MyListeningStatsCard(model: AuraViewModel) {
     val colors = MiuixTheme.colorScheme
     val profileRev = model.app.listeningProfileStore.revision
-    val neteaseRev = model.app.neteaseListenStore.revision
     val historyRev = model.history.revision
     var snapshot by remember { mutableStateOf<ListeningArchiveSnapshot?>(null) }
-    LaunchedEffect(profileRev, neteaseRev, historyRev, model.songs.size, model.account?.userId) {
-        val userId = model.account?.userId ?: 0L
+    LaunchedEffect(profileRev, historyRev, model.songs.size) {
         val localSongs = model.songs
         snapshot = withContext(Dispatchers.IO) {
             ListeningProfileAggregator.aggregate(
                 profileRecords = model.app.listeningProfileStore.allRecords(),
-                neteaseRecords = model.app.neteaseListenStore.allForUser(userId),
                 localSongs = localSongs,
                 history = model.history,
                 period = ArchivePeriod.MONTH,

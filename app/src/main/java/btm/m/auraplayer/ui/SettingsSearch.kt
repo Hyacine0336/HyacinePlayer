@@ -588,9 +588,9 @@ internal fun buildSettingsSearchEntries(
                 id = "disable_cloud",
                 category = SettingsSearchCategory.FEATURES,
                 title = tr("disable_cloud", "关闭所有云端功能"),
-                summary = tr("disable_cloud_summary", "开启后隐藏并关闭网易云音乐、QQ音乐等所有云端功能，成为纯本地播放器"),
+                summary = tr("disable_cloud_summary", "开启后隐藏并关闭酷狗概念版等所有云端功能，成为纯本地播放器"),
                 path = listOf(localTitle),
-                keywords = listOf(features, localTitle, "offline", "local", "云端", "纯本地", "网易云", "QQ音乐"),
+                keywords = listOf(features, localTitle, "offline", "local", "云端", "纯本地", "酷狗"),
                 target = SettingsSearchTarget.Route("local_settings"),
             ),
         )

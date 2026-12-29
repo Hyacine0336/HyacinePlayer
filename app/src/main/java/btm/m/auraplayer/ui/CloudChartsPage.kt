@@ -59,12 +59,8 @@ import kotlin.math.sqrt
 import kotlin.math.tan
 import btm.m.auraplayer.AuraViewModel
 import btm.m.auraplayer.R
-import btm.m.auraplayer.data.NeteaseChartCatalog
-import btm.m.auraplayer.data.NeteaseChartGroup
-import btm.m.auraplayer.data.NeteaseChartItem
 import btm.m.auraplayer.data.NeteaseChartTrackPreview
 import btm.m.auraplayer.data.KugouChart
-import btm.m.auraplayer.data.QqChart
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.effects.blur as backdropBlur
@@ -79,27 +75,6 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-
-@Composable
-internal fun chartGroupTitle(group: NeteaseChartGroup): String = when (group) {
-    NeteaseChartGroup.FEATURED -> tr("charts_group_featured", "精选榜")
-    NeteaseChartGroup.GENRE -> tr("charts_group_genre", "曲风榜")
-    NeteaseChartGroup.GLOBAL -> tr("charts_group_global", "全球榜")
-    NeteaseChartGroup.LANGUAGE -> tr("charts_group_language", "语种榜")
-}
-
-@Composable
-internal fun qqChartGroupTitle(title: String): String = when (title) {
-    "巅峰榜" -> tr("qq_charts_peak", "巅峰榜")
-    "地区榜" -> tr("qq_charts_regional", "地区榜")
-    "特色榜" -> tr("qq_charts_featured", "特色榜")
-    "全球榜" -> tr("charts_group_global", "全球榜")
-    else -> title
-}
-
-@Composable
-internal fun chartItemTitle(item: NeteaseChartItem): String =
-    tr(item.spec.titleKey, item.spec.defaultTitle)
 
 @Composable
 private fun chartFrequencyText(raw: String): String = when (raw.trim()) {
@@ -121,22 +96,6 @@ internal data class CloudChartCard(
     val styleBadge: String = "",
     val topSongArtwork: String = "",
     val usesTopSongCover: Boolean = false,
-)
-
-@Composable
-internal fun NeteaseChartItem.toChartCard(model: AuraViewModel): CloudChartCard {
-    val title = chartItemTitle(this)
-    return CloudChartCard(
-        stableKey, title, artwork, updateFrequency.ifBlank { spec.defaultFrequency }, tracks, spec.accentHex,
-        open = { model.openCloudChart(this, title) }, play = { model.playCloudChart(this, title) },
-        styleBadge = spec.styleBadge, topSongArtwork = topSongArtwork,
-        usesTopSongCover = NeteaseChartCatalog.usesTopSongCoverCard(spec),
-    )
-}
-
-internal fun QqChart.toChartCard(model: AuraViewModel) = CloudChartCard(
-    playlist.id.toString(), playlist.name, playlist.artwork, frequency, tracks, accentHex,
-    open = { model.openQqChart(this) }, play = { model.playQqChart(this) },
 )
 
 internal fun KugouChart.toChartCard(model: AuraViewModel) = CloudChartCard(
@@ -347,42 +306,16 @@ internal fun CloudChartsPage(
     isQq: Boolean = false,
     isKugou: Boolean = false,
 ) {
-    val qqGroups = model.qqCharts
-    val groups = when {
-        isKugou -> listOf(
-            CloudChartGroup("kugou_0", tr("charts", "排行榜"), model.kugouCharts.map { it.toChartCard(model) }, featured = true),
-        )
-        isQq -> qqGroups.mapIndexed { index, group ->
-            CloudChartGroup("qq_$index", qqChartGroupTitle(group.title), group.charts.map { it.toChartCard(model) }, featured = index == 0)
-        }
-        else -> NeteaseChartGroup.entries.map { group ->
-            val charts = model.cloudChartsByGroup[group] ?: NeteaseChartCatalog.specsByGroup[group].orEmpty().map { NeteaseChartItem(it) }
-            CloudChartGroup(group.name, chartGroupTitle(group), charts.map { it.toChartCard(model) }, group == NeteaseChartGroup.FEATURED)
-        }
-    }
-    val failed = when {
-        isKugou -> model.kugouChartsFailed
-        isQq -> model.qqChartsFailed
-        else -> model.cloudChartsFailed
-    }
-    val loading = when {
-        isKugou -> model.kugouChartsLoading
-        isQq -> model.qqChartsLoading
-        else -> model.cloudChartsLoading
-    }
-    val userId = when {
-        isKugou -> model.kugouAccount?.userId
-        isQq -> model.qqAccount?.userId
-        else -> model.account?.userId
-    }
+    val groups = listOf(
+        CloudChartGroup("kugou_0", tr("charts", "排行榜"), model.kugouCharts.map { it.toChartCard(model) }, featured = true),
+    )
+    val failed = model.kugouChartsFailed
+    val loading = model.kugouChartsLoading
+    val userId = model.kugouAccount?.userId
     fun refresh(force: Boolean) {
-        when {
-            isKugou -> model.refreshKugouCharts(force)
-            isQq -> model.refreshQqCharts(force)
-            else -> model.refreshCloudCharts(force)
-        }
+        model.refreshKugouCharts(force)
     }
-    LaunchedEffect(isQq, isKugou, userId, model.app.qqEndpoint) { refresh(false) }
+    LaunchedEffect(userId) { refresh(false) }
 
     val pullToRefreshState = rememberPullToRefreshState()
     var isRefreshing by remember { mutableStateOf(false) }

@@ -261,7 +261,7 @@ internal object SongCreditsParser {
             albumId = album.optLong("id"),
             artistId = artists.firstOrNull()?.id ?: 0,
             duration = o.optLong("dt", o.optLong("duration")),
-            uri = "aura://netease/$id",
+            uri = "",
             artwork = album.optString("picUrl"),
             cloud = true,
             artists = artists,

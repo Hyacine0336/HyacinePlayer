@@ -26,8 +26,6 @@ import top.yukonga.miuix.kmp.blur.Backdrop
 
 internal fun lyricsMatchSourceLabel(source: LyricsMatchSource): String = when (source) {
     LyricsMatchSource.AUTO -> tr("lyrics_match_auto", "自动匹配（失败自动回退）")
-    LyricsMatchSource.QQ -> tr("lyrics_source_qq", "QQ 音乐")
-    LyricsMatchSource.NETEASE -> tr("lyrics_source_netease", "网易云音乐")
     LyricsMatchSource.KUGOU -> tr("lyrics_source_kugou", "酷狗音乐")
     LyricsMatchSource.KUWO -> tr("lyrics_source_kuwo", "酷我音乐")
     LyricsMatchSource.LRCLIB -> tr("lyrics_source_lrclib", "LrcLib")
@@ -71,7 +69,7 @@ internal fun LyricOptionsMenu(
     val menuWidth = (minOf(260.dp, availableWidth) * .9f).coerceAtLeast(buttonSize)
     val baseMenuHeight = (if (showLyricSize) 348.dp else 92.dp) +
         (if (model.hasDualTranslationSources) 120.dp else 0.dp) +
-        300.dp // 歌词匹配来源（自动 + 5 个来源）
+        212.dp // 歌词匹配来源（自动 + 3 个来源）
     val availableHeight = if (expandDownTo != null) expandDownTo - anchorY else anchorY + buttonSize - topInset
     val menuHeight = minOf(baseMenuHeight, availableHeight.coerceAtLeast(buttonSize))
     val width = buttonSize + (menuWidth - buttonSize) * p

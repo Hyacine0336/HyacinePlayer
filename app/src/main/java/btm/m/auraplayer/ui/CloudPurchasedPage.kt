@@ -52,17 +52,9 @@ internal fun CloudPurchasedPage(
     val pullToRefreshState = rememberPullToRefreshState()
     var isRefreshing by remember { mutableStateOf(false) }
 
-    LaunchedEffect(isQq, isKugou, model.account?.userId, model.qqAccount?.userId, model.kugouAccount?.userId) {
-        if (isKugou) {
-            if ((model.kugouPurchasedAlbums.isEmpty() && model.kugouPurchasedSongs.isEmpty()) && !model.kugouLoading) model.refreshKugou()
-        } else if (isQq) {
-            if ((model.qqPurchasedAlbums.isEmpty() && model.qqPurchasedSongs.isEmpty()) && !model.qqLoading) model.refreshQq()
-        } else if (model.account != null) {
-            val needAlbums = model.cloudPurchasedAlbums.isEmpty() && !model.cloudPurchasedAlbumsLoading
-            val needSongs = model.cloudPurchasedSongs.isEmpty() && !model.cloudPurchasedSongsLoading
-            if (needAlbums || needSongs) {
-                model.refreshCloudPurchased(force = true)
-            }
+    LaunchedEffect(model.kugouAccount?.userId) {
+        if ((model.kugouPurchasedAlbums.isEmpty() && model.kugouPurchasedSongs.isEmpty()) && !model.kugouLoading) {
+            model.refreshKugou()
         }
     }
 
@@ -70,16 +62,8 @@ internal fun CloudPurchasedPage(
         if (!isRefreshing) return@LaunchedEffect
         val start = System.currentTimeMillis()
         try {
-            if (isKugou) {
-                model.refreshKugou()
-                snapshotFlow { model.kugouLoading }.first { !it }
-            } else if (isQq) {
-                model.refreshQq()
-                snapshotFlow { model.qqLoading }.first { !it }
-            } else {
-                model.refreshCloudPurchased(force = true)
-                snapshotFlow { model.cloudPurchasedAlbumsLoading || model.cloudPurchasedSongsLoading }.first { !it }
-            }
+            model.refreshKugou()
+            snapshotFlow { model.kugouLoading }.first { !it }
             val elapsed = System.currentTimeMillis() - start
             if (elapsed < 350L) delay(350L - elapsed)
         } finally {
@@ -87,24 +71,11 @@ internal fun CloudPurchasedPage(
         }
     }
 
-    val providerList = isQq || isKugou
-    val albums = when {
-        isKugou -> model.kugouPurchasedAlbums
-        isQq -> model.qqPurchasedAlbums
-        else -> model.cloudPurchasedAlbums
-    }
-    val songs = when {
-        isKugou -> model.kugouPurchasedSongs
-        isQq -> model.qqPurchasedSongs
-        else -> model.cloudPurchasedSongs
-    }
-    val albumsCount = if (providerList) albums.size else maxOf(model.cloudPurchasedAlbumsTotal, albums.size)
-    val songsCount = if (providerList) songs.size else maxOf(model.cloudPurchasedSongsTotal, songs.size)
-    val providerLoading = when {
-        isKugou -> model.kugouLoading
-        isQq -> model.qqLoading
-        else -> false
-    }
+    val albums = model.kugouPurchasedAlbums
+    val songs = model.kugouPurchasedSongs
+    val albumsCount = albums.size
+    val songsCount = songs.size
+    val providerLoading = model.kugouLoading
     val showSongsTab = selectedTab == 1
 
     PullToRefresh(
@@ -131,7 +102,7 @@ internal fun CloudPurchasedPage(
                 PurchasedOverviewCard(
                     albumsCount = albumsCount,
                     songsCount = songsCount,
-                    isQq = providerList,
+                    isQq = true,
                     canPlayAll = showSongsTab && songs.isNotEmpty(),
                     onPlayAll = { if (songs.isNotEmpty()) model.play(songs, 0) },
                 )
@@ -162,15 +133,7 @@ internal fun CloudPurchasedPage(
                         }
                     }
                 }
-                if (!providerList && (model.cloudPurchasedAlbumsLoading || model.cloudPurchasedAlbumsFailed || model.cloudPurchasedAlbumsHasMore)) {
-                    item("purchased_albums_paging") {
-                        CloudPagingFooter(
-                            loading = model.cloudPurchasedAlbumsLoading,
-                            failed = model.cloudPurchasedAlbumsFailed,
-                            load = model::loadMoreCloudPurchasedAlbums,
-                        )
-                    }
-                } else if (albums.isEmpty() && !(if (providerList) providerLoading else model.cloudPurchasedAlbumsLoading)) {
+                if (albums.isEmpty() && !providerLoading) {
                     item("purchased_albums_empty") {
                         PurchasedEmptyStateCard(
                             icon = MiuixIcons.Symbol.Album1.toImageVector(),
@@ -207,15 +170,7 @@ internal fun CloudPurchasedPage(
                         }
                     }
                 }
-                if (!providerList && (model.cloudPurchasedSongsLoading || model.cloudPurchasedSongsFailed || model.cloudPurchasedSongsHasMore)) {
-                    item("purchased_songs_paging") {
-                        CloudPagingFooter(
-                            loading = model.cloudPurchasedSongsLoading,
-                            failed = model.cloudPurchasedSongsFailed,
-                            load = model::loadMoreCloudPurchasedSongs,
-                        )
-                    }
-                } else if (songs.isEmpty() && !(if (providerList) providerLoading else model.cloudPurchasedSongsLoading)) {
+                if (songs.isEmpty() && !providerLoading) {
                     item("purchased_songs_empty") {
                         PurchasedEmptyStateCard(
                             icon = MiuixIcons.Symbol.Music1.toImageVector(),

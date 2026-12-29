@@ -7,12 +7,10 @@ import androidx.compose.runtime.setValue
 import org.json.JSONArray
 import org.json.JSONObject
 
-internal val homeContentSources = listOf("local", "netease", PROVIDER_QQ, PROVIDER_KUGOU)
+internal val homeContentSources = listOf("local", PROVIDER_KUGOU)
 
 internal fun normalizeHomeContent(value: String?) = when (value) {
-    "cloud", "netease" -> "netease"
-    PROVIDER_QQ -> PROVIDER_QQ
-    PROVIDER_KUGOU -> PROVIDER_KUGOU
+    "cloud", PROVIDER_KUGOU -> PROVIDER_KUGOU
     else -> "local"
 }
 
@@ -96,16 +94,14 @@ data class SearchSettingsConfig(
 ) {
     internal val fullScreenBlurScale: Float get() = 1f + fullScreenBlurPercent / 100f
 
-    internal fun categories(scope: SearchContentScope, cloudSource: String): List<SearchCategory> {
-        val netease = scope == SearchContentScope.CLOUD && cloudSource != PROVIDER_QQ && cloudSource != PROVIDER_KUGOU
-        return SearchCategory.entries.filter { category ->
+    internal fun categories(scope: SearchContentScope, cloudSource: String): List<SearchCategory> =
+        SearchCategory.entries.filter { category ->
             when (category) {
                 SearchCategory.LYRICS -> searchLyrics
-                SearchCategory.VOICE, SearchCategory.BLOG -> netease
+                SearchCategory.VOICE, SearchCategory.BLOG -> false
                 else -> true
             }
         }
-    }
 
     fun effectiveSources(cloudDisabled: Boolean): Set<SearchContentScope> =
         if (cloudDisabled) setOf(SearchContentScope.LOCAL)
@@ -243,14 +239,10 @@ enum class BannerMotionPlayMode {
 
 enum class HomeBannerTarget(val imagePrefix: String) {
     LOCAL("banner"),
-    NETEASE("netease-banner"),
-    QQ("qq-banner"),
     KUGOU("kugou-banner"),
 }
 
 enum class HomeSectionTarget {
-    NETEASE,
-    QQ,
     KUGOU,
 }
 
@@ -269,28 +261,6 @@ enum class NotificationButtonAction(val prefValue: String) {
     }
 }
 
-internal val NETEASE_HOME_SECTION_IDS = listOf(
-    "daily_radar",
-    "personal_fm",
-    "shuffle_pick",
-    "singles",
-    "recent",
-    "recommend",
-    "charts",
-    "banners",
-    "follow",
-    "discover_albums",
-)
-
-internal val QQ_HOME_SECTION_IDS = listOf(
-    "daily_radar",
-    "shuffle_pick",
-    "singles",
-    "playlists",
-    "charts",
-    "discover_albums",
-)
-
 internal val KUGOU_HOME_SECTION_IDS = listOf(
     "daily_radar",
     "today_pick",
@@ -302,8 +272,6 @@ internal val KUGOU_HOME_SECTION_IDS = listOf(
 )
 
 internal fun defaultHomeSectionOrder(target: HomeSectionTarget): List<String> = when (target) {
-    HomeSectionTarget.NETEASE -> NETEASE_HOME_SECTION_IDS
-    HomeSectionTarget.QQ -> QQ_HOME_SECTION_IDS
     HomeSectionTarget.KUGOU -> KUGOU_HOME_SECTION_IDS
 }
 
@@ -315,7 +283,6 @@ data class HomeSectionLayoutConfig(
         val defaults = defaultHomeSectionOrder(target)
         val valid = defaults.toSet()
         val seen = LinkedHashSet<String>(defaults.size)
-        if (target == HomeSectionTarget.QQ && "daily_radar" !in order) seen.add("daily_radar")
         order.forEach { if (it in valid) seen.add(it) }
         defaults.forEach { seen.add(it) }
         val normalizedHidden = hidden.filterTo(LinkedHashSet()) { it in valid }
@@ -491,18 +458,14 @@ data class Appearance(
     val filenameBlockRules: FilenameBlockRules = FilenameBlockRules(),
     val disableAdvancedMaterial: Boolean = false,
     val adaptIrregularCovers: Boolean = false,
-    /** Which cloud provider(s) the Cloud tab shows: "netease", "qq", "kugou" or "all". */
+    /** Which cloud provider the Cloud tab shows ("kugou"). */
     val cloudSource: String = "kugou",
-    /** Cloud search provider, independent of the providers displayed in the Cloud tab. */
+    /** Cloud search provider ("kugou"). */
     val cloudSearchSource: String = "kugou",
     /** Pure local player mode: hides and disables every cloud feature. */
     val cloudDisabled: Boolean = false,
     val heartbeatEnabled: Boolean = true,
-    val neteaseScrobbleEnabled: Boolean = true,
-    val neteaseShowVipBadge: Boolean = false,
-    val neteaseShowCloudUpload: Boolean = false,
-    val qqShowVipBadge: Boolean = false,
-    /** 只展示酷狗概念版，隐藏网易云与 QQ 音乐入口。 */
+    /** 只展示酷狗概念版。 */
     val kugouOnly: Boolean = true,
     val kugouShowVipBadge: Boolean = false,
     val cloudShowVipLevel: Boolean = false,
@@ -519,11 +482,7 @@ data class Appearance(
     val localBannerGlassCorner: Int = 0,
     val localBannerGlassDispersion: Boolean = true,
     val localBannerStyleConfigs: Map<LocalBannerStyle, LocalBannerStyleConfig> = emptyMap(),
-    val neteaseBannerConfig: HomeBannerConfig = HomeBannerConfig(),
-    val qqBannerConfig: HomeBannerConfig = HomeBannerConfig(),
     val kugouBannerConfig: HomeBannerConfig = HomeBannerConfig(),
-    val neteaseHomeLayout: HomeSectionLayoutConfig = HomeSectionLayoutConfig().normalized(HomeSectionTarget.NETEASE),
-    val qqHomeLayout: HomeSectionLayoutConfig = HomeSectionLayoutConfig().normalized(HomeSectionTarget.QQ),
     val kugouHomeLayout: HomeSectionLayoutConfig = HomeSectionLayoutConfig().normalized(HomeSectionTarget.KUGOU),
     val homeSidebar: HomeSidebarConfig = HomeSidebarConfig(),
     val search: SearchSettingsConfig = SearchSettingsConfig(),
@@ -559,8 +518,6 @@ data class Appearance(
             motionPlayMode = localBannerMotionPlayMode,
             styleConfigs = localBannerStyleConfigs,
         )
-        HomeBannerTarget.NETEASE -> neteaseBannerConfig
-        HomeBannerTarget.QQ -> qqBannerConfig
         HomeBannerTarget.KUGOU -> kugouBannerConfig
     }
 
@@ -577,14 +534,6 @@ data class Appearance(
                 localBannerStyleConfigs = next.styleConfigs.mapValues { (_, cfg) -> cfg.normalized() },
             )
         }
-        HomeBannerTarget.NETEASE -> {
-            val next = transform(neteaseBannerConfig)
-            copy(neteaseBannerConfig = next.copy(styleConfigs = next.styleConfigs.mapValues { (_, cfg) -> cfg.normalized() }))
-        }
-        HomeBannerTarget.QQ -> {
-            val next = transform(qqBannerConfig)
-            copy(qqBannerConfig = next.copy(styleConfigs = next.styleConfigs.mapValues { (_, cfg) -> cfg.normalized() }))
-        }
         HomeBannerTarget.KUGOU -> {
             val next = transform(kugouBannerConfig)
             copy(kugouBannerConfig = next.copy(styleConfigs = next.styleConfigs.mapValues { (_, cfg) -> cfg.normalized() }))
@@ -592,8 +541,6 @@ data class Appearance(
     }
 
     fun homeLayout(target: HomeSectionTarget): HomeSectionLayoutConfig = when (target) {
-        HomeSectionTarget.NETEASE -> neteaseHomeLayout.normalized(HomeSectionTarget.NETEASE)
-        HomeSectionTarget.QQ -> qqHomeLayout.normalized(HomeSectionTarget.QQ)
         HomeSectionTarget.KUGOU -> kugouHomeLayout.normalized(HomeSectionTarget.KUGOU)
     }
 
@@ -601,12 +548,6 @@ data class Appearance(
         target: HomeSectionTarget,
         transform: (HomeSectionLayoutConfig) -> HomeSectionLayoutConfig,
     ): Appearance = when (target) {
-        HomeSectionTarget.NETEASE -> copy(
-            neteaseHomeLayout = transform(homeLayout(HomeSectionTarget.NETEASE)).normalized(HomeSectionTarget.NETEASE),
-        )
-        HomeSectionTarget.QQ -> copy(
-            qqHomeLayout = transform(homeLayout(HomeSectionTarget.QQ)).normalized(HomeSectionTarget.QQ),
-        )
         HomeSectionTarget.KUGOU -> copy(
             kugouHomeLayout = transform(homeLayout(HomeSectionTarget.KUGOU)).normalized(HomeSectionTarget.KUGOU),
         )
@@ -690,15 +631,10 @@ class AuraSettings(context: Context) {
             ),
             disableAdvancedMaterial = prefs.getBoolean("disableAdvancedMaterial", false),
             adaptIrregularCovers = prefs.getBoolean("adaptIrregularCovers", false),
-            cloudSource = prefs.getString("cloudSource", "kugou")!!.takeIf { it in setOf("netease", "qq", "kugou", "all") } ?: "kugou",
+            cloudSource = "kugou",
             cloudSearchSource = normalizeCloudSearchSource(prefs.getString("cloudSearchSource", null), prefs.getString("cloudSource", "kugou")),
             cloudDisabled = prefs.getBoolean("cloudDisabled", false),
             heartbeatEnabled = prefs.getBoolean("heartbeatEnabled", true),
-            neteaseScrobbleEnabled = prefs.getBoolean("neteaseScrobbleEnabled", true),
-            neteaseShowVipBadge = prefs.getBoolean("neteaseShowVipBadge", false),
-            neteaseShowCloudUpload = !prefs.getBoolean("cloudDisabled", false) &&
-                prefs.getBoolean("neteaseShowCloudUpload", false),
-            qqShowVipBadge = prefs.getBoolean("qqShowVipBadge", false),
             kugouOnly = prefs.getBoolean("kugouOnly", true),
             kugouShowVipBadge = prefs.getBoolean("kugouShowVipBadge", false),
             cloudShowVipLevel = prefs.getBoolean("cloudShowVipLevel", false),
@@ -718,11 +654,7 @@ class AuraSettings(context: Context) {
             localBannerGlassCorner = legacyCorner,
             localBannerGlassDispersion = legacyDispersion,
             localBannerStyleConfigs = styleConfigs,
-            neteaseBannerConfig = decodeHomeBannerConfig(prefs.getString("neteaseBannerConfig", null)),
-            qqBannerConfig = decodeHomeBannerConfig(prefs.getString("qqBannerConfig", null)),
             kugouBannerConfig = decodeHomeBannerConfig(prefs.getString("kugouBannerConfig", null)),
-            neteaseHomeLayout = decodeHomeSectionLayout(prefs.getString("neteaseHomeLayout", null), HomeSectionTarget.NETEASE),
-            qqHomeLayout = decodeHomeSectionLayout(prefs.getString("qqHomeLayout", null), HomeSectionTarget.QQ),
             kugouHomeLayout = decodeHomeSectionLayout(prefs.getString("kugouHomeLayout", null), HomeSectionTarget.KUGOU),
             homeSidebar = decodeHomeSidebarConfig(prefs.getString("homeSidebarConfig", null)),
             search = decodeSearchSettingsConfig(prefs.getString("searchSettingsConfig", null)),
@@ -750,7 +682,6 @@ class AuraSettings(context: Context) {
                 cloudSource = "kugou",
                 cloudSearchSource = "kugou",
                 uiStyle = normalizeUiStyle(it.uiStyle),
-                neteaseShowCloudUpload = false,
                 navigationOffsetDp = it.navigationOffsetDp.coerceIn(NAVIGATION_OFFSET_DP_RANGE),
                 seamlessSpeed = it.seamlessSpeed.coerceIn(SEAMLESS_SPEED_RANGE),
                 seamlessDim = it.seamlessDim.coerceIn(SEAMLESS_DIM_RANGE),
@@ -763,17 +694,9 @@ class AuraSettings(context: Context) {
                 localBannerGlassHighlight = it.localBannerGlassHighlight.coerceIn(0, 200),
                 localBannerGlassCorner = it.localBannerGlassCorner.coerceIn(-64, 96),
                 localBannerStyleConfigs = it.localBannerStyleConfigs.mapValues { (_, cfg) -> cfg.normalized() },
-                neteaseBannerConfig = it.neteaseBannerConfig.copy(
-                    styleConfigs = it.neteaseBannerConfig.styleConfigs.mapValues { (_, cfg) -> cfg.normalized() },
-                ),
-                qqBannerConfig = it.qqBannerConfig.copy(
-                    styleConfigs = it.qqBannerConfig.styleConfigs.mapValues { (_, cfg) -> cfg.normalized() },
-                ),
                 kugouBannerConfig = it.kugouBannerConfig.copy(
                     styleConfigs = it.kugouBannerConfig.styleConfigs.mapValues { (_, cfg) -> cfg.normalized() },
                 ),
-                neteaseHomeLayout = it.neteaseHomeLayout.normalized(HomeSectionTarget.NETEASE),
-                qqHomeLayout = it.qqHomeLayout.normalized(HomeSectionTarget.QQ),
                 kugouHomeLayout = it.kugouHomeLayout.normalized(HomeSectionTarget.KUGOU),
                 homeSidebar = it.homeSidebar.normalized(),
                 search = it.search.normalized())
@@ -809,10 +732,6 @@ class AuraSettings(context: Context) {
             .putBoolean("adaptIrregularCovers", v.adaptIrregularCovers)
             .putString("cloudSource", v.cloudSource).putString("cloudSearchSource", v.cloudSearchSource)
             .putBoolean("cloudDisabled", v.cloudDisabled).putBoolean("heartbeatEnabled", v.heartbeatEnabled)
-            .putBoolean("neteaseScrobbleEnabled", v.neteaseScrobbleEnabled)
-            .putBoolean("neteaseShowVipBadge", v.neteaseShowVipBadge)
-            .putBoolean("neteaseShowCloudUpload", v.neteaseShowCloudUpload)
-            .putBoolean("qqShowVipBadge", v.qqShowVipBadge)
             .putBoolean("cloudShowVipLevel", v.cloudShowVipLevel)
             .putString("localAvatarPath", v.localAvatarPath)
             .putString("localUserName", v.localUserName)
@@ -827,11 +746,7 @@ class AuraSettings(context: Context) {
             .putInt("localBannerGlassCorner", v.localBannerGlassCorner)
             .putBoolean("localBannerGlassDispersion", v.localBannerGlassDispersion)
             .putString("localBannerStyleConfigs", encodeBannerStyleConfigs(v.localBannerStyleConfigs))
-            .putString("neteaseBannerConfig", encodeHomeBannerConfig(v.neteaseBannerConfig))
-            .putString("qqBannerConfig", encodeHomeBannerConfig(v.qqBannerConfig))
             .putString("kugouBannerConfig", encodeHomeBannerConfig(v.kugouBannerConfig))
-            .putString("neteaseHomeLayout", encodeHomeSectionLayout(v.neteaseHomeLayout, HomeSectionTarget.NETEASE))
-            .putString("qqHomeLayout", encodeHomeSectionLayout(v.qqHomeLayout, HomeSectionTarget.QQ))
             .putString("kugouHomeLayout", encodeHomeSectionLayout(v.kugouHomeLayout, HomeSectionTarget.KUGOU))
             .putBoolean("kugouOnly", v.kugouOnly)
             .putBoolean("kugouShowVipBadge", v.kugouShowVipBadge)
@@ -1099,17 +1014,7 @@ class AuraSettings(context: Context) {
                 put("searchLyrics", n.searchLyrics)
             }.toString()
         }
-        fun normalizeCloudSearchSource(raw: String?, previousDisplaySource: String? = null): String = when (raw) {
-            "qq" -> "qq"
-            "kugou" -> "kugou"
-            "netease" -> "netease"
-            null -> when (previousDisplaySource) {
-                "qq" -> "qq"
-                "kugou" -> "kugou"
-                else -> "netease"
-            }
-            else -> "netease"
-        }
+        fun normalizeCloudSearchSource(raw: String?, previousDisplaySource: String? = null): String = "kugou"
 
         /** 将持久化或外部传入的界面风格值规范化为已支持的选项。 */
         @JvmStatic

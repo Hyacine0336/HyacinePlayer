@@ -21,15 +21,13 @@ import kotlin.math.roundToInt
 internal fun listeningSourceLabel(source: ListeningSource): String = when (source) {
     ListeningSource.LOCAL -> tr("local", "本地")
     ListeningSource.KUGOU -> tr("kugou_music", "酷狗概念版")
-    ListeningSource.NETEASE -> tr("netease", "网易云音乐")
-    ListeningSource.QQ -> tr("qq_music", "QQ音乐")
+    else -> tr("local", "本地")
 }
 
 internal fun listeningSourceShortLabel(source: ListeningSource): String = when (source) {
     ListeningSource.LOCAL -> tr("local", "本地")
     ListeningSource.KUGOU -> tr("kugou_music", "酷狗概念版")
-    ListeningSource.NETEASE -> tr("sidebar_source_netease_short", "网易云")
-    ListeningSource.QQ -> tr("sidebar_source_qq_short", "QQ音乐")
+    else -> tr("local", "本地")
 }
 
 internal fun formatListeningSourcesSummary(
@@ -189,7 +187,7 @@ internal fun HomeSidebarSettingsPage(model: AuraViewModel, padding: PaddingValue
                     val availableSources = if (cloudDisabled) {
                         listOf(ListeningSource.LOCAL)
                     } else {
-                        listOf(ListeningSource.LOCAL, ListeningSource.NETEASE, ListeningSource.QQ, ListeningSource.KUGOU)
+                        listOf(ListeningSource.LOCAL, ListeningSource.KUGOU)
                     }
                     val activeSources = if (cloudDisabled) {
                         setOf(ListeningSource.LOCAL)

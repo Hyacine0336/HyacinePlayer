@@ -115,9 +115,7 @@ internal class PlaybackSleepTimer(
 
     private fun MediaItem.albumKey(): AlbumKey? {
         val source = when {
-            mediaId.startsWith("cloud:qq:") -> "qq"
             mediaId.startsWith("cloud:kugou:") -> "kugou"
-            mediaId.startsWith("cloud:") -> "netease"
             else -> "local"
         }
         val extras = mediaMetadata.extras

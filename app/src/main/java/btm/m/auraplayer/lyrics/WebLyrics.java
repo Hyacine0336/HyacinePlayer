@@ -9,38 +9,20 @@ import java.util.Map;
 import java.util.zip.InflaterInputStream;
 
 /**
- * The catalogues asked after NetEase has nothing - KuGou first, then LrcLib.
+ * Online lyric catalogues - KuGou first, then LrcLib.
  *
- * NcmLyrics covers a song NetEase has and can be made to admit to. Two different things stop it,
- * and neither is rare. The catalogue itself is the first: NetEase is the whole Chinese
- * catalogue and a thin slice of everything else, so a western release routinely is not there at
- * all. Its search is the second, and the worse one - measured repeatedly on this device, being
- * searched too often is answered not with an error but with a page of plausible wrong songs,
- * and a song hidden that way looks exactly like a song that does not exist. NcmLyrics spends a
- * request proving which it is (see searchIsHonest) but it cannot make the answer appear.
+ *   KuGou    - a whole Chinese catalogue that hands over WORD timings: its KRC files time every
+ *              syllable, and carry the translation in the same file. Three requests and a
+ *              decryption; see krc().
+ *   LrcLib   - a community line-level catalogue, and the one that has the western releases.
+ *              Its /api/get is an exact matcher rather than a search: it either has the
+ *              recording or says so.
  *
- * So the answer to both is another catalogue. These two were picked for what they add rather
- * than for more of the same:
+ * Both are plain GETs with no key, no signature and no account. Order is by what an answer is
+ * worth: word timings beat line timings, so KuGou is asked first and LrcLib answers for what
+ * it does not have.
  *
- *   KuGou    - the other whole Chinese catalogue, and the only free one that hands over WORD
- *              timings: its KRC files time every syllable, and carry the translation in the
- *              same file. Three requests and a decryption; see krc().
- *   LrcLib   - a community line-level catalogue, and the one that has the western releases the
- *              other two do not. Its /api/get is an exact matcher rather than a search, which
- *              is the shape this file wants: it either has the recording or says so.
- *
- * Both are plain GETs with no key, no signature and no account, the same as NetEase's. Neither
- * needs anything installed on the phone, which is the whole point of this route: the lyric
- * provider modules cover more players than we ever will, and every one of them is another APK
- * the owner of the phone has to find, install, enable and scope.
- *
- * Order is by what an answer is worth, not by catalogue: word timings beat line timings, so
- * KuGou is asked first and LrcLib answers for what it does not have. Both are asked only after
- * NetEase and the AMLL database have come up empty, so a song that already works costs nothing.
- *
- * The matching is NcmLyrics' - its norm(), its name scoring, its duration windows. That is
- * deliberate: the rules there were each paid for by a song that got the wrong lyrics, and a
- * second matcher would have to be taught the same lessons one at a time.
+ * Matching uses LyricQuery's normalization and LyricMatch's scoring rules.
  */
 public final class WebLyrics {
 
@@ -96,11 +78,10 @@ public final class WebLyrics {
     }
 
     /**
-     * Cache, keyed the same way NcmLyrics' is and for the same reason.
+     * Cache, keyed by LyricQuery.Query.key().
      *
      * A song none of the catalogues has is looked up once and then costs nothing for the rest of
-     * its play. This route is the one where that matters most: it is the one that runs after two
-     * others have already failed, so its misses are the slowest thing the lyric view ever does.
+     * its play.
      */
     private static final int CACHE_MAX = 8;
     private static final Map<String, Found> CACHE =
@@ -121,12 +102,12 @@ public final class WebLyrics {
      * outcome. It is remembered as one only if somebody actually answered - a phone that was
      * offline for the length of a lookup has learnt nothing about the song.
      */
-    static Found load(NcmLyrics.Query q) {
+    static Found load(LyricQuery.Query q) {
         return load(q, true, true);
     }
 
     /** One or both of the two, for an order that puts KuGou somewhere other than last-but-one. */
-    static Found load(NcmLyrics.Query q, boolean kugou, boolean lrclib) {
+    static Found load(LyricQuery.Query q, boolean kugou, boolean lrclib) {
         if (q == null) {
             return null;
         }
@@ -232,7 +213,7 @@ public final class WebLyrics {
      * Measured 2026-09-22: 七里香 came back as hash 9218d81686c6ac681bc7ca621958ad6d, candidate
      * 139713786, 6169 characters of KRC, which is 38 lines with a time on every syllable.
      */
-    private static Found kugou(NcmLyrics.Query q, Ask ask) throws Exception {
+    private static Found kugou(LyricQuery.Query q, Ask ask) throws Exception {
         long started = android.os.SystemClock.uptimeMillis();
         // The song URI can carry the recording's own lyric ref ("id,accesskey"). It belongs to
         // this hash, so the candidate is downloaded directly instead of searching a catalogue
@@ -247,7 +228,7 @@ public final class WebLyrics {
                 }
             }
         }
-        String terms = NcmLyrics.terms(q);
+        String terms = terms(q);
         // 酷狗歌曲的 URI 自带 32 位 hash：它指向正在播放的录音本身，不需要再按歌名搜一次。
         String hash = q.kugouHash;
         if (hash == null || hash.isEmpty()) {
@@ -267,8 +248,7 @@ public final class WebLyrics {
             // The song search did not place the recording - it is a search, and it answers with
             // covers and remixes like every other one. The lyric service will take a name and a
             // length directly, and its candidates carry their own durations, so the same proof
-            // can be asked of them. Two ways in rather than one, for the same reason NcmLyrics
-            // has the album route: the expensive part is already spent by the time we get here.
+            // can be asked of them.
             Http.Reply by = ask.get(String.format(KG_BY_NAME, q.durationMs, enc(terms)));
             f = by.ok() ? download(by.body, q, false, ask) : null;
         }
@@ -286,7 +266,7 @@ public final class WebLyrics {
      * Which recording in a KuGou song search is the session's - or none of them. Scored by
      * LyricMatch, the rule every by-name source shares.
      */
-    private static String hashOf(String json, NcmLyrics.Query q) {
+    private static String hashOf(String json, LyricQuery.Query q) {
         org.json.JSONArray info;
         try {
             info = new org.json.JSONObject(json).getJSONObject("data").getJSONArray("info");
@@ -299,13 +279,13 @@ public final class WebLyrics {
             if (s == null) {
                 continue;
             }
-            String name = NcmLyrics.str(s, "songname");
-            String hash = NcmLyrics.str(s, "hash");
-            if (name == null || hash == null) {
+            String name = LyricQuery.str(s, "songname");
+            String hash = LyricQuery.str(s, "hash");
+            if (name.isEmpty() || hash.isEmpty()) {
                 continue;
             }
             cands.add(new LyricMatch.Candidate(hash, plain(name),
-                    plain(NcmLyrics.str(s, "singername")), plain(NcmLyrics.str(s, "album_name")),
+                    plain(LyricQuery.str(s, "singername")), plain(LyricQuery.str(s, "album_name")),
                     millis(s.optLong("duration", 0L)), null));
         }
         LyricMatch.Pick p = LyricMatch.best(cands, new LyricMatch.Wanted(q));
@@ -325,7 +305,7 @@ public final class WebLyrics {
      * are search results again, so each one has to carry a duration inside the window and a
      * title and artist that agree before it is worth a request.
      */
-    private static Found download(String json, NcmLyrics.Query q, boolean trusted, Ask ask) {
+    private static Found download(String json, LyricQuery.Query q, boolean trusted, Ask ask) {
         org.json.JSONArray cs;
         try {
             cs = new org.json.JSONObject(json).optJSONArray("candidates");
@@ -345,12 +325,12 @@ public final class WebLyrics {
             // The id is a number in this response and the key is a string, so neither can be
             // read the way every other field here is.
             long id = c.optLong("id", 0L);
-            String key = NcmLyrics.str(c, "accesskey");
-            if (id == 0L || key == null) {
+            String key = LyricQuery.str(c, "accesskey");
+            if (id == 0L || key.isEmpty()) {
                 continue;
             }
             if (!trusted && LyricMatch.score(new LyricMatch.Candidate(String.valueOf(id),
-                    NcmLyrics.str(c, "song"), NcmLyrics.str(c, "singer"), null,
+                    LyricQuery.str(c, "song"), LyricQuery.str(c, "singer"), null,
                     millis(c.optLong("duration", 0L)), null), w) < LyricMatch.PASS_SCORE) {
                 continue;
             }
@@ -383,7 +363,8 @@ public final class WebLyrics {
     /** The base64 payload out of a download response. */
     private static String contentOf(String json) {
         try {
-            return NcmLyrics.str(new org.json.JSONObject(json), "content");
+            String s = LyricQuery.str(new org.json.JSONObject(json), "content");
+            return s.isEmpty() ? null : s;
         } catch (Throwable t) {
             return null;
         }
@@ -470,12 +451,12 @@ public final class WebLyrics {
      * is missing or written differently, or a duration a few seconds from theirs. Its results
      * carry durations, so the same window applies.
      */
-    private static Found lrclib(NcmLyrics.Query q, Ask ask) throws Exception {
+    private static Found lrclib(LyricQuery.Query q, Ask ask) throws Exception {
         if (q.title.isEmpty() || q.durationMs <= 0) {
             return null;
         }
         long started = android.os.SystemClock.uptimeMillis();
-        String artist = NcmLyrics.firstArtist(q.artist);
+        String artist = firstArtist(q.artist);
         Http.Reply got = ask.get(String.format(LL_GET, enc(q.title), enc(artist),
                 enc(q.album), Math.round(q.durationMs / 1000.0)));
         Found f = got.ok() ? synced(got.body, "exact") : null;
@@ -491,7 +472,7 @@ public final class WebLyrics {
     }
 
     /** Which of a search's results is the session's recording - or none of them. */
-    private static Found search(String json, NcmLyrics.Query q) {
+    private static Found search(String json, LyricQuery.Query q) {
         org.json.JSONArray tracks;
         try {
             tracks = new org.json.JSONArray(json);
@@ -507,8 +488,8 @@ public final class WebLyrics {
                 continue;
             }
             int score = LyricMatch.score(new LyricMatch.Candidate(String.valueOf(o.optLong("id")),
-                    NcmLyrics.str(o, "trackName"), NcmLyrics.str(o, "artistName"),
-                    NcmLyrics.str(o, "albumName"), millis(Math.round(o.optDouble("duration", 0))),
+                    LyricQuery.str(o, "trackName"), LyricQuery.str(o, "artistName"),
+                    LyricQuery.str(o, "albumName"), millis(Math.round(o.optDouble("duration", 0))),
                     null), w);
             if (score < LyricMatch.PASS_SCORE || score <= bestScore) {
                 continue;
@@ -541,8 +522,8 @@ public final class WebLyrics {
         if (o.optBoolean("instrumental", false)) {
             return null;
         }
-        String body = NcmLyrics.str(o, "syncedLyrics");
-        if (body == null || !body.contains("[")) {
+        String body = LyricQuery.str(o, "syncedLyrics");
+        if (body.isEmpty() || !body.contains("[")) {
             // plainLyrics is untimed, and this view follows the singing.
             return null;
         }
@@ -585,14 +566,42 @@ public final class WebLyrics {
         return URLEncoder.encode(s == null ? "" : s, "UTF-8").replace("+", "%20");
     }
 
+    private static String firstArtist(String artist) {
+        if (artist == null) {
+            return "";
+        }
+        String s = artist.trim();
+        if (s.isEmpty()) {
+            return "";
+        }
+        for (String part : LyricMatch.splitArtists(s)) {
+            String trimmed = part.trim();
+            if (!trimmed.isEmpty()) {
+                return trimmed;
+            }
+        }
+        return s;
+    }
+
+    private static String terms(LyricQuery.Query q) {
+        if (q == null) {
+            return "";
+        }
+        String title = q.title == null ? "" : q.title.trim();
+        String artist = firstArtist(q.artist);
+        if (title.isEmpty()) {
+            return artist;
+        }
+        if (artist.isEmpty()) {
+            return title;
+        }
+        return title + ' ' + artist;
+    }
+
     /**
      * Diagnostics: what these two make of a session's metadata, without touching the view.
-     *
-     * The same shape as NcmLyrics.describe and printed under it by the same probe, because the
-     * question they answer together is one question - "this song got no lyrics, why" - and the
-     * answer is which of the three catalogues was asked and what each one said.
      */
-    public static String describe(NcmLyrics.Query q) {
+    public static String describe(LyricQuery.Query q) {
         if (q == null) {
             return "nothing to search for";
         }

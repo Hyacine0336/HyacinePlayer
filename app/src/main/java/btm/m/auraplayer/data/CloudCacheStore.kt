@@ -10,7 +10,7 @@ import kotlinx.coroutines.withContext
 enum class CloudCacheCategory { ARTWORK, METADATA, PLAYBACK_AUDIO }
 
 /** Only generated data is cleared; account, playlists, downloaded audio and settings stay intact. */
-class CloudCacheStore(private val context: Context, private val api: NeteaseApi) {
+class CloudCacheStore(private val context: Context) {
     private val thumbnailCache get() = (context.applicationContext as? AuraApplication)?.localArtworkThumbnailCache
 
     suspend fun sizes(): Map<CloudCacheCategory, Long> = withContext(Dispatchers.IO) {
@@ -34,7 +34,7 @@ class CloudCacheStore(private val context: Context, private val api: NeteaseApi)
             loader.memoryCache?.clear()
         }
         if (CloudCacheCategory.METADATA in categories) {
-            api.clearMetadataCache()
+            context.cacheDir.resolve("cloud-metadata").listFiles().orEmpty().filter { it.isFile }.forEach { it.delete() }
             context.cacheDir.resolve("cloud-lyrics").listFiles().orEmpty().filter { it.isFile }.forEach { it.delete() }
         }
         if (CloudCacheCategory.PLAYBACK_AUDIO in categories) PlaybackAudioCache.clear(context)

@@ -6,9 +6,7 @@ import android.net.Uri
 import android.provider.MediaStore
 import btm.m.auraplayer.data.Song
 import btm.m.auraplayer.data.isKugou
-import btm.m.auraplayer.data.isQq
 import btm.m.auraplayer.data.kugouHash
-import btm.m.auraplayer.data.netease
 import btm.m.auraplayer.playback.LyricTranslationSource
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
@@ -84,8 +82,6 @@ class LyricsRepository(
 
     private fun LyricsMatchSource.toOnlineSource(): OnlineLyrics.Src? = when (this) {
         LyricsMatchSource.AUTO -> null
-        LyricsMatchSource.QQ -> OnlineLyrics.Src.QQ
-        LyricsMatchSource.NETEASE -> OnlineLyrics.Src.NETEASE
         LyricsMatchSource.KUGOU -> OnlineLyrics.Src.KUGOU
         LyricsMatchSource.KUWO -> OnlineLyrics.Src.KUWO
         LyricsMatchSource.LRCLIB -> OnlineLyrics.Src.LRCLIB
@@ -233,44 +229,16 @@ class LyricsRepository(
                     answers.trySend(Answer(rank, rows, exact))
                 }
             }
-            val neteaseSong = song.netease
-            val pkg = when {
-                neteaseSong -> "com.netease.cloudmusic"
-                song.isKugou -> "com.kugou.android"
-                else -> "btm.m.auraplayer"
-            }
+            val pkg = if (song.isKugou) "com.kugou.android" else "btm.m.auraplayer"
             val order = OnlineLyrics.order(pkg)
-            if (neteaseSong) {
-                // Catalog id first, then the community TTML keyed by the same id, and only then
-                // another catalogue by name. The official lyric carries the catalogue's own
-                // recording and timings; a community deck is a transcription and must not be
-                // allowed to outrank it.
-                request(0, true) {
-                    NcmLyrics.lyricsOf(song.id.toString(), android.os.SystemClock.uptimeMillis())?.let {
+            order.take(2).forEachIndexed { index, source ->
+                // A 酷狗 song knows its own recording's hash: ask that catalogue by hash
+                // first rather than letting a same-name cover win a name search.
+                val ownCatalogue = source == OnlineLyrics.Src.KUGOU && song.isKugou && query.kugouHash != null
+                request(if (ownCatalogue) 0 else index + 1, ownCatalogue) {
+                    OnlineLyrics.ask(source, query)?.let {
                         parseChecked(song, it.body, it.translation, it.roma)
                     }.orEmpty()
-                }
-                listOf(
-                    "https://raw.githubusercontent.com/amll-dev/amll-ttml-db/main/ncm-lyrics/${song.id}.ttml",
-                    "https://cdn.jsdelivr.net/gh/amll-dev/amll-ttml-db@main/ncm-lyrics/${song.id}.ttml",
-                ).forEach { url -> request(1, true) { parseChecked(song, Http.get(url, "AuraTtml").body) } }
-                request(1, true) { parseChecked(song, TtmlHub.lookup(context, "ncm-lyrics", song.id.toString()).orEmpty().ifBlank { null }) }
-                request(2, false) {
-                    OnlineLyrics.ask(OnlineLyrics.Src.QQ, query)?.let {
-                        parseChecked(song, it.body, it.translation, it.roma)
-                    }.orEmpty()
-                }
-            } else {
-                order.take(2).forEachIndexed { index, source ->
-                    // A QQ/酷狗 song knows its own recording's id/hash: ask that catalogue by id
-                    // first rather than letting a same-name cover win a name search.
-                    val ownCatalogue = (source == OnlineLyrics.Src.QQ && song.isQq && query.qqId != null) ||
-                        (source == OnlineLyrics.Src.KUGOU && song.isKugou && query.kugouHash != null)
-                    request(if (ownCatalogue) 0 else index + 1, ownCatalogue) {
-                        OnlineLyrics.ask(source, query)?.let {
-                            parseChecked(song, it.body, it.translation, it.roma)
-                        }.orEmpty()
-                    }
                 }
             }
             var rank = if (own.isEmpty() || !preferEmbedded) Int.MAX_VALUE else -1
@@ -373,13 +341,12 @@ class LyricsRepository(
     }
 
     /** The cleaned search query plus whatever exact recording ids the player already knows. */
-    private fun songQuery(song: Song): NcmLyrics.Query? {
-        val qqId = if (song.isQq) song.id.takeIf { it > 0L }?.toString() else null
+    private fun songQuery(song: Song): LyricQuery.Query? {
         val kugou = if (song.isKugou) song.kugouHash.takeIf { it.isNotBlank() } else null
         val kugouRef = if (song.isKugou) {
             runCatching { Uri.parse(song.uri).getQueryParameter("lyricRef") }.getOrNull()?.takeIf { it.isNotBlank() }
         } else null
-        return NcmLyrics.build(song.title, song.artist, song.album, song.duration, qqId, kugou, kugouRef)
+        return LyricQuery.build(song.title, song.artist, song.album, song.duration, kugou, kugouRef)
     }
 
     /** Parse a source's body only when it still belongs to this recording. */

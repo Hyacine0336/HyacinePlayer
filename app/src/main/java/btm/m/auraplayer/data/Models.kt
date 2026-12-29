@@ -28,11 +28,10 @@ data class Song(
 ) {
     /**
      * 队列/收藏/播放记录里的稳定主键。
-     * 网易云历史数据没有 provider（空串），QQ 用数字 songmid，酷狗用 32 位 hash。
+     * 酷狗用 32 位 hash。
      */
     val key: String get() = when {
         !cloud -> "local:$uri"
-        provider == PROVIDER_QQ -> "cloud:qq:$id"
         provider == PROVIDER_KUGOU -> "cloud:kugou:" + uri.substringAfterLast('/').substringBefore('?')
         else -> "cloud:$id"
     }
@@ -44,6 +43,8 @@ data class MusicDirectory(val title: String, val collections: List<MusicCollecti
 
 data class CloudPlaylist(val id: Long, val name: String, val count: Int, val artwork: String, val specialType: Int = 0, val creatorId: Long = 0, val provider: String = "", val remoteId: String = "")
 data class CloudAccount(val userId: Long, val nickname: String, val avatar: String)
+data class NeteaseChartTrackPreview(val title: String, val artist: String)
+
 data class CloudVipInfo(
     val label: String = "",
     val level: Int = 0,
@@ -78,7 +79,7 @@ data class CloudPurchasedAlbum(
 }
 data class CloudFollow(val userId: Long, val nickname: String, val avatar: String, val signature: String)
 
-/** Server supplied NetEase home recommendation item; never backed by the user's playlists. */
+/** Server supplied home recommendation item; never backed by the user's playlists. */
 data class CloudHomeItem(
     val id: Long,
     val title: String,
@@ -115,7 +116,7 @@ object LibraryFilter {
 
 enum class SearchCategory(val apiType: Int) { ALL(0), SONG(1), ALBUM(10), ARTIST(100), LYRICS(1006), VOICE(2000), BLOG(1009) }
 data class MusicSearchRequest(val query: String = "", val cloud: Boolean = false, val category: SearchCategory = SearchCategory.ALL,
-                              val source: String = "netease", val revision: Int = 0)
+                              val source: String = PROVIDER_KUGOU, val revision: Int = 0)
 data class MusicSearchHit(val id: Long, val kind: SearchCategory, val title: String, val subtitle: String,
                           val artwork: String = "", val song: Song? = null, val artistId: Long = 0, val cloud: Boolean = true) {
     val key: String get() = "${if (cloud) "cloud" else "local:${song?.volume.orEmpty()}"}:${kind.name}:$id"

@@ -158,7 +158,7 @@ class ArtistReleaseClassifierTest {
         val neteaseSingle = album(title = "Lead", count = 2, type = "专辑")
         assertEquals(ArtistReleaseCategory.SINGLE_OR_EP, classifyArtistRelease(neteaseSingle).category)
 
-        val qqAlbum = album(title = "Full LP", count = 11, type = "Single", provider = PROVIDER_QQ)
-        assertEquals(ArtistReleaseCategory.ALBUM, classifyArtistRelease(qqAlbum).category)
+        val kugouAlbum = album(title = "Full LP", count = 11, type = "Single", provider = PROVIDER_KUGOU)
+        assertEquals(ArtistReleaseCategory.ALBUM, classifyArtistRelease(kugouAlbum).category)
     }
 }

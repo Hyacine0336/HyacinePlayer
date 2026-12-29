@@ -188,7 +188,7 @@ internal fun TagEditorPage(model: AuraViewModel, song: Song, back: () -> Unit, i
                 SeamlessCard(Modifier.fillMaxWidth(), cornerRadius = 22.5.dp, insideMargin = PaddingValues(0.dp)) {
                     Preference(
                         title = tr("tag_fetch_online", "从互联网获取歌曲信息"),
-                        summary = tr("tag_fetch_online_summary", "从网易云音乐、Apple Music、QQ音乐、酷狗音乐等匹配封面与标签"),
+                        summary = tr("tag_fetch_online_summary", "从 Apple Music、酷狗音乐等匹配封面与标签"),
                         enabled = draft != null && !busy && !loading && !selectingCover,
                     ) {
                         onlineSearchOpen = true

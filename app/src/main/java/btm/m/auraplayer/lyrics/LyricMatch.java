@@ -17,8 +17,7 @@ import java.util.Locale;
 /**
  * Which of a catalogue's search results is the session's song - one rule for every catalogue.
  *
- * Every by-name source used to carry a matcher of its own, and they drifted: NetEase and KuGou
- * gated on a duration window and ranked the rest, QQ and Kuwo had none. This is HyperLyrics
+ * Every by-name source used to carry a matcher of its own, and they drifted. This is HyperLyrics
  * Enhanced's, so that the two modules agree on what a match is when they run side by side, and
  * it scores rather than gates:
  *
@@ -91,15 +90,14 @@ final class LyricMatch {
         /** Credited names, not counting the aliases added to artists. */
         private final int credits;
 
-        Wanted(NcmLyrics.Query q) {
+        Wanted(LyricQuery.Query q) {
             title = clean(q.title);
             artists = new ArrayList<>();
             int n = 0;
             for (String a : splitArtists(q.artist)) {
                 if (!clean(a).isEmpty()) n++;
                 artists.add(clean(a));
-                // Either of QQ's two names for a singer is them: NetEase credits あいみょん,
-                // QQ 爱缪 (TrackName.aliased).
+                // Either alias for a singer is accepted (TrackName.aliased).
                 String[] alias = TrackName.aliased(a);
                 if (alias != null) artists.add(clean(alias[1]));
             }
@@ -200,7 +198,7 @@ final class LyricMatch {
     static String clean(String input) {
         if (input == null) return "";
         String s = BRACKETS.matcher(input).replaceAll("").trim().toLowerCase(Locale.ROOT);
-        return SPACE.matcher(NcmLyrics.folded(s)).replaceAll("");
+        return SPACE.matcher(LyricQuery.folded(s)).replaceAll("");
     }
 
     /** The album the same way, but word boundaries kept until the scoring strips suffixes. */
@@ -208,7 +206,7 @@ final class LyricMatch {
         if (input == null) return "";
         String s = Normalizer.normalize(input, Normalizer.Form.NFKC);
         s = BRACKETS.matcher(s).replaceAll("").trim().toLowerCase(Locale.ROOT);
-        return SPACE.matcher(NcmLyrics.folded(s)).replaceAll(" ").trim();
+        return SPACE.matcher(LyricQuery.folded(s)).replaceAll(" ").trim();
     }
 
     private static int albumScore(String local, String remote) {

@@ -34,7 +34,7 @@ final class KuwoLyrics {
     private static final String OPEN_LYRIC_URL = "https://www.kuwo.cn/openapi/v1/www/lyric/getlyric";
     private static final String LRCX_URL = "https://newlyric.kuwo.cn/newlyric.lrc";
 
-    /** What came back for one song - the same shape as QQ's. */
+    /** What came back for one song - shared across lyric providers. */
     static final class Found {
         final String id;
         final String body;
@@ -61,7 +61,7 @@ final class KuwoLyrics {
                 }
             };
 
-    static Found load(NcmLyrics.Query q) {
+    static Found load(LyricQuery.Query q) {
         if (q == null || q.title.isEmpty()) return null;
         String key = q.key();
         synchronized (CACHE) {
@@ -84,7 +84,7 @@ final class KuwoLyrics {
         return got;
     }
 
-    private static Found fetch(NcmLyrics.Query q, boolean[] answered) throws Exception {
+    private static Found fetch(LyricQuery.Query q, boolean[] answered) throws Exception {
         long started = android.os.SystemClock.uptimeMillis();
         LyricMatch.Wanted w = new LyricMatch.Wanted(q);
         LyricMatch.Pick p = LyricMatch.best(search(q.title + ' ' + q.artist, answered), w);
@@ -126,8 +126,8 @@ final class KuwoLyrics {
             if (o == null) continue;
             long rid = o.optLong("rid", 0L);
             if (rid <= 0L) continue;
-            out.add(new LyricMatch.Candidate(String.valueOf(rid), NcmLyrics.str(o, "name"),
-                    NcmLyrics.str(o, "artist"), NcmLyrics.str(o, "album"),
+            out.add(new LyricMatch.Candidate(String.valueOf(rid), LyricQuery.str(o, "name"),
+                    LyricQuery.str(o, "artist"), LyricQuery.str(o, "album"),
                     Math.max(0L, o.optLong("duration", 0L)) * 1000L, null));
         }
         return out;

@@ -56,10 +56,14 @@ object MusicDownloads {
             artists = btm.m.auraplayer.data.decodeSongArtists(info.optString("artists"))), info.optString("quality"), publishedUri)
     }
     fun enqueue(context: Context, song: Song, source: DownloadSource): Long {
-        val cacheKey = PlaybackAudioCache.key(context, song.id, source.quality)
+        val cacheKey = btm.m.auraplayer.playback.playbackAudioCacheKey(
+            provider = "kugou",
+            trackId = song.uri.substringAfterLast('/').substringBefore('?'),
+            quality = source.quality.level,
+        )
         val cachedId = -(System.currentTimeMillis() * 1000L + (cachedDownloadIds.incrementAndGet() % 1000L))
         val cached = File(context.cacheDir, "download-cache-$cachedId.source")
-        if (PlaybackAudioCache.copyIfFullyCached(context, cacheKey, cached)) {
+        if (cacheKey != null && PlaybackAudioCache.copyIfFullyCached(context, cacheKey, cached)) {
             val record = downloadRecord(song, source, cached.name, cachedSource = cached.absolutePath)
             check(prefs(context).edit().putString("$cachedId", record.toString()).commit())
             schedule(context, cachedId)

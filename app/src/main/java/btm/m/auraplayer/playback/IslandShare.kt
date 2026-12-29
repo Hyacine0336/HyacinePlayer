@@ -40,14 +40,12 @@ internal object IslandShare {
         extras.putString(EXTRA_ISLAND_MEDIA, island.toString())
     }
 
-    /** 三音源各自的歌曲分享页；本地/未知 scheme 返回 null。 */
+    /** 酷狗歌曲分享页；本地/未知 scheme 返回 null。 */
     fun shareLink(item: MediaItem): String? {
         val uri = item.localConfiguration?.uri ?: return null
         if (uri.scheme != "aura") return null
         val id = uri.lastPathSegment?.takeIf { it.isNotBlank() } ?: return null
         return when (uri.host) {
-            "netease" -> "https://music.163.com/song?id=$id"
-            "qqmusic" -> "https://y.qq.com/n/ryqq/songDetail/$id"
             "kugou" -> {
                 val aid = uri.getQueryParameter("albumAudioId").orEmpty()
                 if (aid.isNotBlank()) "https://www.kugou.com/song/#hash=$id&album_audio_id=$aid"

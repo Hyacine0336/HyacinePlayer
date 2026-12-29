@@ -60,7 +60,6 @@ import btm.m.auraplayer.R
 import btm.m.auraplayer.audio.usb.UsbExclusiveStatus
 import btm.m.auraplayer.data.AppleMusicMotionCoverManager
 import btm.m.auraplayer.data.isKugou
-import btm.m.auraplayer.data.isQq
 import btm.m.auraplayer.data.kugouArtworkAt
 import btm.m.auraplayer.lyrics.PlayerLyricView
 import btm.m.auraplayer.lyrics.rememberSpatialGyroTilt
@@ -3807,7 +3806,7 @@ internal fun PlayerProgressSection(
                         .padding(horizontal = if (badgeBg != null) 11.dp else 7.dp, vertical = 2.dp),
                 ) {
                     Text(
-                        usbExclusivePrefix + qualityName(actualQuality ?: model.quality, song.isQq, song.isKugou),
+                        usbExclusivePrefix + qualityName(actualQuality ?: model.quality, false, song.isKugou),
                         color = badgeFg,
                         fontSize = 11.sp,
                         lineHeight = 13.sp,
@@ -5277,26 +5276,12 @@ private fun Speaker(
 }
 
 internal fun qualityName(value: StreamQuality, isQq: Boolean = false, isKugou: Boolean = false): String = if (isKugou) {
-    // 酷狗官方叫「标准 / 高品 / 无损」，别套用网易云的「极高」，否则设置页和播放页两套叫法。
     when (value) {
         StreamQuality.STANDARD -> tr("quality_standard", "标准")
         StreamQuality.HIGHER, StreamQuality.HIGH -> tr("kugou_quality_high", "高品")
         StreamQuality.LOSSLESS -> tr("kugou_quality_lossless", "无损")
         StreamQuality.HIRES -> tr("quality_hires", "Hi-Res")
         else -> tr("quality_standard", "标准")
-    }
-} else if (isQq) {
-    when (value) {
-        StreamQuality.STANDARD -> tr("quality_standard", "标准")
-        StreamQuality.HIGHER -> tr("quality_higher", "较高")
-        StreamQuality.HIGH -> tr("qq_quality_high", "HQ 高品质")
-        StreamQuality.LOSSLESS -> tr("qq_quality_lossless", "SQ 无损品质")
-        StreamQuality.HIRES -> tr("quality_hires", "Hi-Res")
-        StreamQuality.SPATIAL -> tr("qq_quality_spatial", "臻品音质")
-        StreamQuality.SURROUND -> tr("quality_surround", "沉浸环绕声")
-        StreamQuality.DOLBY -> tr("quality_dolby", "杜比全景声")
-        StreamQuality.VIVID -> tr("qq_quality_vivid", "臻品全景声")
-        StreamQuality.MASTER -> tr("qq_quality_master", "臻品母带")
     }
 } else {
     when (value) {

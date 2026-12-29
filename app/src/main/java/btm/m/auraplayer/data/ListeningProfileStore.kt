@@ -15,17 +15,22 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.TemporalAdjusters
 import java.util.UUID
-import kotlin.math.abs
 import kotlin.math.ceil
+
+enum class ListenTimeSlot {
+    MORNING,
+    AFTERNOON,
+    EVENING,
+    LATE_NIGHT,
+    NONE,
+}
 
 enum class ListeningSource(val key: String) {
     LOCAL("local"),
-    KUGOU("kugou"),
-    NETEASE("netease"),
-    QQ(PROVIDER_QQ);
+    KUGOU("kugou");
 
     companion object {
-        val ALL_SET: Set<ListeningSource> = linkedSetOf(LOCAL, NETEASE, QQ, KUGOU)
+        val ALL_SET: Set<ListeningSource> = linkedSetOf(LOCAL, KUGOU)
 
         fun fromKey(raw: String?): ListeningSource? = entries.firstOrNull { it.key == raw }
     }
@@ -76,7 +81,6 @@ data class ListeningProfileRecord(
         cloud = source != ListeningSource.LOCAL,
         provider = when (source) {
             ListeningSource.KUGOU -> PROVIDER_KUGOU
-            ListeningSource.QQ -> PROVIDER_QQ
             else -> ""
         },
         albumRemoteId = albumRemoteId,
@@ -84,7 +88,7 @@ data class ListeningProfileRecord(
 }
 
 /**
- * Unified local listening log covering Local, NetEase Cloud Music, and QQ Music playback
+ * Unified local listening log covering Local and Kugou playback
  * sessions inside Aura Player.
  */
 class ListeningProfileStore(private val storageFile: File) {
@@ -275,7 +279,6 @@ internal object ListeningProfileAggregator {
 
     fun aggregate(
         profileRecords: List<ListeningProfileRecord>,
-        neteaseRecords: List<NeteaseListenRecord>,
         localSongs: List<Song>,
         history: LibraryHistory,
         period: ArchivePeriod,
@@ -305,52 +308,17 @@ internal object ListeningProfileAggregator {
         }
 
         // 1. Collect unified timestamped records from ListeningProfileStore
-        val merged = ArrayList<ListeningProfileRecord>(profileRecords.size + neteaseRecords.size)
-        val trackedNeteaseTimes = HashMap<Long, MutableList<Long>>()
+        val merged = ArrayList<ListeningProfileRecord>(profileRecords.size)
         val trackedLocalCounts = HashMap<String, Int>()
         for (record in profileRecords) {
-            // 早期版本把酷狗播放记到了 NETEASE 名下，切到 KUGOU 后把这类记录一并算进来，历史时长不断档。
-            val effectiveSource = if (record.source == ListeningSource.NETEASE && ListeningSource.KUGOU in activeSources && ListeningSource.NETEASE !in activeSources) {
-                ListeningSource.KUGOU
-            } else {
-                record.source
-            }
-            if (effectiveSource !in activeSources) continue
-            merged += if (effectiveSource != record.source) record.copy(source = effectiveSource) else record
-            if (record.source == ListeningSource.NETEASE && record.songId > 0L) {
-                trackedNeteaseTimes.getOrPut(record.songId) { mutableListOf() }.add(record.timestampMs)
-            } else if (record.source == ListeningSource.LOCAL) {
+            if (record.source !in activeSources) continue
+            merged += record
+            if (record.source == ListeningSource.LOCAL) {
                 trackedLocalCounts[record.songKey] = (trackedLocalCounts[record.songKey] ?: 0) + 1
             }
         }
 
-        // 2. Merge legacy NeteaseListenStore records not yet in ListeningProfileStore
-        if (ListeningSource.NETEASE in activeSources) {
-            for (nr in neteaseRecords) {
-                val existingTimes = trackedNeteaseTimes[nr.songId]
-                val duplicated = existingTimes?.any { abs(it - nr.timestampMs) <= 5_000L } == true
-                if (duplicated) continue
-                merged += ListeningProfileRecord(
-                    id = "ne:${nr.id}",
-                    source = ListeningSource.NETEASE,
-                    songKey = "cloud:${nr.songId}",
-                    songId = nr.songId,
-                    title = nr.title,
-                    artist = nr.artist,
-                    album = nr.album,
-                    albumId = nr.albumId,
-                    artistId = nr.artistId,
-                    albumRemoteId = "",
-                    artwork = nr.artwork,
-                    uri = "aura://netease/${nr.songId}",
-                    durationSec = nr.durationSec,
-                    playedSec = nr.playedSec,
-                    timestampMs = nr.timestampMs,
-                )
-            }
-        }
-
-        // 3. Backfill pre-existing Local LibraryHistory stats so existing users immediately see data
+        // 2. Backfill pre-existing Local LibraryHistory stats so existing users immediately see data
         val localSongsByKey = localSongs.associateBy { it.key }
         val backfillSongStats = LinkedHashMap<String, Pair<Song, Int>>()
         if (ListeningSource.LOCAL in activeSources) {
@@ -479,8 +447,6 @@ internal object ListeningProfileAggregator {
                 val albumKey = when {
                     record.source == ListeningSource.LOCAL && resolvedSong.albumId > 0L ->
                         "local:${resolvedSong.volume}:${resolvedSong.albumId}"
-                    record.source == ListeningSource.QQ && resolvedSong.albumRemoteId.isNotBlank() ->
-                        "qq:${resolvedSong.albumRemoteId}"
                     resolvedSong.albumId > 0L ->
                         "${record.source.key}:${resolvedSong.albumId}"
                     else ->

@@ -73,18 +73,10 @@ fun SongCreditsPage(
 
     val navigationSong = remember(songKey, seedSong, activeData) {
         seedSong ?: run {
-            val provider = when {
-                songKey.startsWith("cloud:qq:") -> btm.m.auraplayer.data.PROVIDER_QQ
-                songKey.startsWith("cloud:kugou:") -> btm.m.auraplayer.data.PROVIDER_KUGOU
-                else -> ""
-            }
+            val provider = btm.m.auraplayer.data.PROVIDER_KUGOU
             val leaf = songKey.substringAfterLast(':')
             val id = leaf.toLongOrNull() ?: 0L
-            val uri = when (provider) {
-                btm.m.auraplayer.data.PROVIDER_QQ -> "aura://qqmusic/$leaf"
-                btm.m.auraplayer.data.PROVIDER_KUGOU -> "aura://kugou/$leaf"
-                else -> "aura://netease/$id"
-            }
+            val uri = "aura://kugou/$leaf"
             Song(
                 id = id,
                 title = displayTitle,

@@ -282,11 +282,7 @@ fun Artwork(
 private fun durationText(ms: Long): String = "${ms / 60000}:${(ms / 1000 % 60).toString().padStart(2, '0')}"
 
 internal fun Song.shouldShowVipBadge(settings: btm.m.auraplayer.data.Appearance): Boolean =
-    cloud && vip && when (provider) {
-        btm.m.auraplayer.data.PROVIDER_QQ -> settings.qqShowVipBadge
-        btm.m.auraplayer.data.PROVIDER_KUGOU -> settings.kugouShowVipBadge
-        else -> settings.neteaseShowVipBadge
-    }
+    cloud && vip && provider == btm.m.auraplayer.data.PROVIDER_KUGOU && settings.kugouShowVipBadge
 
 @Composable
 internal fun SongVipBadge(
@@ -791,7 +787,7 @@ internal fun DownloadedMusicPage(model: AuraViewModel, padding: PaddingValues) {
     val columns = LocalAuraLayout.current.listColumns
     LaunchedEffect(Unit) { model.refreshDownloadedSongs() }
     WheelLazyColumn(pageContentModifier(), contentPadding = padding) {
-        if (songs.isEmpty()) item { EmptyState(tr("no_downloaded_music", "暂无已下载的音乐"), tr("downloaded_music_hint", "下载完成的网易云音乐会出现在这里")) }
+        if (songs.isEmpty()) item { EmptyState(tr("no_downloaded_music", "暂无已下载的音乐"), tr("downloaded_music_hint", "下载完成的音乐会出现在这里")) }
         songRows(songs, model, columns)
     }
 }
@@ -1407,7 +1403,7 @@ internal fun CollectionPage(
             model.refreshCloudContent(c)
         }
     }
-    LaunchedEffect(seamlessSettled, cloud, searchActive, cloud?.songs?.size, cloud?.loading, cloud?.hasMore, cloud?.failed, model.account != null) {
+    LaunchedEffect(seamlessSettled, cloud, searchActive, cloud?.songs?.size, cloud?.loading, cloud?.hasMore, cloud?.failed) {
         if (!seamlessSettled) return@LaunchedEffect
         delay(200)
         if (cloud != null && shouldAutoLoadRemainingPlaylistTracks(
@@ -1415,10 +1411,7 @@ internal fun CollectionPage(
                 hasMore = cloud.hasMore,
                 loading = cloud.loading,
                 failed = cloud.failed,
-                accountRequiredMissing = cloud.source == "playlist" &&
-                    cloud.playlist.provider != PROVIDER_QQ &&
-                    cloud.playlist.provider != PROVIDER_KUGOU &&
-                    model.account == null,
+                accountRequiredMissing = false,
             )
         ) {
             model.loadMoreCloudSongsFor(cloud)
@@ -1437,7 +1430,7 @@ internal fun CollectionPage(
         providedFilteredTracks ?: filterPlaylistSongs(tracks, searchQuery)
     }
     val isLocalUserPlaylist = localPlaylist != null
-    val isOwnedCloudPlaylist = model.isOwnedNeteasePlaylist(cloud)
+    val isOwnedCloudPlaylist = false
     // 酷狗的他人歌单才给「收藏歌单」按钮；自己的和「我喜欢」都不需要。
     val kugouCollectable = cloud?.playlist?.takeIf {
         it.provider == PROVIDER_KUGOU && it.specialType != 5 && !model.isKugouOwned(it) && it.remoteId.count { c -> c == '_' } >= 3
@@ -1660,7 +1653,7 @@ internal fun CollectionPage(
                     snapshotFlow { model.cloudCollection?.loading == true }.first { !it }
                 }
                 collection.key == "cloud:daily" -> {
-                    model.refreshCloudDailyCollectionNow()
+                    model.refreshKugouHome()
                 }
                 else -> {
                     model.refreshLibrary()
@@ -1745,16 +1738,7 @@ internal fun CollectionPage(
                 )
                 }
             }
-            val uploadProgress = model.neteaseCloudUploadProgress.takeIf { cloud?.source == NETEASE_CLOUD_DRIVE_SOURCE }
-            if (uploadProgress != null) item("cloud_upload_progress") {
-                Text(
-                    tr("netease_cloud_upload_progress", "正在上传第 %1\$d 首，共 %2\$d 首")
-                        .format(uploadProgress.first, uploadProgress.second),
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = pageMargin, vertical = 12.dp),
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
-            }
-            if (displayTracks.isEmpty() && uploadProgress == null && (cloud == null || !cloud.loading && !cloud.failed && !cloud.hasMore)) item {
+            if (displayTracks.isEmpty() && (cloud == null || !cloud.loading && !cloud.failed && !cloud.hasMore)) item {
                 Box(Modifier.padding(horizontal = pageMargin)) { EmptyState(tr("no_songs", "没有找到歌曲")) }
             }
             if (listeningRank) {

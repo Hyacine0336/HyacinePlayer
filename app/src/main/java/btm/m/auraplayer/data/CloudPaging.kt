@@ -5,8 +5,6 @@ import kotlinx.coroutines.Job
 
 data class CloudPage<T>(val items: List<T>, val nextOffset: Int, val hasMore: Boolean, val total: Int? = null)
 
-internal const val NETEASE_CLOUD_DRIVE_SOURCE = "netease_cloud_drive"
-
 /** Shared by the visible collection and its playback queue, including after the page is closed. */
 class CloudPlaylistContent(playlist: CloudPlaylist, val source: String = "playlist", val remoteId: String = "") {
     /** 歌单元信息；收藏/取消收藏后同步 count，避免再进页面时因计数不一致被当成过期缓存扔掉。 */

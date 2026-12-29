@@ -278,7 +278,6 @@ internal fun HomeListeningSidebarOverlay(
     }
 
     val profileRev = model.app.listeningProfileStore.revision
-    val neteaseRev = model.app.neteaseListenStore.revision
     val historyRev = model.history.revision
     val allTimeLabel = tr("sidebar_date_all_time", "全部记录")
 
@@ -304,21 +303,17 @@ internal fun HomeListeningSidebarOverlay(
         selectedPeriod,
         effectiveSources,
         profileRev,
-        neteaseRev,
         historyRev,
         model.songs.size,
-        model.account?.userId,
         config.topSongsLimit,
         config.topAlbumsLimit,
         allTimeLabel,
     ) {
         if (!mounted) return@LaunchedEffect
-        val userId = model.account?.userId ?: 0L
         val localSongsSnapshot = model.songs
         snapshot = withContext(Dispatchers.IO) {
             ListeningProfileAggregator.aggregate(
                 profileRecords = model.app.listeningProfileStore.allRecords(),
-                neteaseRecords = model.app.neteaseListenStore.allForUser(userId),
                 localSongs = localSongsSnapshot,
                 history = model.history,
                 period = selectedPeriod,
@@ -513,43 +508,21 @@ internal fun HomeListeningSidebarOverlay(
             val avatarUri = remember(
                 settings.localAvatarPath,
                 settings.cloudDisabled,
-                settings.kugouOnly,
-                model.account?.avatar,
-                model.qqAccount?.avatar,
                 model.kugouAccount?.avatar,
-                model.kugouNickname,
             ) {
                 settings.localAvatarPath.ifBlank {
-                    if (!settings.cloudDisabled) {
-                        if (settings.kugouOnly) {
-                            model.kugouAccount?.avatar.orEmpty()
-                        } else {
-                            model.account?.avatar.orEmpty()
-                                .ifBlank { model.qqAccount?.avatar.orEmpty() }
-                                .ifBlank { model.kugouAccount?.avatar.orEmpty() }
-                        }
-                    } else ""
+                    if (!settings.cloudDisabled) model.kugouAccount?.avatar.orEmpty() else ""
                 }
             }
             val displayName = remember(
                 settings.localUserName,
                 settings.cloudDisabled,
-                settings.kugouOnly,
-                model.account?.nickname,
-                model.qqAccount?.nickname,
                 model.kugouAccount?.nickname,
                 model.kugouNickname,
             ) {
                 settings.localUserName.ifBlank {
                     if (!settings.cloudDisabled) {
-                        if (settings.kugouOnly) {
-                            model.kugouAccount?.nickname.orEmpty().ifBlank { model.kugouNickname }
-                        } else {
-                            model.account?.nickname.orEmpty()
-                                .ifBlank { model.qqAccount?.nickname.orEmpty() }
-                                .ifBlank { model.kugouAccount?.nickname.orEmpty() }
-                                .ifBlank { model.kugouNickname }
-                        }
+                        model.kugouAccount?.nickname.orEmpty().ifBlank { model.kugouNickname }
                     } else ""
                 }.ifBlank { "HyacinePlayer" }
             }

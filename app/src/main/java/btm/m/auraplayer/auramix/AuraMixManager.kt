@@ -40,7 +40,7 @@ import kotlin.math.sin
  * player/user volume is never touched here, so the sleep timer, fade-in/out transport and mute
  * watchdog keep working exactly as before.
  *
- * Since v78 the transition is a true overlap mix (QQ-Music style): shortly before the fade window
+ * Since v78 the transition is a true overlap mix: shortly before the fade window
  * the next track's head is decoded silently into an [AuraMixHeadBuffer]; inside the window
  * AuraAudioProcessor outputs `A * cos(pπ/2) + B * sin(pπ/2)` so both tracks sound at once, then the
  * main player seeks into the next track right after the part of its head that already played. If
@@ -1289,7 +1289,7 @@ class AuraMixManager(
         val bOffsetMs = posModDouble(info.firstBeatMs - bStartMediaMs, beatB)
         val bAnchorMs = startMs + bOffsetMs
         // v94: hand bass ownership over across the final beat so the incoming track's
-        // downbeat lands already full, matching the QQ-style build-and-drop handoff.
+        // downbeat lands already full, matching a build-and-drop handoff.
         val swapLenMs = min(min(beatA * 0.62, 360.0), windowMs * 0.55)
             .coerceIn(140.0, 420.0).roundToLong()
         val swapMs = (endMs - swapLenMs / 2.0).roundToLong()
@@ -1361,7 +1361,7 @@ class AuraMixManager(
      * v92: silently probe the last ~12 s of a streaming current track via the shared cache/data
      * source. This yields the real musical ending (trailing silence excluded), the last beat and
      * BPM for the current song, enabling beat-aligned windows and beat-mash transitions regardless
-     * of provider (Kugou / QQ / NetEase).
+     * of provider.
      */
     private fun driveTailProbe(current: MediaItem, currentKey: String, durationMs: Long, config: AuraMixConfig) {
         val activeKey = tailProbeKey

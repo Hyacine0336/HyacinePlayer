@@ -596,39 +596,11 @@ internal fun CatalogDetailPage(
     val albumId = remember(collection.key, cloud?.playlist?.id) {
         cloud?.playlist?.id?.takeIf { it > 0L } ?: collection.key.substringAfterLast(':').toLongOrNull() ?: 0L
     }
-    val isQqAlbum = remember(collection.key, cloud?.playlist?.provider, tracks) {
-        cloud?.playlist?.provider == "qq" || collection.key.startsWith("cloud:album:qq:") || tracks.any { it.isQq }
-    }
-    // 酷狗专辑/歌手没有与网易云互通的收藏/关注接口；误走网易云会拿到 401。
     val isKugouAlbum = remember(collection.key, cloud?.playlist?.provider, tracks) {
         cloud?.playlist?.provider == "kugou" || collection.key.contains(":kugou:") || tracks.any { it.isKugou }
     }
-    val isCloudArtist = remember(collection.key) { collection.key.startsWith("cloud:artist:") }
-    val canSyncArtistFollow = artist && isCloudArtist && !isQqAlbum && !isKugouAlbum && artistId > 0L && model.cloudEnabled && model.account != null
-    val canSyncAlbumFavorite = !artist && !isQqAlbum && !isKugouAlbum && (cloud != null || collection.key.startsWith("cloud:album:")) &&
-        albumId > 0L && model.cloudEnabled && model.account != null
-    LaunchedEffect(canSyncAlbumFavorite, collection.key, albumId, model.account?.userId) {
-        if (canSyncAlbumFavorite) {
-            model.refreshAlbumFavorite(collection.key, albumId, isQqAlbum, isKugouAlbum)
-        }
-    }
-    val remoteFollowed = if (canSyncArtistFollow) model.isArtistFollowed(artistId) else null
     var artistFavorite by remember(collection.key) {
-        mutableStateOf(remoteFollowed ?: favoritePrefs.getBoolean(collection.key, false))
-    }
-    LaunchedEffect(canSyncArtistFollow, artistId, model.account?.userId) {
-        if (canSyncArtistFollow) {
-            model.refreshArtistFollowed(artistId)?.let { followed ->
-                artistFavorite = followed
-                favoritePrefs.edit().putBoolean(collection.key, followed).apply()
-            }
-        }
-    }
-    LaunchedEffect(remoteFollowed) {
-        if (remoteFollowed != null && remoteFollowed != artistFavorite) {
-            artistFavorite = remoteFollowed
-            favoritePrefs.edit().putBoolean(collection.key, remoteFollowed).apply()
-        }
+        mutableStateOf(favoritePrefs.getBoolean(collection.key, false))
     }
     fun openAlbum(album: CatalogAlbum) { model.openCatalogAlbum(album, cloud = collection.key.startsWith("cloud:")) }
     WheelLazyColumn(pageContentModifier(), contentPadding = PaddingValues(bottom = padding.calculateBottomPadding()),
@@ -746,14 +718,6 @@ internal fun CatalogDetailPage(
                                 val next = !previous
                                 artistFavorite = next
                                 favoritePrefs.edit().putBoolean(collection.key, next).apply()
-                                if (canSyncArtistFollow) {
-                                    model.toggleArtistFollow(artistId, next) { succeeded ->
-                                        if (!succeeded) {
-                                            artistFavorite = previous
-                                            favoritePrefs.edit().putBoolean(collection.key, previous).apply()
-                                        }
-                                    }
-                                }
                             },
                             modifier = Modifier.size(42.dp).background(heroCardFill, CircleShape),
                         ) {
@@ -840,13 +804,13 @@ internal fun CatalogDetailPage(
                     AlbumHeroActions(
                         tracks = tracks,
                         destinationId = destinationId,
-                        isFavorite = model.isAlbumFavorite(collection.key, albumId, isQqAlbum, isKugouAlbum),
+                        isFavorite = model.isAlbumFavorite(collection.key, albumId, isQq = false, isKugou = isKugouAlbum),
                         iconButtonFill = heroCardFill,
                         foreground = foreground,
                         accent = accent,
                         onAccent = onAccent,
                         onInfo = { heroArtworkSource.runClick { open("albumInfo:$destinationId") } },
-                        onFavorite = { model.toggleAlbumFavorite(collection, albumId, isQqAlbum, tracks, isKugou = isKugouAlbum) },
+                        onFavorite = { model.toggleAlbumFavorite(collection, albumId, isQq = false, tracks = tracks, isKugou = isKugouAlbum) },
                         onPlay = { model.playCollection(tracks, content = cloud) },
                         onShuffle = { model.playCollection(tracks, content = cloud, shuffle = true) },
                     )
@@ -872,13 +836,13 @@ internal fun CatalogDetailPage(
                     AlbumHeroActions(
                         tracks = tracks,
                         destinationId = destinationId,
-                        isFavorite = model.isAlbumFavorite(collection.key, albumId, isQqAlbum, isKugouAlbum),
+                        isFavorite = model.isAlbumFavorite(collection.key, albumId, isQq = false, isKugou = isKugouAlbum),
                         iconButtonFill = foreground.copy(alpha = .12f),
                         foreground = foreground,
                         accent = accent,
                         onAccent = onAccent,
                         onInfo = { infoArtworkSource.runClick { open("albumInfo:$destinationId") } },
-                        onFavorite = { model.toggleAlbumFavorite(collection, albumId, isQqAlbum, tracks, isKugou = isKugouAlbum) },
+                        onFavorite = { model.toggleAlbumFavorite(collection, albumId, isQq = false, tracks = tracks, isKugou = isKugouAlbum) },
                         onPlay = { model.playCollection(tracks, content = cloud) },
                         onShuffle = { model.playCollection(tracks, content = cloud, shuffle = true) },
                     )

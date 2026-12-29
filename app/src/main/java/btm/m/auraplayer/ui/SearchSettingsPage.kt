@@ -189,25 +189,6 @@ internal fun SearchSettingsPage(model: AuraViewModel, padding: PaddingValues) {
                     }
                 }
 
-                if (!cloudDisabled) {
-                    val providerValues = listOf("netease", "qq", "kugou")
-                    val providerLabels = listOf(
-                        tr("netease", "网易云音乐"),
-                        tr("qq_music", "QQ音乐"),
-                        tr("kugou_music", "酷狗概念版"),
-                    )
-                    val currentProvider = settings.cloudSearchSource
-                        .takeIf { it in providerValues } ?: "netease"
-                    GlassDropdownPreference(
-                        title = tr("cloud_search_source", "云端搜索源"),
-                        items = providerLabels,
-                        selectedIndex = providerValues.indexOf(currentProvider).coerceAtLeast(0),
-                        backdrop = backdrop,
-                    ) { index ->
-                        model.updateSettings { it.copy(cloudSearchSource = providerValues[index]) }
-                    }
-                }
-
                 SwitchPreference(
                     title = tr("search_lyrics", "搜索歌词"),
                     summary = tr("search_lyrics_summary", "在综合搜索中匹配歌词，并显示歌词分类"),

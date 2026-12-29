@@ -290,15 +290,12 @@ internal fun HomePage(
 @Composable
 internal fun rememberHomeListeningSnapshot(model: AuraViewModel): ListeningArchiveSnapshot? {
     val profileRev = model.app.listeningProfileStore.revision
-    val neteaseRev = model.app.neteaseListenStore.revision
     val historyRev = model.history.revision
     var snapshot by remember { mutableStateOf<ListeningArchiveSnapshot?>(null) }
-    LaunchedEffect(profileRev, neteaseRev, historyRev, model.songs.size, model.account?.userId) {
-        val userId = model.account?.userId ?: 0L
+    LaunchedEffect(profileRev, historyRev, model.songs.size) {
         snapshot = withContext(Dispatchers.IO) {
             ListeningProfileAggregator.aggregate(
                 profileRecords = model.app.listeningProfileStore.allRecords(),
-                neteaseRecords = model.app.neteaseListenStore.allForUser(userId),
                 localSongs = model.songs,
                 history = model.history,
                 period = ArchivePeriod.MONTH,

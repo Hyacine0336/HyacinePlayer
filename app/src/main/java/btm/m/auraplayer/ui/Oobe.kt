@@ -611,7 +611,6 @@ private fun OobePreparationPage(
                 )
             }
             item { OobeLanguageCard(model) }
-            item { OobeMusicSourceCard(model) }
         }
     }
 }
@@ -675,35 +674,6 @@ private fun OobeStatusCard(
                     Modifier.size(24.dp),
                     colorFilter = ColorFilter.tint(Color(0xFFE53935)),
                 )
-            }
-        }
-    }
-}
-
-@Composable
-private fun OobeMusicSourceCard(model: AuraViewModel) {
-    val values = listOf("netease", "qq", "kugou", "all")
-    val labels = listOf(
-        tr("netease", "网易云音乐"),
-        tr("qq_music", "QQ音乐"),
-        tr("kugou_music", "酷狗概念版"),
-        tr("all_cloud_sources", "全部（聚合）"),
-    )
-    val current = model.settings.value.cloudSource.takeIf { it in values } ?: "kugou"
-    SeamlessCard(Modifier.fillMaxWidth(), cornerRadius = 22.5.dp, insideMargin = PaddingValues(0.dp)) {
-        GlassDropdownPreference(
-            title = tr("default_music_service", "默认音乐服务"),
-            items = labels,
-            selectedIndex = values.indexOf(current).coerceAtLeast(0),
-            backdrop = LocalToolbarBackdrop.current,
-        ) { index ->
-            val source = values[index]
-            if (source == "all") {
-                model.updateSettings {
-                    it.copy(cloudSource = "all", kugouOnly = false, cloudDisabled = false)
-                }
-            } else {
-                model.selectMusicSource(source)
             }
         }
     }
@@ -884,7 +854,7 @@ private fun OobeFeaturesPage(
             title = tr("oobe_feat_library_title", "本地与云端一体化曲库"),
             description = tr(
                 "oobe_feat_library_desc",
-                "整合本地无损音频与网易云、QQ、酷狗概念版云端歌单，支持收藏、导入外部歌单与纯净本地模式。",
+                "整合本地无损音频与酷狗概念版云端歌单，支持收藏、导入外部歌单与纯净本地模式。",
             ),
             accent = if (isDark) Color(0xFFC49A6C) else Color(0xFFB08454),
         ),

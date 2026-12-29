@@ -9,26 +9,20 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
 /**
- * The by-name catalogues, in the order HyperLyrics Enhanced asks them, and the one answer taken.
+ * The by-name catalogues, in player-aware order, and the one answer taken.
  *
- * Its order is by player: a NetEase player's song is looked for on NetEase first and a QQ
- * Music player's on QQ first, because a player's own catalogue is the one whose entry is that
- * recording; everything else starts with QQ, the bigger catalogue, then NetEase. HyperLyrics
- * Enhanced stops there. This goes on to Kuwo, KuGou and LrcLib, one after another, for a song
- * neither of the two had - with KuGou and Kuwo moved to the front for their own players.
- *
- * The first two are asked together and the earlier one in the order is preferred - an answer
- * from the second waits for the first to finish, so the choice is the order's and not the
- * network's - which costs one catalogue's latency rather than two. The rest are asked one at a
- * time: this is the path for a song the first two could not place, and it should not spend
- * five requests on every one that could.
+ * KuGou and Kuwo are preferred first (with each moved to the front for its own player),
+ * followed by LrcLib. The first two are asked together and the earlier one in the order is
+ * preferred - an answer from the second waits for the first to finish, so the choice is the
+ * order's and not the network's - which costs one catalogue's latency rather than two. The rest
+ * are asked one at a time.
  */
 public final class OnlineLyrics {
 
     private OnlineLyrics() {
     }
 
-    enum Src { QQ, NETEASE, KUWO, KUGOU, LRCLIB }
+    enum Src { KUWO, KUGOU, LRCLIB }
 
     /** One catalogue's answer, in the shape LyricSource parses. */
     static final class Found {
@@ -50,10 +44,6 @@ public final class OnlineLyrics {
 
         int source() {
             switch (src) {
-                case QQ:
-                    return 8;
-                case NETEASE:
-                    return 3;
                 case KUWO:
                     return 9;
                 case KUGOU:
@@ -65,10 +55,6 @@ public final class OnlineLyrics {
 
         String who() {
             switch (src) {
-                case QQ:
-                    return "QQ Music";
-                case NETEASE:
-                    return "NetEase";
                 case KUWO:
                     return "Kuwo";
                 case KUGOU:
@@ -79,27 +65,19 @@ public final class OnlineLyrics {
         }
     }
 
-    /** The order for a player - HyperLyrics Enhanced's first two, then ours. */
+    /** The order for a player. */
     static List<Src> order(String pkg) {
-        if ("com.netease.cloudmusic".equals(pkg)) {
-            return Arrays.asList(Src.NETEASE, Src.QQ, Src.KUWO, Src.KUGOU, Src.LRCLIB);
-        }
-        if ("com.kugou.android".equals(pkg) || "com.kugou.android.lite".equals(pkg)) {
-            return Arrays.asList(Src.KUGOU, Src.QQ, Src.NETEASE, Src.KUWO, Src.LRCLIB);
-        }
         if ("cn.kuwo.player".equals(pkg)) {
-            return Arrays.asList(Src.KUWO, Src.QQ, Src.NETEASE, Src.KUGOU, Src.LRCLIB);
+            return Arrays.asList(Src.KUWO, Src.KUGOU, Src.LRCLIB);
         }
-        // QQ Music's own and everyone else's: QQ, then NetEase.
-        return Arrays.asList(Src.QQ, Src.NETEASE, Src.KUWO, Src.KUGOU, Src.LRCLIB);
+        return Arrays.asList(Src.KUGOU, Src.KUWO, Src.LRCLIB);
     }
 
     /** The whole lookup's budget, the same as the race it runs in. */
     private static final long BUDGET_MS = 8000L;
 
-    /** The first two in the order, together. Null when neither placed the song. */
     /** The rest of the order, one at a time. Null when none of them had it. */
-    static Found rest(String pkg, NcmLyrics.Query q) {
+    static Found rest(String pkg, LyricQuery.Query q) {
         List<Src> order = order(pkg);
         for (int i = 2; i < order.size(); i++) {
             Found f = ask(order.get(i), q);
@@ -114,19 +92,9 @@ public final class OnlineLyrics {
     }
 
     /** One catalogue's answer for the song, or null. */
-    static Found ask(Src src, NcmLyrics.Query q) {
+    static Found ask(Src src, LyricQuery.Query q) {
         try {
             switch (src) {
-                case QQ: {
-                    QqLyrics.Found f = QqLyrics.load(q);
-                    return f == null ? null
-                            : new Found(src, f.id, f.body, f.translation, f.roma, f.words);
-                }
-                case NETEASE: {
-                    NcmLyrics.Found f = NcmLyrics.load(q);
-                    return f == null ? null
-                            : new Found(src, f.id, f.body, f.translation, f.roma, f.words);
-                }
                 case KUWO: {
                     KuwoLyrics.Found f = KuwoLyrics.load(q);
                     return f == null ? null
@@ -147,13 +115,13 @@ public final class OnlineLyrics {
         }
     }
 
-    /** For op ncm: the order, and what QQ Music and Kuwo make of the song. */
-    public static String probe(String pkg, NcmLyrics.Query q) {
+    /** Probe: the order, and what KuGou, Kuwo and LrcLib make of the song. */
+    public static String probe(String pkg, LyricQuery.Query q) {
         StringBuilder sb = new StringBuilder("\n  order: ").append(describe(pkg));
         if (q == null) return sb.toString();
-        for (Src s : new Src[]{Src.QQ, Src.KUWO}) {
+        for (Src s : order(pkg)) {
             Found f = ask(s, q);
-            sb.append("\n  ").append(s == Src.QQ ? "QQ Music" : "Kuwo").append(": ");
+            sb.append("\n  ").append(new Found(s, null, null, null, null, false).who()).append(": ");
             if (f == null) {
                 sb.append("no match");
                 continue;

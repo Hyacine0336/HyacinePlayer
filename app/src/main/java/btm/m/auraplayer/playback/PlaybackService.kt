@@ -48,7 +48,6 @@ import btm.m.auraplayer.auramix.HandoffHost
 import btm.m.auraplayer.data.LocalAudioArtwork
 import btm.m.auraplayer.data.NotificationButtonAction
 import btm.m.auraplayer.data.PROVIDER_KUGOU
-import btm.m.auraplayer.data.PROVIDER_QQ
 import btm.m.auraplayer.data.Song
 import btm.m.auraplayer.data.decodeSongArtists
 import btm.m.auraplayer.data.encodeSongArtists
@@ -94,7 +93,7 @@ class PlaybackService : MediaSessionService() {
         @Volatile
         internal var activeInstance: PlaybackService? = null
             private set
-        /** 从已持久化的播放状态里读取上次的漫游会话来源：null=非漫游，""=网易云私人FM，kugou=酷狗私人FM。 */
+        /** 从已持久化的播放状态里读取上次的漫游会话来源：null=非漫游，kugou=酷狗私人FM。 */
         internal fun savedRoamingProvider(context: android.content.Context): String? {
             val prefs = context.getSharedPreferences("aura.playback.queue", android.content.Context.MODE_PRIVATE)
             if (!prefs.getBoolean("roaming", false)) return null
@@ -132,11 +131,8 @@ class PlaybackService : MediaSessionService() {
         /** 酷狗取源确认“无可用地址”后的负缓存时长：期间同一首直接快速失败，不再反复走多档位探测（每次约 0.5s）。 */
         private const val KUGOU_NO_URL_TTL_MS = 45_000L
         /** 云端取源硬超时：超时按 IOException 走报错→重试→换源，避免 loader 无限期阻塞在 0:00。 */
-        private const val NETEASE_RESOLVE_TIMEOUT_MS = 8_000L
-        private const val QQ_RESOLVE_TIMEOUT_MS = 8_000L
         private const val KUGOU_RESOLVE_TIMEOUT_MS = 9_000L
-        /** 任一音源取源超时后的短路窗口（该音源内共享）：避免每次重试/预检/换源探测都再白等满一个超时；
-         * 该音源取源成功一次即解除。对网易 / QQ / 酷狗一视同仁。 */
+        /** 取源超时后的短路窗口：避免每次重试/预检都再白等满一个超时；取源成功一次即解除。 */
         private const val RESOLVE_BLOCK_WINDOW_MS = 12_000L
         /** Media3 1.9 原生卡死检测超时（默认分别是 10 分钟 / 10 秒 / 10 分钟）。 */
         private const val STUCK_BUFFERING_TIMEOUT_MS = 45_000L
@@ -150,8 +146,8 @@ class PlaybackService : MediaSessionService() {
         private const val STALL_SUPPRESSED_MS = 8_000L
         private const val STALL_COOLDOWN_MS = 4_000L
         private const val SILENT_VOLUME_GRACE_MS = 1_200L
-        /** 智能换源支持的在线音源；顺序即换源优先级（v88：酷狗优先）。 */
-        private val SMART_HOSTS = listOf("kugou", "qqmusic", "netease")
+        /** 智能换源支持的在线音源。 */
+        private val SMART_HOSTS = listOf("kugou")
         /** 当前曲目剩余不足这个时长时，提前试播/校验下一首能否正常播放（VIP/试听/失效）。 */
         private const val PREFLIGHT_WINDOW_MS = 22_000L
         /** 预检/换源候选“能否真的播出声音”的探测硬超时（解析直链 + 读首块）。 */
@@ -281,7 +277,7 @@ class PlaybackService : MediaSessionService() {
         val roamingProvider: String,
         val items: List<MediaItem>?,
     )
-    /** 当前队列是否属于私人FM漫游会话：null=非漫游，""=网易云，kugou=酷狗。随队列状态一起持久化。 */
+    /** 当前队列是否属于私人FM漫游会话：null=非漫游，kugou=酷狗。随队列状态一起持久化。 */
     @Volatile
     internal var roamingSessionProvider: String? = null
         private set
@@ -304,7 +300,6 @@ class PlaybackService : MediaSessionService() {
         override fun completeHandoff(newPlayer: ExoPlayer, oldPlayer: ExoPlayer, gain: AuraMixGainController): Boolean =
             this@PlaybackService.completeHandoffSwap(newPlayer, oldPlayer, gain)
     }
-    private var neteaseScrobble: NeteaseScrobbleTracker? = null
     private var listeningProfile: ListeningProfileTracker? = null
     private var retryJob: Job? = null
     private var failureResetJob: Job? = null
@@ -358,13 +353,9 @@ class PlaybackService : MediaSessionService() {
             cache.remove(oldest)
         }
     }
-    /** 各音源取源超时后的熔断截止时间（elapsedRealtime），到期前直接判失败快速换源。 */
+    /** 取源超时后的熔断截止时间（elapsedRealtime），到期前直接判失败。 */
     @Volatile
     private var kugouResolveBlockedUntil = 0L
-    @Volatile
-    private var neteaseResolveBlockedUntil = 0L
-    @Volatile
-    private var qqResolveBlockedUntil = 0L
     private val positionStore by lazy { getSharedPreferences("aura.playback.positions", MODE_PRIVATE) }
     private var progressKey: String? = null
     private var progressPosMs = 0L
@@ -380,69 +371,9 @@ class PlaybackService : MediaSessionService() {
         }
         val app = application as AuraApplication
         val http = OkHttpDataSource.Factory(btm.m.auraplayer.data.CloudHttpClient.media)
-            .setDefaultRequestProperties(mapOf("Referer" to "https://music.163.com/"))
         val audioCache = PlaybackAudioCache.get(this)
         val resolving = ResolvingDataSource.Factory(http) { spec ->
-            if (spec.uri.scheme == "aura" && spec.uri.host == "netease") {
-                val id = spec.uri.lastPathSegment?.toLongOrNull() ?: throw java.io.IOException("INVALID_SONG")
-                val level = spec.uri.getQueryParameter("quality") ?: PlaybackPreferences(this).defaultQualityFor(isQq = false).level
-                val resolvedUrl = run {
-                    if (android.os.SystemClock.elapsedRealtime() < neteaseResolveBlockedUntil) {
-                        throw java.io.IOException("RESOLVE_TIMEOUT")
-                    }
-                    val url = try {
-                        CloudResolve.await(NETEASE_RESOLVE_TIMEOUT_MS, "netease#$id@$level") { app.api.resolveBlocking(id, level) }
-                    } catch (e: java.io.IOException) {
-                        if (e.message == "RESOLVE_TIMEOUT") {
-                            neteaseResolveBlockedUntil = android.os.SystemClock.elapsedRealtime() + RESOLVE_BLOCK_WINDOW_MS
-                        }
-                        throw e
-                    }
-                    neteaseResolveBlockedUntil = 0L
-                    url
-                }
-                val cacheKey = playbackAudioCacheKey("netease", "$id", level, app.neteaseAudioCacheScope())
-                val resolvedInfo = PlaybackStreams.records[id]
-                if (cacheKey != null) {
-                    if (resolvedInfo?.isTrial == true) {
-                        PlaybackAudioCache.markTrialKey(this, cacheKey)
-                        PlaybackAudioCache.removeStreamInfo(this, cacheKey)
-                    } else {
-                        PlaybackAudioCache.clearTrialKey(this, cacheKey)
-                        if (resolvedInfo != null) {
-                            PlaybackAudioCache.saveStreamInfo(this, cacheKey, resolvedInfo)
-                        }
-                    }
-                }
-                spec.withUri(Uri.parse(resolvedUrl))
-            } else if (spec.uri.scheme == "aura" && spec.uri.host == "qqmusic") {
-                val mid = spec.uri.lastPathSegment ?: throw java.io.IOException("INVALID_SONG")
-                val level = spec.uri.getQueryParameter("quality") ?: PlaybackPreferences(this).defaultQualityFor(isQq = true).level
-                val resolvedUrl = run {
-                    if (android.os.SystemClock.elapsedRealtime() < qqResolveBlockedUntil) {
-                        throw java.io.IOException("RESOLVE_TIMEOUT")
-                    }
-                    val url = try {
-                        CloudResolve.await(QQ_RESOLVE_TIMEOUT_MS, "qqmusic#$mid@$level") { app.qq.resolveBlocking(mid, level) }
-                    } catch (e: java.io.IOException) {
-                        if (e.message == "RESOLVE_TIMEOUT") {
-                            qqResolveBlockedUntil = android.os.SystemClock.elapsedRealtime() + RESOLVE_BLOCK_WINDOW_MS
-                        }
-                        throw e
-                    }
-                    qqResolveBlockedUntil = 0L
-                    url
-                }
-                val cacheKey = playbackAudioCacheKey("qqmusic", mid, level, app.qqAudioCacheScope())
-                val resolvedInfo = PlaybackStreams.qqRecords[mid]
-                if (cacheKey != null) {
-                    PlaybackAudioCache.clearTrialKey(this, cacheKey)
-                    if (resolvedInfo != null) {
-                        PlaybackAudioCache.saveStreamInfo(this, cacheKey, resolvedInfo)
-                    }
-                }
-                spec.withUri(Uri.parse(resolvedUrl))
-            } else if (spec.uri.scheme == "aura" && spec.uri.host == "kugou") {
+            if (spec.uri.scheme == "aura" && spec.uri.host == "kugou") {
                 val hash = spec.uri.lastPathSegment ?: throw java.io.IOException("INVALID_SONG")
                 val albumAudioId = spec.uri.getQueryParameter("albumAudioId").orEmpty()
                 val level = spec.uri.getQueryParameter("quality")
@@ -553,10 +484,6 @@ class PlaybackService : MediaSessionService() {
                 }
             }
         }
-        val scrobbleTracker = NeteaseScrobbleTracker(app).also {
-            neteaseScrobble = it
-            it.syncInitial(player)
-        }
         val profileTracker = ListeningProfileTracker(app).also {
             listeningProfile = it
             it.syncInitial(player)
@@ -569,7 +496,6 @@ class PlaybackService : MediaSessionService() {
                 reason: Int,
             ) {
                 if (reason == androidx.media3.common.Player.DISCONTINUITY_REASON_AUTO_TRANSITION) {
-                    scrobbleTracker.onAutoTransition(player)
                     profileTracker.onAutoTransition(player)
                 } else {
                     if (reason == androidx.media3.common.Player.DISCONTINUITY_REASON_SEEK &&
@@ -655,7 +581,6 @@ class PlaybackService : MediaSessionService() {
                 if (events.contains(androidx.media3.common.Player.EVENT_MEDIA_ITEM_TRANSITION)) {
                     notifyEffectsTrackChanged(player.currentMediaItem)
                     notifyAuraSingTrack(app, player)
-                    scrobbleTracker.onMediaItemTransition(player)
                     profileTracker.onMediaItemTransition(player)
                     scheduleNextTrackPreload(player)
                 }
@@ -675,7 +600,6 @@ class PlaybackService : MediaSessionService() {
                         androidx.media3.common.Player.EVENT_PLAYBACK_STATE_CHANGED,
                         androidx.media3.common.Player.EVENT_IS_PLAYING_CHANGED,
                     )) {
-                    scrobbleTracker.onPlaybackStateChanged(player)
                     profileTracker.onPlaybackStateChanged(player)
                 }
                 // Volume ramps must not serialize the entire queue on every animation frame.
@@ -1236,7 +1160,6 @@ class PlaybackService : MediaSessionService() {
                 }
                 val p = playerInstance
                 if (p != null) {
-                    scrobbleTracker.onTick(p)
                     profileTracker.onTick(p)
                     elapsedTicks++
                     if (elapsedTicks >= 2 && p.isPlaying) {
@@ -1563,7 +1486,6 @@ class PlaybackService : MediaSessionService() {
     private fun mediaItemToSong(item: MediaItem): Song {
         val md = item.mediaMetadata
         val cloud = item.mediaId.startsWith("cloud:")
-        val isQq = item.mediaId.startsWith("cloud:qq:")
         val isKugou = item.mediaId.startsWith("cloud:kugou:")
         val itemUri = item.localConfiguration?.uri
         val cleanUri = when {
@@ -1574,16 +1496,15 @@ class PlaybackService : MediaSessionService() {
                         ?.let { appendQueryParameter("albumAudioId", it) }
                 }.build().toString()
             itemUri != null && itemUri.scheme == "aura" -> itemUri.buildUpon().clearQuery().build().toString()
-            isQq -> "aura://qqmusic/${item.mediaId.removePrefix("cloud:qq:")}"
             isKugou -> buildString {
                 append("aura://kugou/").append(item.mediaId.removePrefix("cloud:kugou:"))
                 md.extras?.getString("kugouAlbumAudioId")?.takeIf { it.isNotBlank() }?.let {
                     append("?albumAudioId=").append(android.net.Uri.encode(it))
                 }
             }
-            else -> "aura://netease/${item.mediaId.removePrefix("cloud:")}"
+            else -> itemUri?.toString().orEmpty()
         }
-        val numericId = item.mediaId.removePrefix("cloud:qq:").removePrefix("cloud:kugou:").removePrefix("cloud:").toLongOrNull()
+        val numericId = item.mediaId.removePrefix("cloud:kugou:").removePrefix("cloud:").toLongOrNull()
             ?: item.mediaId.hashCode().toLong()
         return Song(
             id = numericId,
@@ -1597,7 +1518,7 @@ class PlaybackService : MediaSessionService() {
             artwork = md.artworkUri?.toString().orEmpty(),
             cloud = cloud,
             artists = decodeSongArtists(md.extras?.getString("artists")),
-            provider = when { isQq -> PROVIDER_QQ; isKugou -> PROVIDER_KUGOU; else -> "" },
+            provider = if (isKugou) PROVIDER_KUGOU else "",
             albumRemoteId = md.extras?.getString("albumRemoteId").orEmpty(),
         )
     }
@@ -1756,7 +1677,6 @@ class PlaybackService : MediaSessionService() {
             }
         }
         if (session?.player?.playWhenReady != true) {
-            neteaseScrobble?.flushOnStop()
             listeningProfile?.flushOnStop()
             stopSelf()
         }
@@ -1778,8 +1698,6 @@ class PlaybackService : MediaSessionService() {
     }
     override fun onDestroy() {
         runCatching { snapshotProgress(); flushProgressOnStop(blocking = true) }
-        neteaseScrobble?.flushOnStop()
-        neteaseScrobble = null
         listeningProfile?.flushOnStop()
         listeningProfile = null
         if (activeInstance === this) activeInstance = null
@@ -2003,57 +1921,25 @@ class PlaybackService : MediaSessionService() {
         if (uri.scheme != "aura") return null
         val host = uri.host.orEmpty()
         val trackId = uri.lastPathSegment ?: return null
-        if (host != "netease" && host != "qqmusic" && host != "kugou") return null
+        if (host != "kugou") return null
         val app = application as AuraApplication
         val prefs = PlaybackPreferences(this)
         val requestedLevel = uri.getQueryParameter("quality")
-            ?: prefs.defaultQualityForProvider(
-                when (host) {
-                    "qqmusic" -> PROVIDER_QQ
-                    "kugou" -> PROVIDER_KUGOU
-                    else -> ""
-                },
-            ).level
+            ?: prefs.defaultQualityForProvider(PROVIDER_KUGOU).level
         val manualOverride = uri.getQueryParameter("manual") == "1"
         val requestedQuality = StreamQuality.entries.firstOrNull { it.level == requestedLevel } ?: StreamQuality.STANDARD
         val metered = !manualOverride && btm.m.auraplayer.data.NetworkTrafficPolicy.isMetered(this)
         val targetQuality = prefs.effectiveQuality(requestedQuality, metered)
-        val scope = when (host) {
-            "netease" -> app.neteaseAudioCacheScope()
-            "qqmusic" -> app.qqAudioCacheScope()
-            else -> app.kugouAudioCacheScope()
-        }
-        val effectiveLevel = if (metered && targetQuality != requestedQuality) {
-            val cached = when (host) {
-                "netease" -> trackId.toLongOrNull()?.let { songId ->
-                    PlaybackAudioCache.findCachedQuality(this, songId, requestedQuality, targetQuality)
-                }
-                "qqmusic" -> PlaybackAudioCache.findCachedQqQuality(this, trackId, requestedQuality, targetQuality)
-                else -> null
-            }
-            (cached ?: targetQuality).level
-        } else {
-            targetQuality.level
-        }
+        val scope = app.kugouAudioCacheScope()
+        val effectiveLevel = targetQuality.level
         val key = playbackAudioCacheKey(host, trackId, effectiveLevel, scope)
         if (key != null && PlaybackAudioCache.isTrialKey(this, key)) {
             runCatching { PlaybackAudioCache.get(this).removeResource(key) }
         }
-        if (key != null && PlaybackAudioCache.isFullyCached(this, key)) {
-            val restored = PlaybackAudioCache.readStreamInfo(this, key)
-                ?: StreamInfo(level = effectiveLevel, codec = "", bitrate = 0, sampleRate = 0)
-            when (host) {
-                "netease" -> trackId.toLongOrNull()?.let { songId -> PlaybackStreams.records[songId] = restored }
-                "qqmusic" -> PlaybackStreams.qqRecords[trackId] = restored
-                else -> Unit
-            }
-        }
         val effectiveUri = if (effectiveLevel != uri.getQueryParameter("quality") || manualOverride) {
             val builder = uri.buildUpon().clearQuery().appendQueryParameter("quality", effectiveLevel)
-            if (host == "kugou") {
-                uri.getQueryParameter("albumAudioId")?.takeIf(String::isNotBlank)?.let {
-                    builder.appendQueryParameter("albumAudioId", it)
-                }
+            uri.getQueryParameter("albumAudioId")?.takeIf(String::isNotBlank)?.let {
+                builder.appendQueryParameter("albumAudioId", it)
             }
             builder.build()
         } else {
@@ -2062,11 +1948,7 @@ class PlaybackService : MediaSessionService() {
         return PlaybackCacheTarget(host, trackId, effectiveLevel, key, effectiveUri)
     }
 
-    private fun streamBitrateFor(host: String, trackId: String): Int = when (host) {
-        "netease" -> trackId.toLongOrNull()?.let { PlaybackStreams.records[it]?.bitrate } ?: 0
-        "qqmusic" -> PlaybackStreams.qqRecords[trackId]?.bitrate ?: 0
-        else -> 0
-    }
+    private fun streamBitrateFor(host: String, trackId: String): Int = 0
 
     /**
      * 真实探测一个队列条目当前能否播出声音（同步阻塞，须在 IO/CloudResolve 线程调用）：
@@ -2092,9 +1974,8 @@ class PlaybackService : MediaSessionService() {
             PlaybackDiag.log("PREFLIGHT", "probe ${target.host}#${target.trackId} stream info trial=true → TRIAL")
             return ItemPlayability.TRIAL
         }
-        // A fully cached item normally plays instantly, but the v83 head warm-up happily downloads the
-        // whole 480 KB anonymous NetEase preview into cache. Verify its size against the metadata
-        // duration before trusting the cache; a normal full song passes this by a wide margin.
+        // A fully cached item normally plays instantly, but head warm-up can download a short
+        // preview into cache. Verify its size against the metadata duration before trusting the cache.
         if (key != null && PlaybackAudioCache.isFullyCached(this, key)) {
             val cachedLength = PlaybackAudioCache.cachedLength(this, key)
             val cachedBitrate = streamBitrateFor(target.host, target.trackId).takeIf { it > 0 }
@@ -2317,7 +2198,7 @@ class PlaybackService : MediaSessionService() {
         }
         val cacheKey = trialKeyInfo?.first
         val flaggedTrial = trialKeyInfo?.second == true
-        // 无显式试听标记的音源（如 QQ 音乐）兜底：播放器解出的真实时长远短于曲目元数据时长 → 判为试听片段。
+        // 无显式试听标记的音源兜底：播放器解出的真实时长远短于曲目元数据时长 → 判为试听片段。
         val isTrial = flaggedTrial || looksLikeTrialClipByDuration(player, item)
         if (!isTrial) return
         // v91: remember the trial verdict on disk so preflight/probe will not trust this clip again
@@ -2886,7 +2767,6 @@ class PlaybackService : MediaSessionService() {
             resyncMediaSessionPlayer(reason)
             runCatching { notifyEffectsTrackChanged(newPlayer.currentMediaItem) }
             runCatching { notifyAuraSingTrack(app, newPlayer) }
-            runCatching { neteaseScrobble?.onAutoTransition(newPlayer) }
             runCatching { listeningProfile?.onAutoTransition(newPlayer) }
             runCatching { scheduleNextTrackPreload(newPlayer) }
             playbackWakeups.tryEmit(Unit)
@@ -3021,8 +2901,6 @@ class PlaybackService : MediaSessionService() {
 
     private suspend fun searchSmartCandidates(app: AuraApplication, host: String, query: String): List<Song> =
         when (host) {
-            "netease" -> app.api.search(query)
-            "qqmusic" -> app.qq.search(query, 0, 10).items
             "kugou" -> app.kugou.searchSongs(query, 1, 10).map { it.toSong() }
             else -> emptyList()
         }
@@ -3031,11 +2909,7 @@ class PlaybackService : MediaSessionService() {
         val baseUri = Uri.parse(song.uri)
         if (baseUri.scheme != "aura" || baseUri.host != targetHost) return null
         val prefs = PlaybackPreferences(this)
-        val quality = when (targetHost) {
-            "qqmusic" -> prefs.defaultQualityFor(isQq = true).level
-            "kugou" -> prefs.defaultQualityForProvider(PROVIDER_KUGOU).level
-            else -> prefs.defaultQualityFor(isQq = false).level
-        }
+        val quality = prefs.defaultQualityForProvider(PROVIDER_KUGOU).level
         val newUri = baseUri.buildUpon().appendQueryParameter("quality", quality).build()
         val originalMeta = original.mediaMetadata
         // 换源后的元数据必须以新音源候选为准：artists / artistId / albumId / albumRemoteId 全部换成新音源的，
@@ -3767,23 +3641,7 @@ class PlaybackService : MediaSessionService() {
                 runCatching { PlaybackAudioCache.get(this).removeResource(key) }
                 PlaybackAudioCache.removeStreamInfo(this, key)
             }
-            return
         }
-        if (host !in setOf("netease", "qqmusic")) return
-        val level = uri.getQueryParameter("quality")
-            ?: playbackPreferences.defaultQualityForProvider(
-                if (host == "qqmusic") PROVIDER_QQ else "",
-            ).level
-        // 直链缓存（8 分钟）也必须一起失效，否则 403 后重试仍会拿到同一张过期签名。
-        if (host == "qqmusic") {
-            app.qq.invalidateResolvedUrl(trackId, level)
-        } else {
-            trackId.toLongOrNull()?.let { app.api.invalidateResolvedUrl(it, level) }
-        }
-        val scope = if (host == "qqmusic") app.qqAudioCacheScope() else app.neteaseAudioCacheScope()
-        val key = playbackAudioCacheKey(host, trackId, level, scope) ?: return
-        runCatching { PlaybackAudioCache.get(this).removeResource(key) }
-        PlaybackAudioCache.removeStreamInfo(this, key)
     }
 
     private fun notifyAuraSingTrack(app: AuraApplication, player: androidx.media3.common.Player) {

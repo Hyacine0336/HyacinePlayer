@@ -13,7 +13,7 @@ import javax.crypto.spec.GCMParameterSpec
 /** The account cookie is encrypted with a key that never leaves Android Keystore. */
 class SecureSession(context: Context) {
     private val prefs = context.getSharedPreferences("aura.session", Context.MODE_PRIVATE)
-    private val alias = "aura.netease.session"
+    private val alias = "aura.session"
     private fun key(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         (store.getKey(alias, null) as? SecretKey)?.let { return it }
@@ -23,8 +23,6 @@ class SecureSession(context: Context) {
         }.generateKey()
     }
     fun read(): String = readKey("cookie")
-    fun readQq(): String = readKey("qqCookie")
-    fun saveQq(cookie: String) = saveKey("qqCookie", cookie)
     private fun readKey(name: String): String = runCatching {
         val payload = prefs.getString(name, null) ?: return ""
         val parts = payload.split(':')

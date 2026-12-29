@@ -542,28 +542,6 @@ private fun swapOrderItems(
 
 @Composable
 private fun homeSectionTitle(target: HomeSectionTarget, sectionId: String): String = when (target) {
-    HomeSectionTarget.NETEASE -> when (sectionId) {
-        "daily_radar" -> tr("today_for_you", "今日精选")
-        "personal_fm" -> tr("personal_fm", "私人FM")
-        "shuffle_pick" -> tr("shuffle_pick", "随手播放")
-        "singles" -> tr("recommended_singles", "为你推荐的单曲")
-        "recent" -> tr("recently_listened", "最近常听")
-        "recommend" -> tr("recommended_playlists", "推荐歌单")
-        "charts" -> tr("charts", "排行榜")
-        "banners" -> tr("netease_banners", "网易云音乐推荐")
-        "follow" -> tr("followed_artist_updates", "你关注的艺人的新动向")
-        "discover_albums" -> tr("discover_albums", "发现专辑")
-        else -> sectionId
-    }
-    HomeSectionTarget.QQ -> when (sectionId) {
-        "daily_radar" -> tr("today_for_you", "今日精选")
-        "shuffle_pick" -> tr("shuffle_pick", "随手播放")
-        "singles" -> tr("recommended_singles", "为你推荐的单曲")
-        "playlists" -> tr("recommended_playlists", "推荐歌单")
-        "charts" -> tr("charts", "排行榜")
-        "discover_albums" -> tr("discover_albums", "发现专辑")
-        else -> sectionId
-    }
     HomeSectionTarget.KUGOU -> when (sectionId) {
         "daily_radar" -> tr("daily_recommend", "每日推荐")
         "today_pick" -> tr("today_for_you", "今日精选")
@@ -575,4 +553,5 @@ private fun homeSectionTitle(target: HomeSectionTarget, sectionId: String): Stri
         "charts" -> tr("charts", "排行榜")
         else -> sectionId
     }
+    else -> sectionId
 }

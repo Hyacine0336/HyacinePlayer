@@ -90,7 +90,7 @@ internal fun TagOnlineSearchSheet(
 
     var queryText by remember { mutableStateOf("") }
     var submittedQuery by remember { mutableStateOf("") }
-    var selectedSource by remember { mutableStateOf(OnlineMetadataSource.NETEASE) }
+    var selectedSource by remember { mutableStateOf(OnlineMetadataSource.APPLE_MUSIC) }
     var resultsCache by remember { mutableStateOf<Map<Pair<OnlineMetadataSource, String>, List<OnlineTagCandidate>>>(emptyMap()) }
     var errorCache by remember { mutableStateOf<Map<Pair<OnlineMetadataSource, String>, String>>(emptyMap()) }
     var searchingKey by remember { mutableStateOf<Pair<OnlineMetadataSource, String>?>(null) }
