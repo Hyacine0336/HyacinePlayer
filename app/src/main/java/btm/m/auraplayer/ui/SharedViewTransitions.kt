@@ -640,16 +640,16 @@ internal fun SeamlessPageFrame(
                 val source = currentSourceRect()
                 // 弧线化容器展开：打开时横向略先于纵向舒展，收起时纵向略先收拢，
                 // 让角落按钮（如设置）和卡片展开更具呼吸感与空间轨迹。
-                val pX = if (!entry.closing) p.pow(0.84f) else p
-                val pY = if (!entry.closing) p else p.pow(0.88f)
+                val pX = if (!entry.closing) p.pow(0.90f) else p
+                val pY = if (!entry.closing) p else p.pow(0.92f)
                 val rect = Rect(
                     mix(source.left, localFull.left, pX),
                     mix(source.top, localFull.top, pY),
                     mix(source.right, localFull.right, pX),
                     mix(source.bottom, localFull.bottom, pY),
                 )
-                // 弹簧飞行尾段的真实过冲弹性缩放（rect 保持在屏幕内不越界，内容微幅呼吸回弹）。
-                val elasticScale = if (!entry.closing && rawP > 1f) 1f + (rawP - 1f).coerceIn(0f, 0.022f) else 1f
+                // 弹簧飞行尾段的克制回弹（rect 保持在屏幕内不越界，内容微幅收拢）。
+                val elasticScale = if (!entry.closing && rawP > 1f) 1f + (rawP - 1f).coerceIn(0f, 0.008f) else 1f
                 val minRadius = minCorner * (1f - p)
                 clipPath.seamlessMask(
                     rect,

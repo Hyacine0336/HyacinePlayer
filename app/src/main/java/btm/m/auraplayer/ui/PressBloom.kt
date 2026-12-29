@@ -200,8 +200,8 @@ private class PressScaleInDrawNode(
 
     private companion object {
         val PressScaleSpring = spring<Float>(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMediumLow,
+            dampingRatio = 0.78f,
+            stiffness = 500f,
         )
     }
 }

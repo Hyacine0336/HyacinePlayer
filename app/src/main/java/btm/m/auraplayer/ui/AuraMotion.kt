@@ -61,13 +61,13 @@ internal object AuraMotion {
     const val SnappyStiffness = 420f
     const val SheetDamping = 0.82f
     const val SheetStiffness = 460f
-    const val TabSlideDamping = 0.88f
+    const val TabSlideDamping = 0.92f
     const val TabSlideStiffness = 420f
-    const val PageSlideDamping = 0.90f
+    const val PageSlideDamping = 0.93f
     const val PageSlideStiffness = 400f
-    const val ScalePopDamping = 0.78f
-    const val ScalePopStiffness = 380f
-    const val PressDamping = 0.76f
+    const val ScalePopDamping = 0.88f
+    const val ScalePopStiffness = 400f
+    const val PressDamping = 0.84f
     const val PressStiffness = 560f
     const val QuickFadeMs = 220
     const val QuickFadeOutMs = 150
@@ -75,12 +75,12 @@ internal object AuraMotion {
     /** 一镜展开/收起/预测返回弹簧规格（借鉴 upstream-alives）。 */
     const val SeamlessVisibilityThreshold = .0002f
     const val SeamlessRecoverVisibilityThreshold = .0005f
-    const val SeamlessOpenDamping = .80f
-    const val SeamlessOpenStiffness = 340f
-    const val SeamlessCloseDamping = .86f
-    const val SeamlessCloseStiffness = 410f
-    const val SeamlessRecoverDamping = .82f
-    const val SeamlessRecoverStiffness = 360f
+    const val SeamlessOpenDamping = .88f
+    const val SeamlessOpenStiffness = 360f
+    const val SeamlessCloseDamping = .91f
+    const val SeamlessCloseStiffness = 420f
+    const val SeamlessRecoverDamping = .88f
+    const val SeamlessRecoverStiffness = 370f
 
     fun seamlessOpen(speed: Float): SpringSpec<Float> = spring(
         dampingRatio = SeamlessOpenDamping,
