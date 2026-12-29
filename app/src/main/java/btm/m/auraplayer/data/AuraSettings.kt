@@ -438,6 +438,7 @@ data class Appearance(
     val limitIdleRefresh60: Boolean = false,
     val theme: String = "system",
     val uiStyle: String = "hyper",
+    val hyperOsPreset: String = btm.m.auraplayer.ui.navigation.HyperOsMaterialPreset.DEFAULT.preferenceValue,
     val colorExtractionMode: ColorExtractionMode = ColorExtractionMode.OFF,
     val color: String = "system",
     val customColor: Int = 0xFF7962D9.toInt(),
@@ -608,6 +609,9 @@ class AuraSettings(context: Context) {
             limitIdleRefresh60 = prefs.getBoolean("limitIdleRefresh60", false),
             theme = prefs.getString("theme", "system")!!,
             uiStyle = normalizeUiStyle(prefs.getString("uiStyle", "hyper")),
+            hyperOsPreset = btm.m.auraplayer.ui.navigation.HyperOsMaterialPreset.fromPreference(
+                prefs.getString("hyperOsPreset", null),
+            ).preferenceValue,
             colorExtractionMode = ColorExtractionMode.fromPref(
                 raw = prefs.getString("colorExtractionMode", null),
                 legacyMonet = prefs.getBoolean("monet", false),
@@ -683,6 +687,7 @@ class AuraSettings(context: Context) {
                 cloudSource = "kugou",
                 cloudSearchSource = "kugou",
                 uiStyle = normalizeUiStyle(it.uiStyle),
+                hyperOsPreset = btm.m.auraplayer.ui.navigation.HyperOsMaterialPreset.fromPreference(it.hyperOsPreset).preferenceValue,
                 navigationOffsetDp = it.navigationOffsetDp.coerceIn(NAVIGATION_OFFSET_DP_RANGE),
                 seamlessSpeed = it.seamlessSpeed.coerceIn(SEAMLESS_SPEED_RANGE),
                 seamlessDim = it.seamlessDim.coerceIn(SEAMLESS_DIM_RANGE),
@@ -715,6 +720,7 @@ class AuraSettings(context: Context) {
             .putBoolean("seamlessBackdropBlur", v.seamlessBackdropBlur)
             .putBoolean("limitIdleRefresh60", v.limitIdleRefresh60)
             .putString("theme", v.theme).putString("uiStyle", v.uiStyle)
+            .putString("hyperOsPreset", v.hyperOsPreset)
             .putString("colorExtractionMode", v.colorExtractionMode.prefValue)
             .putBoolean("monet", v.colorExtractionMode == ColorExtractionMode.MONET)
             .putString("color", v.color)

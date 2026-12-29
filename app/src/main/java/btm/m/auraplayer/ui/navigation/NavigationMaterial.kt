@@ -5,6 +5,23 @@ import kotlin.math.roundToInt
 internal const val MAX_NAVIGATION_MATERIAL_BLUR = 300
 internal const val MAX_NAVIGATION_MATERIAL_OPACITY = 250
 
+/** HyperOS 主题下的三套内置材质预设（遵循 MiuiX 规范，同时支持自定义调参）。 */
+enum class HyperOsMaterialPreset(
+    val preferenceValue: String,
+    val displayName: String,
+    val summary: String,
+) {
+    DEFAULT("default", "默认", "标准 HyperOS / MiuiX 柔光磨砂，通透克制"),
+    ALIVE("alive", "Alive", "柔和磨砂叠加内晕光与跟手高光，手感更灵动"),
+    HARMONY_OS("harmony_os", "Harmony OS Style", "仿鸿蒙气态玻璃：轻薄高通透、明亮边光与细腻折射");
+
+    companion object {
+        @JvmStatic
+        fun fromPreference(value: String?): HyperOsMaterialPreset =
+            entries.firstOrNull { it.preferenceValue == value } ?: DEFAULT
+    }
+}
+
 /** Shared recipe multipliers; 100 preserves the renderer's original per-style defaults. */
 data class NavigationMaterial(
     val blur: Int = 100,
@@ -79,6 +96,27 @@ object NavigationMaterialSettings {
         "blur", "opacity", "refraction", "thickness", "highlight", "dispersion",
         "selection_opacity", "press_boost", "inner_glow", "inner_glow_range", "follow_light", "shadow",
     )
+    fun presetRecipe(preset: HyperOsMaterialPreset): NavigationMaterial = when (preset) {
+        HyperOsMaterialPreset.DEFAULT -> NavigationMaterial(
+            blur = 100, opacity = 100, refraction = 25, thickness = 60,
+            highlight = 90, dispersion = false, selectionOpacity = 155,
+            pressBoost = 90, innerGlow = 45, innerGlowRange = 85,
+            followLight = 50, shadow = 90,
+        )
+        HyperOsMaterialPreset.ALIVE -> NavigationMaterial(
+            blur = 115, opacity = 95, refraction = 50, thickness = 100,
+            highlight = 115, dispersion = false, selectionOpacity = 169,
+            pressBoost = 115, innerGlow = 120, innerGlowRange = 115,
+            followLight = 125, shadow = 105,
+        )
+        HyperOsMaterialPreset.HARMONY_OS -> NavigationMaterial(
+            blur = 165, opacity = 68, refraction = 85, thickness = 135,
+            highlight = 160, dispersion = true, selectionOpacity = 145,
+            pressBoost = 125, innerGlow = 150, innerGlowRange = 135,
+            followLight = 140, shadow = 75,
+        )
+    }
+
     fun defaults(style: NavigationStyle): NavigationMaterial = when (style) {
         NavigationStyle.HYPER_OS_FLOATING -> NavigationMaterial(
             blur = 244, opacity = 42, refraction = 0, thickness = 0,

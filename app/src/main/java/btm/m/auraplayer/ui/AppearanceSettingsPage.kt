@@ -133,26 +133,69 @@ fun AppearanceSettingsPage(
             }
         }
         item(key = "appearance_theme") {
-            Group(tr("theme", "主题")) {
+            Group(tr("theme", "主题与风格")) {
+                val styleOptions = listOf(
+                    tr("style_hyper", "HyperOS（遵循 MiuiX 规范）"),
+                    tr("style_material", "Material（Google 风格）"),
+                )
+                val styleValues = listOf("hyper", "material")
+                GlassDropdownPreference(
+                    title = tr("interface_style", "界面风格"),
+                    items = styleOptions,
+                    selectedIndex = styleValues.indexOf(value.uiStyle).coerceAtLeast(0),
+                    backdrop = LocalToolbarBackdrop.current,
+                ) { index ->
+                    model.updateSettings { it.copy(uiStyle = styleValues[index]) }
+                }
                 SettingsHighlightItem("theme") {
-                    Preference(tr("theme_color", "主题与颜色")) { open("theme") }
+                    Preference(
+                        tr("theme_color", "配色设置"),
+                        tr("theme_color_summary", "取色模式、强调色与调色盘"),
+                    ) { open("theme") }
                 }
                 InlineSettingControl(InlineSettingKey.SETTINGS_ICON_STYLE, model)
             }
         }
         item(key = "appearance_material") {
-            Group(tr("app_glass_material", "材质")) {
-                InlineSettingControl(InlineSettingKey.NAVIGATION_STYLE, model)
-                if (value.appGlassMaterial == AppGlassMaterial.GLASS) {
-                    InlineSettingControl(InlineSettingKey.LIQUID_GLASS_VERSION, model)
-                }
-                BlurAnimatedVisibility(
-                    visible = navigation in NavigationMaterialSettings.styles,
-                    label = "nav-material-setting",
-                ) {
-                    SettingsHighlightItem("navigation_material") {
-                        Preference(tr("nav_material_title", "材质参数调整")) {
-                            open("navigation_material")
+            Group(
+                if (value.uiStyle == "hyper") tr("hyperos_glass_group", "HyperOS 玻璃材质与导航栏")
+                else tr("navigation_bar_group", "底部导航栏"),
+            ) {
+                if (value.uiStyle == "hyper") {
+                    val presetOptions = btm.m.auraplayer.ui.navigation.HyperOsMaterialPreset.entries
+                    val currentPreset = btm.m.auraplayer.ui.navigation.HyperOsMaterialPreset.fromPreference(value.hyperOsPreset)
+                    GlassDropdownPreference(
+                        title = tr("hyperos_material_preset_pick", "材质预设"),
+                        items = presetOptions.map { it.displayName },
+                        selectedIndex = presetOptions.indexOf(currentPreset).coerceAtLeast(0),
+                        backdrop = LocalToolbarBackdrop.current,
+                    ) { index ->
+                        val next = presetOptions[index]
+                        val recipe = NavigationMaterialSettings.presetRecipe(next)
+                        model.updateSettings {
+                            it.copy(
+                                hyperOsPreset = next.preferenceValue,
+                                navigation = NavigationStyle.HYPER_OS.preferenceValue,
+                            )
+                        }
+                        model.app.navigationMaterial.update(NavigationStyle.HYPER_OS) { recipe }
+                        model.app.navigationMaterial.save()
+                    }
+                    InlineSettingControl(InlineSettingKey.NAVIGATION_STYLE, model)
+                    if (value.appGlassMaterial == AppGlassMaterial.GLASS) {
+                        InlineSettingControl(InlineSettingKey.LIQUID_GLASS_VERSION, model)
+                    }
+                    BlurAnimatedVisibility(
+                        visible = navigation in NavigationMaterialSettings.styles,
+                        label = "nav-material-setting",
+                    ) {
+                        SettingsHighlightItem("navigation_material") {
+                            Preference(
+                                tr("nav_material_title", "自定义玻璃参数与导入 HyperLight"),
+                                tr("nav_material_summary", "可调模糊、通透度、折射与高光，支持导入 HyperLight 参数"),
+                            ) {
+                                open("navigation_material")
+                            }
                         }
                     }
                 }

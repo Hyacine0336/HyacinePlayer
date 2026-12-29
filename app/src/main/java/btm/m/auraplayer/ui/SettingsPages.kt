@@ -543,8 +543,11 @@ fun ThemePage(model: AuraViewModel, padding: PaddingValues) {
     }
     WheelLazyColumn(pageContentModifier(), state = listState, contentPadding = padding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            Group(tr("theme", "主题")) {
-                val styleOptions = listOf(tr("style_hyper", "HyperOS"), tr("style_material", "Material"))
+            Group(tr("theme", "主题与风格")) {
+                val styleOptions = listOf(
+                    tr("style_hyper", "HyperOS（遵循 MiuiX 规范）"),
+                    tr("style_material", "Material（Google 风格）"),
+                )
                 val styleValues = listOf("hyper", "material")
                 SettingsHighlightItem("theme_interface_style") {
                     GlassDropdownPreference(tr("interface_style", "界面风格"), styleOptions,
@@ -554,8 +557,8 @@ fun ThemePage(model: AuraViewModel, padding: PaddingValues) {
                 }
                 SettingsHighlightItem("disable_advanced_material") {
                     SwitchPreference(
-                        tr("disable_advanced_material", "关闭高级材质"),
-                        tr("disable_advanced_material_summary", "开启后，玻璃、流光等高级材质（包括关于界面）自动回退为纯色"),
+                        tr("disable_advanced_material", "关闭玻璃与流光效果"),
+                        tr("disable_advanced_material_summary", "开启后统一改为纯色界面，更省电也更清爽"),
                         value.disableAdvancedMaterial,
                     ) { checked -> model.updateSettings { it.copy(disableAdvancedMaterial = checked) } }
                 }
