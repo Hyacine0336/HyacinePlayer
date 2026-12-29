@@ -1138,11 +1138,12 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                         val seamlessLyricEntry = stackPage == "lyricShare" && lyricShareTransition.active
                         AnimatedVisibility(visibleState = visible,
                             enter = if (entry != null || seamlessLyricEntry) EnterTransition.None
-                            else slideInHorizontally(AuraMotion.pageSlideSpring()) { it / 10 } +
-                                fadeIn(tween(220, easing = AuraMotion.EmphasizedDecelerate)) +
-                                scaleIn(AuraMotion.pageSlideSpring(), initialScale = 0.985f),
+                            else slideInHorizontally(AuraMotion.pageSlideSpring()) { it / 12 } +
+                                scaleIn(AuraMotion.scalePopSpring(), initialScale = 0.955f) +
+                                fadeIn(tween(210, easing = AuraMotion.EmphasizedDecelerate)),
                             exit = if (entry != null) ExitTransition.None
-                            else slideOutHorizontally(AuraMotion.pageSlideSpring()) { exitDirection * it / 9 } +
+                            else slideOutHorizontally(AuraMotion.pageSlideSpring()) { exitDirection * it / 10 } +
+                                scaleOut(AuraMotion.pageSlideSpring(), targetScale = 0.965f) +
                                 fadeOut(tween(150, easing = AuraMotion.EmphasizedAccelerate)),
                             modifier = Modifier.fillMaxSize()) {
                             Box(Modifier.fillMaxSize()

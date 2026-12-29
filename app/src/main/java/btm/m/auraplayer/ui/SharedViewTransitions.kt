@@ -632,10 +632,24 @@ internal fun SeamlessPageFrame(
             }
             .then(tiltModifier)
             .drawWithContent {
-                val p = entry.progress.value.coerceIn(0f, 1f)
+                val rawP = entry.progress.value
+                val p = rawP.coerceIn(0f, 1f)
                 if (entry.closing && p < .004f) return@drawWithContent
                 // 落地后的两帧保持画已录制纹理（见 settledReady），之后才回到实时绘制。
-                if (p >= .999f && settledReady.value) { drawContent(); return@drawWithContent }
+                if (p >= .999f && settledReady.value) {
+                    val overshoot = if (!entry.closing) (rawP - 1f).coerceIn(0f, 0.012f) else 0f
+                    if (overshoot > 0.0005f) {
+                        val s = 1f + overshoot
+                        withTransform({
+                            scale(s, s, pivot = center)
+                        }) {
+                            this@drawWithContent.drawContent()
+                        }
+                    } else {
+                        drawContent()
+                    }
+                    return@drawWithContent
+                }
                 val source = currentSourceRect()
                 val rect = mix(source, localFull, p)
                 val minRadius = minCorner * (1f - p)

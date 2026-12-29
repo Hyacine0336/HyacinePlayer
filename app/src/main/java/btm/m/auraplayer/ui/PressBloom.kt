@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package btm.m.auraplayer.ui
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.runtime.Composable
@@ -18,9 +20,16 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.invalidateDraw
+import androidx.compose.ui.platform.InspectorInfo
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 /** 封面模拟 AOD：关闭所有按压/发光类动效。 */
 val LocalStaticAod = compositionLocalOf { false }
@@ -98,34 +107,102 @@ internal fun Modifier.pressScale(
 }
 
 /**
- * 与 [pressScale] 完全一致的按压弹簧（同样的 spring、同样的回弹曲线），
- * 区别是把缩放放到 draw 阶段用 canvas 变换完成，不为每个列表行创建离屏图层。
- * 长列表滚动时可以省掉每行一个 RenderNode 的合成开销，视觉上完全一致。
+ * 与 [pressScale] 一致的按压弹簧（同样的 spring、同样的回弹曲线），
+ * 但改用 `ModifierNodeElement` + `DrawModifierNode` 实现，且仅在真正按下时才懒创建 `Animatable`：
+ * 长列表静止/滚动时每行 0 个 `Animatable`、0 个 `animateFloatAsState`、0 次组合期状态读取。
  */
-@Composable
 internal fun Modifier.pressScaleInDraw(
     interactionSource: MutableInteractionSource,
     pressedScale: Float = .97f,
-): Modifier {
-    val pressed by interactionSource.collectIsPressedAsState()
-    val pressScaleState = animateFloatAsState(
-        targetValue = if (pressed) pressedScale else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMediumLow,
-        ),
-        label = "pressScaleInDraw",
-    )
-    return drawWithContent {
-        // 只在 draw 阶段读动画值，避免按压期间每帧重组整行。
-        val value = pressScaleState.value
+): Modifier = this then PressScaleInDrawElement(interactionSource, pressedScale)
+
+private data class PressScaleInDrawElement(
+    val interactionSource: MutableInteractionSource,
+    val pressedScale: Float,
+) : ModifierNodeElement<PressScaleInDrawNode>() {
+    override fun create(): PressScaleInDrawNode = PressScaleInDrawNode(interactionSource, pressedScale)
+
+    override fun update(node: PressScaleInDrawNode) {
+        node.updateSource(interactionSource, pressedScale)
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "pressScaleInDraw"
+        properties["pressedScale"] = pressedScale
+    }
+}
+
+private class PressScaleInDrawNode(
+    private var interactionSource: MutableInteractionSource,
+    private var pressedScale: Float,
+) : Modifier.Node(), DrawModifierNode {
+    private var scaleAnim: Animatable<Float, *>? = null
+    private var collectJob: Job? = null
+    private var animJob: Job? = null
+
+    private fun animateTo(target: Float) {
+        val anim = scaleAnim ?: Animatable(1f).also { scaleAnim = it }
+        animJob?.cancel()
+        animJob = coroutineScope.launch {
+            anim.animateTo(
+                targetValue = target,
+                animationSpec = PressScaleSpring,
+            ) {
+                invalidateDraw()
+            }
+            invalidateDraw()
+        }
+    }
+
+    private fun startCollecting() {
+        collectJob?.cancel()
+        collectJob = coroutineScope.launch {
+            interactionSource.interactions.collect { interaction ->
+                when (interaction) {
+                    is PressInteraction.Press -> animateTo(pressedScale)
+                    is PressInteraction.Release,
+                    is PressInteraction.Cancel,
+                    -> if (scaleAnim != null) animateTo(1f)
+                }
+            }
+        }
+    }
+
+    fun updateSource(newSource: MutableInteractionSource, newPressedScale: Float) {
+        pressedScale = newPressedScale
+        if (interactionSource !== newSource) {
+            interactionSource = newSource
+            if (isAttached) startCollecting()
+        }
+    }
+
+    override fun onAttach() {
+        startCollecting()
+    }
+
+    override fun onDetach() {
+        collectJob?.cancel()
+        collectJob = null
+        animJob?.cancel()
+        animJob = null
+    }
+
+    override fun ContentDrawScope.draw() {
+        val value = scaleAnim?.value ?: 1f
         if (value == 1f) {
             drawContent()
         } else {
             scale(value, value, pivot = center) {
-                this@drawWithContent.drawContent()
+                this@draw.drawContent()
             }
         }
+    }
+
+    private companion object {
+        val PressScaleSpring = spring<Float>(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+        )
     }
 }
 

@@ -137,6 +137,9 @@ private val AuraMyTabIcon: ImageVector by lazy {
 
 // Slightly tighter than the mini player's 13.dp artwork corners.
 internal val ListArtworkCornerRadius = 11.dp
+private val ListArtworkShape = RoundedCornerShape(ListArtworkCornerRadius)
+private val MaterialRowShape = RoundedCornerShape(18.dp)
+private val HyperRowShape = RoundedCornerShape(12.dp)
 internal val LocalFastScrolling = compositionLocalOf { false }
 
 private object PlaylistSearchBarDefaults {
@@ -173,19 +176,22 @@ fun Artwork(
     // 列表停稳后再发起封面请求，避免惯性滚动末尾逐项触发解码造成掉帧与瞬时功耗尖峰。
     // 落地/停稳后各行按 URI 分散到 90~160ms 之间，避免整屏可见行在同一帧一起解码。
     var settleReady by remember { mutableStateOf(!deferredNow) }
-    LaunchedEffect(deferredNow) {
-        if (deferredNow) {
-            settleReady = false
-        } else {
-            if (!settleReady) delay(90L + uri.hashCode().mod(6) * 14L)
-            settleReady = true
+    if (deferredNow || !settleReady) {
+        LaunchedEffect(deferredNow) {
+            if (deferredNow) {
+                settleReady = false
+            } else {
+                if (!settleReady) delay(90L + uri.hashCode().mod(6) * 14L)
+                settleReady = true
+            }
         }
     }
     val deferLoading = deferredNow || !settleReady
     val adapt = adaptIrregular && !circular && LocalAdaptIrregularCovers.current && uri.isNotBlank() && !deferLoading
     val thumbnail = useLocalThumbnail && uri.startsWith("${LocalAudioArtwork.SCHEME}://")
-    val cachedBitmap = remember(uri, context, thumbnail, deferLoading) {
-        if (thumbnail) LocalArtworkThumbnail(uri).cachedBitmap(SingletonImageLoader.get(context)) else null
+    val imageLoader = remember(context) { SingletonImageLoader.get(context) }
+    val cachedBitmap = remember(uri, imageLoader, thumbnail, deferLoading) {
+        if (thumbnail) LocalArtworkThumbnail(uri).cachedBitmap(imageLoader) else null
     }
     val cachedRatio = rememberCoverAspectRatio(uri, enabled = adapt && !thumbnail)
     var measuredRatio by remember(uri, adapt) { mutableStateOf<Float?>(null) }
@@ -194,9 +200,9 @@ fun Artwork(
     // 内存缓存只查一次：既当请求的占位图，也用于「命中就直接画」的同步直出。
     // 已加载过的封面不随滚动延迟策略卸载：滚动时只推迟「尚未发起」的新请求，
     // 内存缓存命中的图继续同步直出，避免轻触列表就让整屏封面闪没。
-    val cachedEntry = remember(uri, context, thumbnail, cachedBitmap, useMemoryPlaceholderScan) {
+    val cachedEntry = remember(uri, imageLoader, thumbnail, cachedBitmap, useMemoryPlaceholderScan) {
         if (uri.isBlank() || cachedBitmap != null || thumbnail || !useMemoryPlaceholderScan) null
-        else findCachedArtworkMemoryEntry(SingletonImageLoader.get(context), uri)
+        else findCachedArtworkMemoryEntry(imageLoader, uri)
     }
     // 同步直出：命中同一 URI 且尺寸够用时直接画缓存位图，不等 AsyncImage 的异步回调。
     // hero 大封面靠它在展开首帧就带上真图，避免封面就绪后再补录一次整页。
@@ -223,20 +229,29 @@ fun Artwork(
     }
     // 同步直出的 hero 封面在首帧就存在：直接告诉转场封面已就绪，页面内容可以从 4% 进度开始淡入，
     // 不必等到 34% 兜底点（与 v41 的时序一致）。
-    LaunchedEffect(syncBitmap, deferInSeamlessLite) {
-        if (!deferInSeamlessLite && syncBitmap != null) markSeamlessHeroReady?.invoke()
+    if (!deferInSeamlessLite && syncBitmap != null) {
+        LaunchedEffect(syncBitmap, deferInSeamlessLite) {
+            markSeamlessHeroReady?.invoke()
+        }
     }
     // 同步直出不会触发 AsyncImage 的 onSuccess，自适应封面要在这里补登记一次宽高比。
-    LaunchedEffect(syncBitmap, adapt) {
-        if (adapt && syncBitmap != null) {
+    if (adapt && syncBitmap != null) {
+        LaunchedEffect(syncBitmap, adapt) {
             recordCoverAspectRatio(uri, syncBitmap.width.toFloat(), syncBitmap.height.toFloat())
                 ?.let { measuredRatio = it }
         }
     }
-    val effectiveShape = shape ?: if (circular) CircleShape else RoundedCornerShape(cornerRadius)
+    val effectiveShape = shape ?: remember(circular, cornerRadius) {
+        if (circular) CircleShape else RoundedCornerShape(cornerRadius)
+    }
+    val placeholderStart = MiuixTheme.colorScheme.primaryContainer
+    val placeholderEnd = MiuixTheme.colorScheme.surfaceContainer
+    val placeholderBrush = remember(placeholderStart, placeholderEnd) {
+        Brush.linearGradient(listOf(placeholderStart, placeholderEnd))
+    }
     val cardModifier = (if (adapt) Modifier.fitCoverAspectRatio(aspectRatio) else Modifier.fillMaxSize())
         .clip(effectiveShape)
-        .background(Brush.linearGradient(listOf(MiuixTheme.colorScheme.primaryContainer, MiuixTheme.colorScheme.surfaceContainer)))
+        .background(placeholderBrush)
     Box(modifier, contentAlignment = Alignment.Center) {
         Box(cardModifier, contentAlignment = Alignment.Center) {
             if (cachedBitmap != null) {
@@ -319,6 +334,8 @@ fun SongRow(
     val haptics = LocalHapticFeedback.current
     val isCurrent = model.current?.key == song.key
     val showVip = model.showVipBadge(song)
+    var selectionTransitionArmed by remember { mutableStateOf(selectionMode) }
+    if (selectionMode && !selectionTransitionArmed) selectionTransitionArmed = true
     val rowInteraction = remember { MutableInteractionSource() }
     val rowPressModifier = Modifier.pressScaleInDraw(rowInteraction)
     val rowInteractionModifier = if (onLongPress != null && !selectionMode) {
@@ -341,6 +358,8 @@ fun SongRow(
             song.artwork,
             Modifier.size(artworkSize),
             cornerRadius = ListArtworkCornerRadius,
+            adaptIrregular = false,
+            shape = ListArtworkShape,
             useMemoryPlaceholderScan = false,
             useLocalThumbnail = useLocalThumbnail,
         )
@@ -348,6 +367,7 @@ fun SongRow(
 
     @Composable
     fun SelectionLeading() {
+        if (!selectionTransitionArmed) return
         AnimatedVisibility(
             visible = selectionMode,
             enter = expandHorizontally(tween(240, easing = FastOutSlowInEasing), expandFrom = Alignment.Start) +
@@ -370,6 +390,12 @@ fun SongRow(
 
     @Composable
     fun TrailingActions(buttonSize: Dp, iconSize: Dp, moreTint: Color, dragTint: Color) {
+        if (!selectionTransitionArmed) {
+            IconButton(onClick = { openActions(SongActionRequest(song, backdrop, onLongAction)) }, modifier = Modifier.size(buttonSize)) {
+                Image(AuraMoreHorizontalIcon, tr("more", "更多"), Modifier.size(iconSize), colorFilter = ColorFilter.tint(moreTint))
+            }
+            return
+        }
         AnimatedVisibility(
             visible = !selectionMode,
             enter = expandHorizontally(tween(240, easing = FastOutSlowInEasing), expandFrom = Alignment.End) +
@@ -419,7 +445,11 @@ fun SongRow(
                 isCurrent -> scheme.secondaryContainer
                 else -> Color.Transparent
             }
-            val rowBg by animateColorAsState(targetBg, tween(180), label = "materialRowBg")
+            val rowBg = if (selectionTransitionArmed || isCurrent) {
+                animateColorAsState(targetBg, tween(180), label = "materialRowBg").value
+            } else {
+                targetBg
+            }
             val titleColor = if (isCurrent) scheme.onSecondaryContainer else scheme.onSurface
             val subColor = if (isCurrent) scheme.onSecondaryContainer.copy(alpha = 0.78f) else scheme.onSurfaceVariant
             val vipTint = if (isCurrent) scheme.onSecondaryContainer else scheme.primary
@@ -428,7 +458,7 @@ fun SongRow(
                     .fillMaxWidth()
                     .padding(vertical = outerVerticalPadding)
                     .then(rowPressModifier)
-                    .clip(RoundedCornerShape(18.dp))
+                    .clip(MaterialRowShape)
                     .background(rowBg)
                     .then(rowInteractionModifier)
                     .padding(vertical = 6.dp, horizontal = 8.dp),
@@ -479,13 +509,17 @@ fun SongRow(
     } else {
         Color.Transparent
     }
-    val hyperRowBg by animateColorAsState(hyperTargetBg, tween(180), label = "hyperRowBg")
+    val hyperRowBg = if (selectionTransitionArmed) {
+        animateColorAsState(hyperTargetBg, tween(180), label = "hyperRowBg").value
+    } else {
+        hyperTargetBg
+    }
     Row(
         Modifier
             .fillMaxWidth()
             .padding(vertical = outerVerticalPadding)
             .then(rowPressModifier)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(HyperRowShape)
             .background(hyperRowBg)
             .then(rowInteractionModifier)
             .padding(vertical = 5.5.dp, horizontal = 4.dp),

@@ -152,9 +152,7 @@ internal fun AppPage(
                 // 标题隐藏：不再渲染大标题/小标题，也不占原来的标题高度，只留状态栏安全区
                 // 和必要的一行导航/操作按钮，页面内容整体上移补上空位。
                 val collapsedFraction = toolbarCollapseState.value
-                val topBarMaterialProgress by animateFloatAsState(
-                    collapsedFraction, tween(180, easing = FastOutSlowInEasing), label = "topBarMaterialProgress",
-                )
+                val topBarMaterialProgress = collapsedFraction
                 val hiddenTopBarContent: @Composable () -> Unit = {
                     Column(Modifier.fillMaxWidth().padding(start = railInset)) {
                         Box(
@@ -205,9 +203,7 @@ internal fun AppPage(
                 }
             } else {
             val collapsedFraction = toolbarCollapseState.value
-            val topBarMaterialProgress by animateFloatAsState(
-                collapsedFraction, tween(180, easing = FastOutSlowInEasing), label = "topBarMaterialProgress",
-            )
+            val topBarMaterialProgress = collapsedFraction
             // 小标题与材质共用一个进度，缓入缓出，避免标题先跳出来、材质再跟上。
             val titleReveal = ((topBarMaterialProgress - 0.14f) / 0.52f).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
             if (uiStyle == AppUiStyle.MATERIAL) {
