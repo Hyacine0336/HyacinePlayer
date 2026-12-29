@@ -74,4 +74,25 @@ class AudioTagFilesTest {
         assertEquals(draft.values, AudioTagFiles.read(file).values)
         assertArrayEquals(frames, file.readBytes().takeLast(frames.size).toByteArray())
     }
+
+    @Test fun readsFlacVorbisLyricsFallbackWithoutJaudiotagger() {
+        val file = flac()
+        val initial = AudioFileIO.read(file)
+        initial.tagOrCreateAndSetDefault.setField(FieldKey.LYRICS, "[00:01.00]Hello FLAC")
+        initial.commit()
+        assertEquals("[00:01.00]Hello FLAC", AudioTagFiles.readFlacLyricsFallback(file))
+        assertEquals("[00:01.00]Hello FLAC", AudioTagFiles.readEmbeddedLyrics(file))
+    }
+
+    @Test fun readsId3UsltLyricsFallbackFromMp3() {
+        val frames = java.io.ByteArrayOutputStream().apply {
+            repeat(8) { write(byteArrayOf(0xff.toByte(), 0xfb.toByte(), 0x90.toByte(), 0)); write(ByteArray(413)) }
+        }.toByteArray()
+        val file = temp.newFile("uslt.mp3").apply { writeBytes(frames) }
+        val original = AudioTagFiles.read(file)
+        val draft = original.edited(AudioTagField.LYRICS, "[00:02.00]Hello ID3")
+        AudioTagFiles.edit(file, original, draft)
+        assertEquals("[00:02.00]Hello ID3", AudioTagFiles.readId3LyricsFallback(file))
+        assertEquals("[00:02.00]Hello ID3", AudioTagFiles.readEmbeddedLyrics(file))
+    }
 }

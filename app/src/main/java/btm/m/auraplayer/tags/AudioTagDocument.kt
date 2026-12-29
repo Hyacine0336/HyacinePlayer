@@ -38,7 +38,10 @@ data class AudioTagDocument(val values: Map<AudioTagField, String>, val cover: T
 /** Edits only changed fields, retaining other tags, artwork, and the encoded audio payload. */
 internal object AudioTagFiles {
     private val M4A_EXTENSIONS = setOf("m4a", "mp4", "m4b", "alac")
+    private val FLAC_EXTENSIONS = setOf("flac")
+    private val MP3_EXTENSIONS = setOf("mp3")
     private val LYRIC_FREEFORM_NAMES = setOf("lyrics", "lyric", "unsyncedlyrics", "syncedlyrics", "uslt", "unsynced lyrics")
+    private val LYRIC_KEY_PRIORITY = listOf("LYRICS", "SYNCEDLYRICS", "UNSYNCEDLYRICS", "UNSYNCED LYRICS", "LYRIC", "LRC")
 
     fun read(file: File): AudioTagDocument {
         val tag = AudioFileIO.read(file).tagOrCreateAndSetDefault
@@ -46,10 +49,22 @@ internal object AudioTagFiles {
             var value = runCatching { tag.getFirst(field.key) }.getOrDefault("")
             if (field == AudioTagField.LYRICS) {
                 if (value.isBlank()) {
+                    value = runCatching {
+                        tag.getFields(FieldKey.LYRICS)
+                            ?.asSequence()
+                            ?.mapNotNull { it?.toString()?.trim() }
+                            ?.firstOrNull { it.isNotBlank() }
+                            .orEmpty()
+                    }.getOrDefault("")
+                }
+                if (value.isBlank()) {
                     value = readMp4TagLyrics(tag)
                 }
-                if (value.isBlank() && file.extension.lowercase() in M4A_EXTENSIONS) {
-                    value = readM4aLyricsFallback(file)
+                if (value.isBlank()) {
+                    value = readAlternateTagLyrics(tag)
+                }
+                if (value.isBlank()) {
+                    value = readBinaryLyricsFallback(file)
                 }
                 value = normalizeLyricsLineEndings(value)
             }
@@ -60,13 +75,217 @@ internal object AudioTagFiles {
         return AudioTagDocument(values, cover)
     }
 
-    /** Fast, resilient embedded lyrics reader; handles M4A/MP4 atoms even when jaudiotagger misses or fails. */
+    /** Fast, resilient embedded lyrics reader; handles FLAC/MP3/M4A even when jaudiotagger misses or fails. */
     fun readEmbeddedLyrics(file: File): String {
-        if (file.extension.lowercase() in M4A_EXTENSIONS) {
-            val direct = readM4aLyricsFallback(file)
-            if (direct.isNotBlank()) return direct
-        }
+        val direct = readBinaryLyricsFallback(file)
+        if (direct.isNotBlank()) return direct
         return runCatching { read(file)[AudioTagField.LYRICS] }.getOrDefault("")
+    }
+
+    private fun readBinaryLyricsFallback(file: File): String {
+        return when (file.extension.lowercase()) {
+            in FLAC_EXTENSIONS -> readFlacLyricsFallback(file)
+            in M4A_EXTENSIONS -> readM4aLyricsFallback(file)
+            in MP3_EXTENSIONS -> readId3LyricsFallback(file)
+            else -> ""
+        }
+    }
+
+    private fun readAlternateTagLyrics(tag: Tag): String {
+        val iter = runCatching { tag.fields }.getOrNull() ?: return ""
+        val found = HashMap<String, String>()
+        while (iter.hasNext()) {
+            val field = iter.next() ?: continue
+            val id = field.id.orEmpty().trim().uppercase()
+            val content = runCatching { field.toString().trim() }.getOrDefault("")
+            if (content.isBlank()) continue
+            if (id in LYRIC_KEY_PRIORITY && !found.containsKey(id)) {
+                found[id] = content
+            }
+        }
+        for (key in LYRIC_KEY_PRIORITY) {
+            val hit = found[key]
+            if (!hit.isNullOrBlank()) return hit
+        }
+        return ""
+    }
+
+    /** Fast FLAC VORBIS_COMMENT block reader that skips picture/audio blocks without loading artwork into RAM. */
+    internal fun readFlacLyricsFallback(file: File): String {
+        return runCatching {
+            RandomAccessFile(file, "r").use { raf ->
+                if (raf.length() < 8) return@use ""
+                val magic = ByteArray(4)
+                raf.readFully(magic)
+                if (magic[0] != 'f'.code.toByte() || magic[1] != 'L'.code.toByte() ||
+                    magic[2] != 'a'.code.toByte() || magic[3] != 'C'.code.toByte()
+                ) return@use ""
+                var pos = 4L
+                val fileLen = raf.length()
+                val hdr = ByteArray(4)
+                val found = HashMap<String, String>()
+                while (pos + 4 <= fileLen) {
+                    raf.seek(pos)
+                    if (raf.read(hdr) != 4) break
+                    val isLast = (hdr[0].toInt() and 0x80) != 0
+                    val blockType = hdr[0].toInt() and 0x7F
+                    val blockLen = ((hdr[1].toInt() and 0xFF) shl 16) or
+                        ((hdr[2].toInt() and 0xFF) shl 8) or
+                        (hdr[3].toInt() and 0xFF)
+                    pos += 4L
+                    if (blockLen < 0 || pos + blockLen > fileLen) break
+                    if (blockType == 4 && blockLen in 8..(8 * 1024 * 1024)) {
+                        val vc = ByteArray(blockLen)
+                        raf.readFully(vc)
+                        var p = 0
+                        fun readLeInt(): Int {
+                            if (p + 4 > vc.size) return -1
+                            val v = (vc[p].toInt() and 0xFF) or
+                                ((vc[p + 1].toInt() and 0xFF) shl 8) or
+                                ((vc[p + 2].toInt() and 0xFF) shl 16) or
+                                ((vc[p + 3].toInt() and 0xFF) shl 24)
+                            p += 4
+                            return v
+                        }
+                        val vendorLen = readLeInt()
+                        if (vendorLen >= 0 && p + vendorLen <= vc.size) {
+                            p += vendorLen
+                            val count = readLeInt()
+                            for (i in 0 until count.coerceIn(0, 4096)) {
+                                val entryLen = readLeInt()
+                                if (entryLen < 0 || p + entryLen > vc.size) break
+                                val eqIdx = (p until p + entryLen).firstOrNull { vc[it] == '='.code.toByte() }
+                                if (eqIdx != null && eqIdx > p) {
+                                    val key = String(vc, p, eqIdx - p, StandardCharsets.US_ASCII).trim().uppercase()
+                                    if (key in LYRIC_KEY_PRIORITY && !found.containsKey(key)) {
+                                        val value = String(vc, eqIdx + 1, (p + entryLen) - (eqIdx + 1), StandardCharsets.UTF_8)
+                                        if (value.isNotBlank()) found[key] = value
+                                    }
+                                }
+                                p += entryLen
+                            }
+                        }
+                        break
+                    }
+                    pos += blockLen
+                    if (isLast) break
+                }
+                for (key in LYRIC_KEY_PRIORITY) {
+                    val hit = found[key]
+                    if (!hit.isNullOrBlank()) return@use normalizeLyricsLineEndings(hit)
+                }
+                ""
+            }
+        }.getOrDefault("")
+    }
+
+    /** Fast ID3v2.3 / ID3v2.4 reader supporting USLT and lyric TXXX frames. */
+    internal fun readId3LyricsFallback(file: File): String {
+        return runCatching {
+            RandomAccessFile(file, "r").use { raf ->
+                if (raf.length() < 10) return@use ""
+                val header = ByteArray(10)
+                raf.readFully(header)
+                if (header[0] != 'I'.code.toByte() || header[1] != 'D'.code.toByte() || header[2] != '3'.code.toByte()) {
+                    return@use ""
+                }
+                val version = header[3].toInt() and 0xFF
+                if (version != 3 && version != 4) return@use ""
+                val flags = header[5].toInt() and 0xFF
+                val tagSize = syncsafeInt(header, 6)
+                if (tagSize <= 0) return@use ""
+                val tagEnd = (10L + tagSize).coerceAtMost(raf.length())
+                var pos = 10L
+                if ((flags and 0x40) != 0 && pos + 4 <= tagEnd) {
+                    raf.seek(pos)
+                    val extSizeBuf = ByteArray(4)
+                    if (raf.read(extSizeBuf) == 4) {
+                        val extSize = if (version == 4) syncsafeInt(extSizeBuf, 0) else beInt(extSizeBuf, 0)
+                        pos += if (version == 4) extSize.coerceAtLeast(4) else (extSize + 4).coerceAtLeast(4)
+                    }
+                }
+                val frameHdr = ByteArray(10)
+                var txxxFallback = ""
+                while (pos + 10 <= tagEnd) {
+                    raf.seek(pos)
+                    if (raf.read(frameHdr) != 10) break
+                    if (frameHdr[0] == 0.toByte()) break
+                    val frameId = String(frameHdr, 0, 4, StandardCharsets.ISO_8859_1)
+                    val frameSize = if (version == 4) syncsafeInt(frameHdr, 4) else beInt(frameHdr, 4)
+                    if (frameSize <= 0 || pos + 10L + frameSize > tagEnd) break
+                    if ((frameId == "USLT" || frameId == "TXXX") && frameSize <= 4 * 1024 * 1024) {
+                        val payload = ByteArray(frameSize)
+                        raf.seek(pos + 10L)
+                        raf.readFully(payload)
+                        if (frameId == "USLT") {
+                            val text = decodeUsltFrame(payload)
+                            if (text.isNotBlank()) return@use normalizeLyricsLineEndings(text)
+                        } else if (txxxFallback.isBlank()) {
+                            val text = decodeTxxxLyricFrame(payload)
+                            if (text.isNotBlank()) txxxFallback = text
+                        }
+                    }
+                    pos += 10L + frameSize
+                }
+                normalizeLyricsLineEndings(txxxFallback)
+            }
+        }.getOrDefault("")
+    }
+
+    private fun syncsafeInt(bytes: ByteArray, offset: Int): Int =
+        ((bytes[offset].toInt() and 0x7F) shl 21) or
+            ((bytes[offset + 1].toInt() and 0x7F) shl 14) or
+            ((bytes[offset + 2].toInt() and 0x7F) shl 7) or
+            (bytes[offset + 3].toInt() and 0x7F)
+
+    private fun beInt(bytes: ByteArray, offset: Int): Int =
+        ((bytes[offset].toInt() and 0xFF) shl 24) or
+            ((bytes[offset + 1].toInt() and 0xFF) shl 16) or
+            ((bytes[offset + 2].toInt() and 0xFF) shl 8) or
+            (bytes[offset + 3].toInt() and 0xFF)
+
+    private fun id3TextCharset(encoding: Int): java.nio.charset.Charset = when (encoding) {
+        1 -> StandardCharsets.UTF_16
+        2 -> StandardCharsets.UTF_16BE
+        3 -> StandardCharsets.UTF_8
+        else -> StandardCharsets.ISO_8859_1
+    }
+
+    private fun findNullTerminator(data: ByteArray, start: Int, encoding: Int): Int {
+        val wide = encoding == 1 || encoding == 2
+        var i = start
+        while (i < data.size) {
+            if (wide) {
+                if (i + 1 < data.size && data[i] == 0.toByte() && data[i + 1] == 0.toByte()) return i
+                i += 2
+            } else {
+                if (data[i] == 0.toByte()) return i
+                i += 1
+            }
+        }
+        return -1
+    }
+
+    private fun decodeUsltFrame(payload: ByteArray): String {
+        if (payload.size <= 4) return ""
+        val encoding = payload[0].toInt() and 0xFF
+        val term = findNullTerminator(payload, 4, encoding)
+        val textStart = if (term >= 0) term + if (encoding == 1 || encoding == 2) 2 else 1 else 4
+        if (textStart >= payload.size) return ""
+        return String(payload, textStart, payload.size - textStart, id3TextCharset(encoding)).trim('\u0000', ' ', '\t')
+    }
+
+    private fun decodeTxxxLyricFrame(payload: ByteArray): String {
+        if (payload.size <= 2) return ""
+        val encoding = payload[0].toInt() and 0xFF
+        val term = findNullTerminator(payload, 1, encoding)
+        if (term < 0) return ""
+        val charset = id3TextCharset(encoding)
+        val desc = String(payload, 1, term - 1, charset).trim('\u0000', ' ', '\t').lowercase()
+        if (desc !in LYRIC_FREEFORM_NAMES) return ""
+        val textStart = term + if (encoding == 1 || encoding == 2) 2 else 1
+        if (textStart >= payload.size) return ""
+        return String(payload, textStart, payload.size - textStart, charset).trim('\u0000', ' ', '\t')
     }
 
     private fun readMp4TagLyrics(tag: Tag): String {

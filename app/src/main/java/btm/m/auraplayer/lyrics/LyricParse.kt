@@ -294,9 +294,10 @@ object LyricParse {
     private fun lrc(body: String, shiftMs: Int = 0): List<Pair<Int, String>> {
         val out = ArrayList<Pair<Int, String>>()
         for (raw in body.split('\n')) {
-            val m = LRC_TIME.find(raw) ?: continue
-            val text = raw.substring(m.range.last + 1).trim()
-            if (text.isEmpty()) continue
+            val m = LRC_TIME.find(raw.trimStart()) ?: continue
+            val trimmed = raw.trimStart()
+            val text = trimmed.substring(m.range.last + 1).trim()
+            if (text.isEmpty() || text == "//") continue
             out.add(Pair((ms(m) ?: continue) + shiftMs, text))
         }
         out.sortBy { it.first }
@@ -370,6 +371,13 @@ object LyricParse {
 
     @JvmStatic
     fun parse(body: String): List<LyricLine> {
+        // 优先解包 [awlrc:lrc:...,tlrc:...,rlrc:...,awlrc:...]：保留真实逐字时间轴、翻译与罗马音，
+        // 并避免超长 base64 行被 inOrder() 提到第 0 行干扰 AutoParser。
+        if (body.contains("[awlrc:", ignoreCase = true)) {
+            parseAwlrc(body)?.takeIf { it.isNotEmpty() }?.let { return it }
+        }
+        val strippedBody = stripAwlrcLines(body)
+        if (strippedBody.isBlank()) return emptyList()
         // lyrics-core throws on lyrics it cannot make sense of - EnhancedLrcParser's
         // rearrangeUncheckedLineTime trips SyncedLine's require() on NetEase 2057709543 (邓紫棋
         // Pasión). Uncaught on a worker thread that is the whole of SystemUI going down, once per
@@ -378,7 +386,7 @@ object LyricParse {
         // Some taggers write LRC fractions with a colon, for example [00:02:88],
         // where the final two digits are hundredths. lyrics-core expects the standard
         // decimal separator in that position, so normalize before format detection.
-        val normalizedBody = COLON_FRACTION_TIME.replace(body) { match ->
+        val normalizedBody = COLON_FRACTION_TIME.replace(strippedBody) { match ->
             "[${match.groupValues[1]}:${match.groupValues[2]}.${match.groupValues[3]}]"
         }
         val prepared = bracketWords(normalizedBody)
@@ -387,7 +395,7 @@ object LyricParse {
         } catch (t: Throwable) {
             // The log is SystemUI's; on the JVM the tests run on it is not there to write to.
             runCatching { Xp.log("[MCLyric] the parser gave up on a lyric (" + body.length + " chars): " + t) }
-            return emptyList()
+            return fallbackPlainLrc(normalizedBody, prepared.lanes)
         }
         val src = unswallow(lyrics.lines, prepared.body)
         val out = ArrayList<LyricLine>(src.size)
@@ -443,7 +451,197 @@ object LyricParse {
         }
         out.sortBy { it.start }
         val arranged = speakers(withLanes(out, prepared.lanes))
+        val offset = lrcOffset(strippedBody)
+        val result = if (offset != 0) shiftLines(arranged, -offset) else arranged
+        return if (result.isNotEmpty()) result else fallbackPlainLrc(normalizedBody, prepared.lanes)
+    }
+
+    private fun stripAwlrcLines(raw: String): String {
+        if (!raw.contains("[awlrc:", ignoreCase = true)) return raw
+        return raw.lineSequence()
+            .filterNot { it.trimStart().startsWith("[awlrc:", ignoreCase = true) }
+            .joinToString("\n")
+    }
+
+    private fun decodeBase64Utf8(encoded: String): String? {
+        val clean = encoded.trim().replace("\r", "").replace("\n", "")
+        if (clean.isEmpty()) return null
+        val rem = clean.length % 4
+        if (rem == 1) return null
+        val padded = if (rem == 0) clean else clean + "=".repeat(4 - rem)
+        return runCatching {
+            String(java.util.Base64.getDecoder().decode(padded), Charsets.UTF_8)
+        }.getOrNull()
+    }
+
+    /**
+     * 解析内嵌歌词里的 `[awlrc:lrc:<b64>,tlrc:<b64>,rlrc:<b64>,awlrc:<b64>]` 数据块。
+     * 优先使用逐字 `awlrc` 时间轴（`[mm:ss.xxx]<offset,dur>word`），并挂载翻译 `tlrc`（过滤 `//` 占位）和罗马音 `rlrc`。
+     */
+    internal fun parseAwlrc(raw: String): List<LyricLine>? {
+        val line = raw.lineSequence()
+            .map { it.trim() }
+            .firstOrNull { it.startsWith("[awlrc:", ignoreCase = true) && it.endsWith("]") }
+            ?: return null
+        val payload = line.substring(7, line.length - 1)
+        val sections = HashMap<String, String>()
+        for (entry in payload.split(',')) {
+            val sep = entry.indexOf(':')
+            if (sep <= 0) continue
+            val key = entry.substring(0, sep).trim().lowercase()
+            val decoded = decodeBase64Utf8(entry.substring(sep + 1)) ?: continue
+            if (decoded.isNotBlank()) sections[key] = decoded.replace("\r\n", "\n").replace('\r', '\n')
+        }
+        val tlrc = sections["tlrc"]
+        val rlrc = sections["rlrc"]
+        val awlrcBody = sections["awlrc"]
+        if (!awlrcBody.isNullOrBlank()) {
+            val wordLines = parseWordOffsetLrc(awlrcBody, tlrc, rlrc)
+            if (wordLines.isNotEmpty()) return wordLines
+        }
+        val lrcBody = sections["lrc"]
+        if (!lrcBody.isNullOrBlank()) {
+            val parsed = parse(lrcBody, tlrc, rlrc)
+            if (parsed.isNotEmpty()) return parsed
+        }
+        return null
+    }
+
+    private val WORD_OFFSET_TAG = Regex("<(\\d+),(\\d+)>")
+
+    private fun parseWordOffsetLrc(body: String, translation: String?, roma: String?): List<LyricLine> {
         val offset = lrcOffset(body)
+        val rawLines = ArrayList<LyricLine>()
+        for (raw in body.split('\n')) {
+            val trimmed = raw.trim()
+            val tm = LRC_TIME.find(trimmed) ?: continue
+            val lineStart = ms(tm) ?: continue
+            val rest = trimmed.substring(tm.range.last + 1)
+            val tags = WORD_OFFSET_TAG.findAll(rest).toList()
+            if (tags.isEmpty()) {
+                val text = rest.trim()
+                if (text.isNotEmpty()) {
+                    rawLines.add(LyricLine(text, null, lineStart, lineStart + 3000, false, null, null, null))
+                }
+                continue
+            }
+            val sb = StringBuilder()
+            val starts = ArrayList<Int>(tags.size)
+            val ends = ArrayList<Int>(tags.size)
+            val chars = ArrayList<Int>(tags.size)
+            var lastEnd = lineStart
+            for (i in tags.indices) {
+                val tag = tags[i]
+                val contentEnd = if (i + 1 < tags.size) tags[i + 1].range.first else rest.length
+                val piece = rest.substring(tag.range.last + 1, contentEnd)
+                if (piece.isEmpty()) continue
+                val relStart = tag.groupValues[1].toIntOrNull() ?: 0
+                val dur = (tag.groupValues[2].toIntOrNull() ?: 0).coerceAtLeast(1)
+                val ws = lineStart + relStart
+                val we = ws + dur
+                sb.append(piece)
+                starts.add(ws)
+                ends.add(we)
+                chars.add(sb.length)
+                if (we > lastEnd) lastEnd = we
+            }
+            var n = sb.length
+            while (n > 0 && sb[n - 1].isWhitespace()) n--
+            if (n == 0 || starts.isEmpty()) continue
+            val charArr = IntArray(chars.size) { idx -> chars[idx].coerceAtMost(n) }
+            val text = sb.substring(0, n)
+            rawLines.add(
+                LyricLine(
+                    text, null, lineStart, lastEnd.coerceAtLeast(lineStart + 200),
+                    false, starts.toIntArray(), ends.toIntArray(), charArr,
+                ),
+            )
+        }
+        if (rawLines.isEmpty()) return emptyList()
+        rawLines.sortBy { it.start }
+        val timed = ArrayList<LyricLine>(rawLines.size)
+        for (i in rawLines.indices) {
+            val cur = rawLines[i]
+            val nextStart = if (i + 1 < rawLines.size) rawLines[i + 1].start else cur.end
+            val end = if (cur.hasRealWordTiming()) cur.end.coerceAtLeast(cur.start + 100) else maxOf(cur.start + 200, nextStart)
+            val copy = LyricLine(
+                cur.text, cur.translation, cur.roma, cur.start, end,
+                cur.opposite, cur.sylStart, cur.sylEnd, cur.charEnd, cur.hasRealWordTiming(),
+            )
+            timed.add(copy)
+        }
+        val shifted = if (offset != 0) shiftLines(timed, -offset) else timed
+        var result: List<LyricLine> = shifted
+        if (!translation.isNullOrBlank()) {
+            val tr = lrc(translation, -offset)
+            if (tr.isNotEmpty()) {
+                val texts = assign(result, tr, ::translatable)
+                result = result.mapIndexed { idx, line ->
+                    val t = texts[idx]
+                    if (t == null) line else withTranslation(line, t)
+                }
+            }
+        }
+        if (!roma.isNullOrBlank()) {
+            val ro = lrc(roma, -offset)
+            if (ro.isNotEmpty()) {
+                val best = assign(result, ro, ::romanisableLine)
+                result = result.mapIndexed { idx, line ->
+                    val r = romaOf(best[idx], line.text)
+                    if (r == null || line.roma != null) line else withRoma(line, r)
+                }
+            }
+        }
+        return speakers(result)
+    }
+
+    /** AutoParser 异常或返回空时的宽容 LRC 解析兜底：兼容双块乱序时间戳、多时间戳同行与同行翻译。 */
+    private fun fallbackPlainLrc(body: String, lanes: List<Pair<Int, String>> = emptyList()): List<LyricLine> {
+        val offset = lrcOffset(body)
+        val entries = ArrayList<Pair<Int, String>>()
+        for (raw in body.split('\n')) {
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty() || trimmed.startsWith("[awlrc:", ignoreCase = true)) continue
+            val tags = LRC_TAG.findAll(trimmed).toList()
+            if (tags.isEmpty() || trimmed.substring(0, tags[0].range.first).isNotBlank()) continue
+            var n = 1
+            while (n < tags.size && trimmed.substring(tags[n - 1].range.last + 1, tags[n].range.first).isBlank()) n++
+            val text = trimmed.substring(tags[n - 1].range.last + 1)
+                .replace(LRC_TAG, "")
+                .replace(ANGLE_TAG, "")
+                .trim()
+            if (text.isEmpty() || text == "//") continue
+            for (k in 0 until n) {
+                val t = ms(tags[k]) ?: continue
+                entries.add(t to text)
+            }
+        }
+        if (entries.isEmpty()) return emptyList()
+        entries.sortBy { it.first }
+        // 合并相同时间戳的原文与翻译（保留原文为主行，第二行作为翻译）。
+        val merged = ArrayList<LyricLine>(entries.size)
+        var i = 0
+        while (i < entries.size) {
+            val (at, firstText) = entries[i]
+            var translation: String? = null
+            var j = i + 1
+            while (j < entries.size && entries[j].first == at) {
+                val cand = entries[j].second
+                if (cand != firstText && translation == null) translation = cand
+                j++
+            }
+            merged.add(LyricLine(firstText, translation, null, at, at + 3000, false, null, null, null))
+            i = j
+        }
+        val withEnds = merged.mapIndexed { idx, line ->
+            val nextStart = if (idx + 1 < merged.size) merged[idx + 1].start else line.start + 4000
+            LyricLine(
+                line.text, line.translation, line.roma,
+                line.start, maxOf(line.start + 200, nextStart),
+                line.opposite, null, null, null,
+            )
+        }
+        val arranged = speakers(withLanes(withEnds, lanes))
         return if (offset != 0) shiftLines(arranged, -offset) else arranged
     }
 

@@ -54,7 +54,7 @@ internal object LocalAudioTags {
             }
         }
         val extension = name.substringAfterLast('.', "").lowercase()
-        require(extension.matches(Regex("[a-z0-9]{2,5}")) && extension in setOf("mp3", "flac", "m4a", "mp4", "ogg", "opus", "wav", "aif", "aiff", "wma")) { "UNSUPPORTED_TAG_FORMAT" }
+        require(extension.matches(Regex("[a-z0-9]{2,5}")) && extension in setOf("mp3", "flac", "m4a", "mp4", "m4b", "alac", "ogg", "opus", "wav", "aif", "aiff", "caf", "dsf", "wma")) { "UNSUPPORTED_TAG_FORMAT" }
         val directory = File(context.cacheDir, "tag-editor/${java.util.UUID.randomUUID()}").apply { check(mkdirs()) }
         val file = File(directory, "original.$extension")
         try {
@@ -232,8 +232,9 @@ internal object LocalAudioTags {
         }.getOrNull()
         val direct = path?.let(::File)?.takeIf { it.isFile && it.canRead() }
         if (direct != null) {
-            val hit = runCatching { AudioTagFiles.readEmbeddedLyrics(direct) }.getOrDefault("")
-            if (hit.isNotBlank() || !copyWhenMissingLyrics) return hit
+            val readResult = runCatching { AudioTagFiles.readEmbeddedLyrics(direct) }
+            if (readResult.isSuccess) return readResult.getOrDefault("")
+            if (!copyWhenMissingLyrics) return ""
         }
         val (file, _) = source(context, song)
         try { return AudioTagFiles.readEmbeddedLyrics(file) }

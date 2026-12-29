@@ -76,4 +76,29 @@ class PlayerLyricsTest {
         assertTrue(text.contains("一番星"))
         assertTrue(text.contains("まだ何か"))
     }
+
+    @Test fun decodesAwlrcWordByWordTranslationAndRomaji() {
+        fun b64(s: String) = java.util.Base64.getEncoder().encodeToString(s.toByteArray(Charsets.UTF_8))
+        val lrc = "[00:01.000]私の恋\n[00:04.000]悲劇の"
+        val tlrc = "[00:01.000]//\n[00:04.000]悲剧的"
+        val rlrc = "[00:01.000]wa ta shi\n[00:04.000]hi ge ki"
+        val awlrc = "[00:01.000]<0,500>私<500,500>の<1000,800>恋\n[00:04.000]<0,300>悲<300,300>劇<600,400>の"
+        val raw = "[00:01.000]私の恋\n[00:04.000]悲劇の\n[awlrc:lrc:${b64(lrc)},tlrc:${b64(tlrc)},rlrc:${b64(rlrc)},awlrc:${b64(awlrc)}]"
+        val lines = LyricParse.parse(raw)
+        assertEquals(2, lines.size)
+        assertTrue(lines[0].hasWords())
+        assertEquals("私の恋", lines[0].text)
+        assertNull(lines[0].translation)
+        assertEquals("wa ta shi", lines[0].roma)
+        assertEquals("悲剧的", lines[1].translation)
+        assertEquals("hi ge ki", lines[1].roma)
+    }
+
+    @Test fun stripsMalformedAwlrcAndHandlesDualBlockDecreasingTimestamps() {
+        val raw = "[00:00.00]作词: Test\n[00:08.67]Some deserts\n[00:15.66]Somewhere\n[00:08.67]一些沙漠\n[00:15.66]某个地方\n[awlrc:lrc:not_valid_base64!]"
+        val lines = LyricParse.parse(raw)
+        assertTrue(lines.isNotEmpty())
+        assertTrue(lines.none { it.text.contains("awlrc", ignoreCase = true) })
+        assertTrue(lines.any { it.text == "Some deserts" })
+    }
 }

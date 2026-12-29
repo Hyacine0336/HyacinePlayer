@@ -451,22 +451,47 @@ class LyricsRepository(
         return embeddedLocalLyrics(song).ifEmpty { sidecarLyrics(song) }
     }
 
-    private fun parseLocal(song: Song, raw: String): List<LyricLine> {
+    private fun parseLocal(song: Song, raw: String, isEmbedded: Boolean = false): List<LyricLine> {
         if (raw.isBlank()) return emptyList()
-        if (!LyricText.titleTagMatches(raw, song.title)) {
+        if (!isEmbedded && !LyricText.titleTagMatches(raw, song.title)) {
             Xp.log("[MCLyric] rejected a local lyric whose [ti] header is not \"${song.title}\"")
             return emptyList()
         }
         val parsed = LyricParse.splitInlineTranslations(LyricParse.parse(raw))
-        if (parsed.isEmpty() || !fitsDuration(song, parsed)) return emptyList()
-        return parsed
+        if (parsed.isNotEmpty()) {
+            if (fitsDuration(song, parsed)) return parsed
+            if (isEmbedded && song.duration > 0L) {
+                val trimmed = parsed.filter { it.start <= song.duration + DURATION_SLACK_MS }
+                if (trimmed.isNotEmpty()) return trimmed
+            }
+            return emptyList()
+        }
+        if (isEmbedded) {
+            return parseUnsyncedEmbeddedLyrics(raw, song.duration)
+        }
+        return emptyList()
+    }
+
+    private fun parseUnsyncedEmbeddedLyrics(raw: String, durationMs: Long): List<LyricLine> {
+        val textLines = raw.lineSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && !it.startsWith("[") && it != "//" }
+            .toList()
+        if (textLines.size < 2) return emptyList()
+        val totalMs = (if (durationMs > 0L) durationMs else textLines.size * 4000L).coerceAtLeast(textLines.size * 1000L)
+        val step = (totalMs / textLines.size).coerceAtLeast(500L)
+        return textLines.mapIndexed { idx, line ->
+            val start = (idx * step).toInt()
+            val end = ((idx + 1) * step).toInt().coerceAtLeast(start + 500)
+            LyricLine(line, null, null, start, end, false, null, null, null, false)
+        }
     }
 
     private fun embeddedLocalLyrics(song: Song, copyWhenMissingLyrics: Boolean = true): List<LyricLine> {
         val embedded = runCatching {
             btm.m.auraplayer.tags.LocalAudioTags.embeddedLyrics(context, song, copyWhenMissingLyrics)
         }.getOrDefault("")
-        return parseLocal(song, embedded)
+        return parseLocal(song, embedded, isEmbedded = true)
     }
 
     private fun sidecarLyrics(song: Song): List<LyricLine> {
