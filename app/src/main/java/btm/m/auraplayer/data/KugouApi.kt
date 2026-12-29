@@ -957,7 +957,12 @@ class KugouApi(
         return json.rows("info", "list").toPlaylists().firstOrNull()
     }
 
-    suspend fun playlistSongs(globalCollectionId: String, page: Int, pageSize: Int): CloudPage<KugouSong> {
+    suspend fun playlistSongs(
+        globalCollectionId: String,
+        page: Int,
+        pageSize: Int,
+        refresh: Boolean = false,
+    ): CloudPage<KugouSong> {
         if (globalCollectionId.isBlank()) return emptyPage(page, pageSize)
         val json = get(
             "/playlist/track/all",
@@ -966,6 +971,7 @@ class KugouApi(
                 "page" to "$page",
                 "pagesize" to "$pageSize",
             ),
+            noCache = refresh,
         ) ?: return emptyPage(page, pageSize)
         val page = json.songPage(page, pageSize)
         return page.copy(items = fillMissingTitles(enrichTracks(page.items)))
@@ -1053,10 +1059,14 @@ class KugouApi(
         return isBizOk(json)
     }
 
-    /** 在「我喜欢」里按 hash 反查记录 fileid；最多翻 10 页（200/页）。 */
+    /**
+     * 在「我喜欢」里按 hash 反查记录 fileid；最多翻 10 页（200/页）。
+     * 反查结果只用于取消收藏时定位歌单记录，必须绕过本地服务的 120s 响应缓存：
+     * 刚收藏又立刻取消时缓存里还没有这首歌，反查不到就会拿 hash 当 fileid 去删，静默失败。
+     */
     private suspend fun resolveLikedFileId(listId: String, hash: String): Long? {
         for (page in 1..10) {
-            val loaded = ownPlaylistSongs(listId, page, 200)
+            val loaded = ownPlaylistSongs(listId, page, 200, refresh = true)
             if (loaded.items.isEmpty()) break
             loaded.items.firstOrNull { it.hash == hash }?.fileId?.takeIf { it > 0L }?.let { return it }
             if (!loaded.hasMore) break
@@ -1327,12 +1337,29 @@ class KugouApi(
         return items.map { row -> details[row.hash]?.let { row.mergeFrom(it) } ?: row }
     }
 
-    suspend fun ownPlaylistSongs(listId: String, page: Int, pageSize: Int): CloudPage<KugouSong> {
-        if (listId.isBlank()) return emptyPage(page, pageSize)
+    suspend fun ownPlaylistSongs(
+        listId: String,
+        page: Int,
+        pageSize: Int,
+        refresh: Boolean = false,
+    ): CloudPage<KugouSong> = ownPlaylistSongsOrNull(listId, page, pageSize, refresh) ?: emptyPage(page, pageSize)
+
+    /**
+     * 同 [ownPlaylistSongs]，但请求本身失败（断网 / 本地服务不可用 / 上游报错）时返回 null，
+     * 让调用方能区分「真的没有歌」和「这次没拉到」，避免一次网络抖动把已有列表和红心状态清空。
+     */
+    suspend fun ownPlaylistSongsOrNull(
+        listId: String,
+        page: Int,
+        pageSize: Int,
+        refresh: Boolean = false,
+    ): CloudPage<KugouSong>? {
+        if (listId.isBlank()) return null
         val json = get(
             "/playlist/track/all/new",
             mapOf("listid" to listId, "page" to "$page", "pagesize" to "$pageSize"),
-        ) ?: return emptyPage(page, pageSize)
+            noCache = refresh,
+        ) ?: return null
         val page = json.songPage(page, pageSize)
         return page.copy(items = fillMissingTitles(enrichTracks(page.items)))
     }

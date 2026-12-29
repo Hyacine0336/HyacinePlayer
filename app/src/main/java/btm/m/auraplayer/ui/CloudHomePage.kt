@@ -1979,9 +1979,23 @@ internal fun KugouHomePage(
     }
 }
 
+/**
+ * 首页歌曲卡的无涟漪点击：深色主题下系统涟漪是白色，点卡片会闪出一块白底。
+ * 这里关掉指示层（indication = null）消除白闪，但不像纯 indication = null 那样点下去毫无反馈——
+ * 复用全局的 pressScaleInDraw 做按压缩放弹簧（走 draw 阶段，不建离屏图层、不触发整行重组），
+ * 点击、长按与无障碍语义仍与普通 clickable 一致。
+ */
+@Composable
+private fun Modifier.cardPressClickable(onClick: () -> Unit): Modifier {
+    val interaction = remember { MutableInteractionSource() }
+    return this
+        .pressScaleInDraw(interaction)
+        .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+}
+
 @Composable
 private fun KugouHomeSongCard(song: Song, onClick: () -> Unit) {
-    Column(Modifier.width(124.dp).clickable(onClick = onClick)) {
+    Column(Modifier.width(124.dp).cardPressClickable(onClick = onClick)) {
         Artwork(song.artwork, Modifier.fillMaxWidth().aspectRatio(1f))
         Text(song.title, Modifier.padding(top = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MiuixTheme.textStyles.body2)
         Text(song.artist, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -2040,7 +2054,7 @@ private fun ShufflePickSection(
 
 @Composable
 private fun ShufflePickCard(song: Song, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Column(modifier.clickable(onClick = onClick)) {
+    Column(modifier.cardPressClickable(onClick = onClick)) {
         Artwork(song.artwork, Modifier.fillMaxWidth().aspectRatio(1f), cornerRadius = 16.dp, requestSize = 384)
         Text(
             song.title,

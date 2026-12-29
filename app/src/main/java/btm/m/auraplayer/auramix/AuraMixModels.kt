@@ -57,7 +57,9 @@ data class AudioFeatures(
     val analyzable: Boolean get() = confidence >= .45 && durationMs > 0
     val hasLoudness: Boolean get() = loudnessLufs.isFinite() && loudnessLufs > -70.0
     val beatReliable: Boolean get() = beatConfidence >= .42 && bpm in 55.0..190.0
-    val hasStyleProfile: Boolean get() = lowBandRatio + midBandRatio + highBandRatio > 0.01
+    val hasStyleProfile: Boolean
+        get() = lowBandRatio.isFinite() && midBandRatio.isFinite() && highBandRatio.isFinite() &&
+            onsetRate.isFinite() && lowBandRatio + midBandRatio + highBandRatio > 0.01
 }
 
 enum class TransitionStrategy { CUT, CROSSFADE }
@@ -387,9 +389,20 @@ object TransitionPlanner {
         val bandDelta = (abs(current.lowBandRatio - next.lowBandRatio) +
             abs(current.midBandRatio - next.midBandRatio) +
             abs(current.highBandRatio - next.highBandRatio)) * 0.5
-        val onsetDelta = (abs(current.onsetRate - next.onsetRate) / 0.14).coerceIn(0.0, 1.0)
-        val energyDelta = (abs(current.rmsDb - next.rmsDb) / 18.0).coerceIn(0.0, 1.0)
-        return (bandDelta.coerceIn(0.0, 1.0) * 0.45 + onsetDelta * 0.35 + energyDelta * 0.20)
-            .coerceIn(0.0, 1.0)
+        val onsetDelta = if (current.onsetRate.isFinite() && next.onsetRate.isFinite()) {
+            (abs(current.onsetRate - next.onsetRate) / 0.14).coerceIn(0.0, 1.0)
+        } else {
+            0.0
+        }
+        // Online tracks that only have a loudness profile so far carry rmsDb = NaN. A NaN must
+        // never poison the whole distance (a NaN styleDistance used to crash roundToInt() in the
+        // main-thread planner log): treat the unknown energy term as neutral instead.
+        val energyDelta = if (current.rmsDb.isFinite() && next.rmsDb.isFinite()) {
+            (abs(current.rmsDb - next.rmsDb) / 18.0).coerceIn(0.0, 1.0)
+        } else {
+            0.0
+        }
+        val distance = bandDelta.coerceIn(0.0, 1.0) * 0.45 + onsetDelta * 0.35 + energyDelta * 0.20
+        return if (distance.isFinite()) distance.coerceIn(0.0, 1.0) else 0.0
     }
 }

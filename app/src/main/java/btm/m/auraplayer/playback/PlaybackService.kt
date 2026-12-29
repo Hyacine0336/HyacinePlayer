@@ -3627,7 +3627,12 @@ class PlaybackService : MediaSessionService() {
             "code=${error.errorCodeName} stuck=$stuckFailure retry=$retryCountForItem key=$key msg=${error.message} cause=${error.cause} $errSnapshot",
         )
         if (!stuckFailure) {
-            runCatching { PlaybackDiag.dump(this, "error:${error.errorCodeName}", errSnapshot) }
+            // Media3 maps plain IOExceptions (KUGOU_NO_URL / UNAVAILABLE_SONG / RESOLVE_TIMEOUT …)
+            // to the generic ERROR_CODE_IO_UNSPECIFIED; append the real source-failure code so the
+            // stall summary on the performance page is self-explanatory.
+            val causeLabel = deterministicSourceFailureLabel(error)
+            val reason = if (causeLabel != null) "error:${error.errorCodeName}($causeLabel)" else "error:${error.errorCodeName}"
+            runCatching { PlaybackDiag.dump(this, reason, errSnapshot) }
         }
 
         val fallbackPosition = runCatching { player.currentPosition }.getOrDefault(0L).coerceAtLeast(0L)

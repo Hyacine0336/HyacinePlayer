@@ -37,23 +37,31 @@ internal class FastFailLoadErrorHandlingPolicy(
     override fun onLoadTaskConcluded(loadTaskId: Long) = delegate.onLoadTaskConcluded(loadTaskId)
 }
 
+private val DETERMINISTIC_SOURCE_FAILURES = setOf(
+    "KUGOU_NO_URL",
+    "UNAVAILABLE_SONG",
+    "INVALID_SONG",
+    "INVALID_SONG_ID",
+    "RESOLVE_TIMEOUT",
+    "RESOLVE_FAILED",
+)
+
 /** 取源层抛出 / 透传的确定性失败（当前音源确实拿不到可播地址），无需 ExoPlayer 原地重试。 */
-internal fun isDeterministicSourceFailure(error: Throwable?): Boolean {
-    var cursor: Throwable? = error
+internal fun isDeterministicSourceFailure(error: Throwable?): Boolean =
+    deterministicSourceFailureLabel(error) != null
+
+/**
+ * 返回确定性失败的根因代码（如 `KUGOU_NO_URL`），用于把 media3 笼统的
+ * `ERROR_CODE_IO_UNSPECIFIED` 还原成可读原因（停滞诊断摘要里直接显示）。
+ */
+internal fun deterministicSourceFailureLabel(error: Throwable?): String? {
+    var cursor = error
     var depth = 0
     while (cursor != null && depth < 8) {
         val message = cursor.message.orEmpty()
-        when (message) {
-            "KUGOU_NO_URL",
-            "UNAVAILABLE_SONG",
-            "INVALID_SONG",
-            "INVALID_SONG_ID",
-            "RESOLVE_TIMEOUT",
-            "RESOLVE_FAILED",
-            -> return true
-        }
+        if (message in DETERMINISTIC_SOURCE_FAILURES) return message
         cursor = cursor.cause
         depth++
     }
-    return false
+    return null
 }

@@ -8,7 +8,10 @@ data class CloudPage<T>(val items: List<T>, val nextOffset: Int, val hasMore: Bo
 internal const val NETEASE_CLOUD_DRIVE_SOURCE = "netease_cloud_drive"
 
 /** Shared by the visible collection and its playback queue, including after the page is closed. */
-class CloudPlaylistContent(val playlist: CloudPlaylist, val source: String = "playlist", val remoteId: String = "") {
+class CloudPlaylistContent(playlist: CloudPlaylist, val source: String = "playlist", val remoteId: String = "") {
+    /** 歌单元信息；收藏/取消收藏后同步 count，避免再进页面时因计数不一致被当成过期缓存扔掉。 */
+    var playlist: CloudPlaylist = playlist
+        internal set
     var songs by mutableStateOf<List<Song>>(emptyList()); internal set
     var loading by mutableStateOf(false); internal set
     var failed by mutableStateOf(false); internal set

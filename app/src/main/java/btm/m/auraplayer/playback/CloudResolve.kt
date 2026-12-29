@@ -31,7 +31,14 @@ internal object CloudResolve {
         val future = pool.submit(Callable { block() })
         return try {
             val result = future.get(timeoutMs, TimeUnit.MILLISECONDS)
-            PlaybackDiag.log("RESOLVE", "$label ok ${android.os.SystemClock.elapsedRealtime() - startedAt}ms")
+            val elapsed = android.os.SystemClock.elapsedRealtime() - startedAt
+            if (result == null) {
+                // 调用正常返回但没有可播结果（如酷狗所有档位都拿不到直链）：与"取到地址"区分开，
+                // 避免日志里出现 "ok 855ms" 紧跟 KUGOU_NO_URL 的误读。
+                PlaybackDiag.log("RESOLVE", "$label 无可用结果（返回 null） ${elapsed}ms")
+            } else {
+                PlaybackDiag.log("RESOLVE", "$label ok ${elapsed}ms")
+            }
             result
         } catch (e: TimeoutException) {
             future.cancel(true)

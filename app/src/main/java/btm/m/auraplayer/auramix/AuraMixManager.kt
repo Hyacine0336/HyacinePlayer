@@ -397,6 +397,10 @@ class AuraMixManager(
         }
     }
 
+    /** 2-decimal log rounding that is safe for NaN/Inf (roundToInt() throws on NaN). */
+    private fun round2(value: Double): Double =
+        if (value.isFinite()) (value * 100.0).roundToInt() / 100.0 else 0.0
+
     private suspend fun watch() {
         while (scope.isActive) {
             if (SystemClock.elapsedRealtime() < replanBridgeUntilMs) {
@@ -543,9 +547,9 @@ class AuraMixManager(
                         "nextStart=${p?.nextStartMs} strategy=${p?.strategy} reason=${p?.reason} " +
                         "beat{mash=${p?.beatMash} bpmA=${p?.beatMs?.takeIf { it > 0 }?.let { (60_000.0 / it * 10).roundToInt() / 10.0 } ?: "-"} " +
                         "bpmB=${p?.nextBeatMs?.takeIf { it > 0 }?.let { (60_000.0 / it * 10).roundToInt() / 10.0 } ?: "-"} anchor=${p?.beatAnchorMs}} " +
-                        "style=${((p?.styleDistance ?: 0.0) * 100).roundToInt() / 100.0} " +
-                        "vocal{tailEnd=${tailF?.vocalEndMs ?: 0} tailConf=${((tailF?.vocalConfidence ?: 0.0) * 100).roundToInt() / 100.0} " +
-                        "headStart=${nextF?.vocalStartMs ?: 0} headConf=${((nextF?.vocalConfidence ?: 0.0) * 100).roundToInt() / 100.0}} " +
+                        "style=${round2(p?.styleDistance ?: 0.0)} " +
+                        "vocal{tailEnd=${tailF?.vocalEndMs ?: 0} tailConf=${round2(tailF?.vocalConfidence ?: 0.0)} " +
+                        "headStart=${nextF?.vocalStartMs ?: 0} headConf=${round2(nextF?.vocalConfidence ?: 0.0)}} " +
                         "bridge=${p?.vocalBridge?.let { "start=${it.bridgeStartMs} end=${it.bridgeEndMs} join=${it.joinStartMs} vocal=${it.vocalStartMs} ms=${it.bridgeMs} settle=${it.bridgeStartMs - it.altoVocalEndMs}" } ?: "-"} " +
                         "noBridge=${noBridgeRouteKey == routeKey} " +
                         "cfg{overlap=${config.overlapMix},auto=${config.autoCalculate},dur=${config.durationMs}," +
@@ -1064,6 +1068,10 @@ class AuraMixManager(
                         vocalConfidence = if (needVocal) headFeat.vocalConfidence else existing.vocalConfidence,
                         loudnessLufs = if (!existing.hasLoudness && headFeat.hasLoudness) headFeat.loudnessLufs else existing.loudnessLufs,
                         peakDb = if (!existing.hasLoudness && headFeat.hasLoudness) headFeat.peakDb else existing.peakDb,
+                        // Stream loudness-only placeholders start with rmsDb = NaN; once a real PCM
+                        // analysis fills the style profile, backfill rmsDb too so the energy term of
+                        // styleDistance() never stays NaN.
+                        rmsDb = if (existing.rmsDb.isFinite()) existing.rmsDb else headFeat.rmsDb,
                     )
                 } else {
                     headFeat
@@ -1424,6 +1432,7 @@ class AuraMixManager(
                                             vocalConfidence = if (needVocal) feat.vocalConfidence else existing.vocalConfidence,
                                             loudnessLufs = if (!existing.hasLoudness && feat.hasLoudness) feat.loudnessLufs else existing.loudnessLufs,
                                             peakDb = if (!existing.hasLoudness && feat.hasLoudness) feat.peakDb else existing.peakDb,
+                                            rmsDb = if (existing.rmsDb.isFinite()) existing.rmsDb else feat.rmsDb,
                                         )
                                     } else feat
                                     putFeature(featureKey, merged)
@@ -1586,6 +1595,7 @@ class AuraMixManager(
                                     confidence = max(existing.confidence, feat.confidence),
                                     loudnessLufs = if (!existing.hasLoudness && feat.hasLoudness) feat.loudnessLufs else existing.loudnessLufs,
                                     peakDb = if (!existing.hasLoudness && feat.hasLoudness) feat.peakDb else existing.peakDb,
+                                    rmsDb = if (existing.rmsDb.isFinite()) existing.rmsDb else feat.rmsDb,
                                 )
                             } else {
                                 feat
