@@ -358,61 +358,6 @@ private fun SettingsEntryIcon(
     }
 }
 
-@Composable
-private fun BottomNavOrderSection(model: AuraViewModel) {
-    val order = model.settings.value.visibleBottomNavigationTabs()
-    if (order.size < 2) return
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth()) {
-        Preference(
-            tr("bottom_navigation_order", "导航栏顺序"),
-            order.joinToString(" · ") { bottomNavigationTabLabel(it) },
-        ) { expanded = !expanded }
-        AnimatedVisibility(expanded) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 10.dp)) {
-                order.forEachIndexed { index, tab ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth().height(42.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            bottomNavigationTabLabel(tab),
-                            style = MiuixTheme.textStyles.body2,
-                            modifier = Modifier.weight(1f),
-                        )
-                        OrderTextButton(tr("move_up", "上移"), enabled = index > 0) {
-                            model.updateSettings { it.copy(bottomNavigationOrder = it.moveBottomNavigationTab(tab, true)) }
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        OrderTextButton(tr("move_down", "下移"), enabled = index < order.lastIndex) {
-                            model.updateSettings { it.copy(bottomNavigationOrder = it.moveBottomNavigationTab(tab, false)) }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun OrderTextButton(label: String, enabled: Boolean, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .height(28.dp)
-            .clip(RoundedCornerShape(999.dp))
-            .background(MiuixTheme.colorScheme.secondaryContainer.copy(alpha = if (enabled) 1f else .45f))
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 12.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            label,
-            fontSize = 12.sp,
-            color = MiuixTheme.colorScheme.primary,
-            fontWeight = FontWeight.Medium,
-        )
-    }
-}
 
 @Composable
 internal fun InlineSettingControl(key: InlineSettingKey, model: AuraViewModel) {
@@ -519,27 +464,7 @@ internal fun InlineSettingControl(key: InlineSettingKey, model: AuraViewModel) {
                     onCheckedChange = { checked -> model.updateSettings { it.copy(adaptIrregularCovers = checked) } },
                 )
             }
-            InlineSettingKey.BOTTOM_NAVIGATION_CONTENT -> {
-                val tabs = BottomNavigationTab.entries
-                val tabLabels = tabs.map { bottomNavigationTabLabel(it) }
-                val selectedTabs = tabs.filter { it in value.bottomNavigationTabs }
-                Column(Modifier.fillMaxWidth()) {
-                    GlassMultiSelectDropdownPreference(
-                        title = tr("bottom_navigation_content", "底部导航栏内容"),
-                        items = tabLabels,
-                        selectedIndices = selectedTabs.mapTo(mutableSetOf()) { it.ordinal },
-                        summaryText = selectedTabs.joinToString(" / ") { tabLabels[it.ordinal] },
-                        backdrop = LocalToolbarBackdrop.current,
-                        requireSelection = true,
-                    ) { index ->
-                        val tab = tabs[index]
-                        val current = model.settings.value.bottomNavigationTabs
-                        val next = if (tab in current) current - tab else current + tab
-                        if (next.isNotEmpty()) model.updateSettings { it.copy(bottomNavigationTabs = next) }
-                    }
-                    BottomNavOrderSection(model)
-                }
-            }
+            InlineSettingKey.BOTTOM_NAVIGATION_CONTENT -> Unit
             InlineSettingKey.DISABLE_CLOUD -> {
                 SwitchPreference(
                     tr("disable_cloud", "关闭所有云端功能"),

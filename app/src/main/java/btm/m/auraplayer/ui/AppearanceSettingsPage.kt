@@ -156,7 +156,6 @@ fun AppearanceSettingsPage(
                         }
                     }
                 }
-                InlineSettingControl(InlineSettingKey.BOTTOM_NAVIGATION_CONTENT, model)
                 InlineSettingControl(InlineSettingKey.NAVIGATION_LABELS, model)
                 InlineSettingControl(InlineSettingKey.NAV_VERTICAL_OFFSET, model)
             }

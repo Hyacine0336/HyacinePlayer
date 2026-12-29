@@ -80,20 +80,16 @@ class UiStyleAndNavigationTest {
     }
 
     @Test
-    fun bottomNavigationUsesConfiguredTabsInDisplayOrder() {
+    fun bottomNavigationUsesFixedThreeTabsInOrder() {
         val defaults = Appearance()
-        assertEquals(BottomNavigationTab.defaults.toList(), defaults.visibleBottomNavigationTabs())
-
-        val configured = defaults.copy(bottomNavigationTabs = setOf(BottomNavigationTab.LOCAL, BottomNavigationTab.CLOUD))
-        assertEquals(listOf(BottomNavigationTab.CLOUD, BottomNavigationTab.LOCAL), configured.visibleBottomNavigationTabs())
-        assertEquals(listOf(BottomNavigationTab.LOCAL), configured.copy(cloudDisabled = true).visibleBottomNavigationTabs())
-    }
-
-    @Test
-    fun cloudOnlyNavigationFallsBackToHomeInLocalMode() {
-        val configured = Appearance(bottomNavigationTabs = setOf(BottomNavigationTab.CLOUD))
-        assertEquals(listOf(BottomNavigationTab.CLOUD), configured.visibleBottomNavigationTabs())
-        assertEquals(listOf(BottomNavigationTab.HOME), configured.copy(cloudDisabled = true).visibleBottomNavigationTabs())
+        assertEquals(
+            listOf(BottomNavigationTab.ONLINE, BottomNavigationTab.LOCAL, BottomNavigationTab.MY),
+            defaults.visibleBottomNavigationTabs(),
+        )
+        assertEquals(
+            listOf(BottomNavigationTab.ONLINE, BottomNavigationTab.LOCAL, BottomNavigationTab.MY),
+            defaults.copy(cloudDisabled = true).visibleBottomNavigationTabs(),
+        )
     }
 
     @Test

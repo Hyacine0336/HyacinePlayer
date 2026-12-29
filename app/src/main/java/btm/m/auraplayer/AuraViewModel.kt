@@ -25,6 +25,7 @@ import btm.m.auraplayer.lyrics.LlmTranslationConfig
 import btm.m.auraplayer.lyrics.LlmTranslator
 import btm.m.auraplayer.lyrics.loadOnlineLyricForCredits
 import btm.m.auraplayer.playback.PlaybackService
+import btm.m.auraplayer.playback.playbackSource
 import btm.m.auraplayer.playback.SleepTimerEnd
 import btm.m.auraplayer.ui.tr
 import kotlinx.coroutines.*
@@ -2345,6 +2346,12 @@ class AuraViewModel(application: Application) : AndroidViewModel(application) {
     fun play(queue: List<Song>, start: Int = 0, shuffle: Boolean = false, sourceId: Long = 0L) {
         if (queue.isEmpty()) return
         val player = controller ?: run { error = tr("player_connecting", "播放服务正在连接，请稍后重试"); return }
+        val safeRequestedStart = start.coerceIn(0, queue.lastIndex)
+        val requestedSource = queue[safeRequestedStart].playbackSource()
+        val requestedSongKey = queue[safeRequestedStart].key
+        val isolatedQueue = btm.m.auraplayer.playback.filterSongsForSource(queue, requestedSource)
+            .ifEmpty { listOf(queue[safeRequestedStart]) }
+        val isolatedStart = isolatedQueue.indexOfFirst { it.key == requestedSongKey }.coerceAtLeast(0)
         spotlightPlayingKey = consumeSpotlightKey()
         cancelHeartbeat()
         originalHeartbeatQueue = null
@@ -2357,11 +2364,11 @@ class AuraViewModel(application: Application) : AndroidViewModel(application) {
         // 换队列就停掉旧的随机追页；playCollection 会在安装好新队列后按条件重新启动。
         shufflePrefetchJob?.cancel()
         shufflePrefetchJob = null
-        registerSongs(queue)
-        val items = queue.map { mediaItem(it, sourceId) }
-        val startIndex = if (shuffle) items.indices.random() else start.coerceIn(0, items.lastIndex)
-        activeSongKey = queue[startIndex].key
-        recordQueueHistory(queue[startIndex])
+        registerSongs(isolatedQueue)
+        val items = isolatedQueue.map { mediaItem(it, sourceId) }
+        val startIndex = if (shuffle) items.indices.random() else isolatedStart.coerceIn(0, items.lastIndex)
+        activeSongKey = isolatedQueue[startIndex].key
+        recordQueueHistory(isolatedQueue[startIndex])
         pendingPlayKey = activeSongKey
         if (shuffle) {
             player.repeatMode = Player.REPEAT_MODE_ALL
@@ -3107,8 +3114,9 @@ class AuraViewModel(application: Application) : AndroidViewModel(application) {
     fun previous() {
         pendingSeekTarget = null
         val player = controller ?: return
+        val currentSource = current?.playbackSource()
         val candidate = btm.m.auraplayer.playback.pickHistoryCandidate(
-            history = queueHistory,
+            history = btm.m.auraplayer.playback.filterHistoryForSource(queueHistory, currentSource),
             queueKeys = queue.mapTo(HashSet(queue.size.coerceAtLeast(1))) { it.key },
             currentKey = current?.key,
         )
@@ -3130,7 +3138,10 @@ class AuraViewModel(application: Application) : AndroidViewModel(application) {
     }
     fun enqueueNext(song: Song) {
         val player = controller ?: run { error = tr("player_connecting", "播放服务正在连接，请稍后重试"); return }
-        if (player.mediaItemCount == 0) { play(listOf(song)); return }
+        if (player.mediaItemCount == 0 || btm.m.auraplayer.playback.shouldReplaceQueueForSource(queue, listOf(song))) {
+            play(listOf(song))
+            return
+        }
         knownSongs[song.key] = song
         val insertIndex = (player.currentMediaItemIndex + 1).coerceIn(0, player.mediaItemCount)
         val shuffleWasEnabled = player.shuffleModeEnabled
@@ -3153,6 +3164,10 @@ class AuraViewModel(application: Application) : AndroidViewModel(application) {
     }
     fun enqueue(song: Song) {
         val player = controller ?: run { error = tr("player_connecting", "播放服务正在连接，请稍后重试"); return }
+        if (btm.m.auraplayer.playback.shouldReplaceQueueForSource(queue, listOf(song))) {
+            play(listOf(song))
+            return
+        }
         knownSongs[song.key] = song
         player.addMediaItem(mediaItem(song))
         if (player.playbackState == Player.STATE_IDLE) player.prepare()
@@ -3160,6 +3175,10 @@ class AuraViewModel(application: Application) : AndroidViewModel(application) {
     fun enqueueAll(tracks: List<Song>): Boolean {
         if (tracks.isEmpty()) return false
         val player = controller ?: run { error = tr("player_connecting", "播放服务正在连接，请稍后重试"); return false }
+        if (btm.m.auraplayer.playback.shouldReplaceQueueForSource(queue, tracks)) {
+            play(tracks, 0)
+            return true
+        }
         registerSongs(tracks)
         player.addMediaItems(tracks.map(::mediaItem))
         if (player.playbackState == Player.STATE_IDLE) player.prepare()
@@ -4846,6 +4865,7 @@ class AuraViewModel(application: Application) : AndroidViewModel(application) {
         roamingLoadMoreJob = viewModelScope.launch {
             try {
                 val fresh = fetchFreshRoamingTracks(currentQueueKeys(player), kugouSource, targetOnline = if (kugouSource) 12 else 6)
+                    .let { if (kugouSource) btm.m.auraplayer.playback.filterKugouOnlineOnly(it) else it }
                 val stillSame = if (kugouSource) generation == kugouGeneration else generation == cloudGeneration
                 if (!stillSame || !roamingModeActive) return@launch
                 if (fresh.isNotEmpty()) {
@@ -4882,7 +4902,7 @@ class AuraViewModel(application: Application) : AndroidViewModel(application) {
                     currentQueueKeys(player),
                     kugouSource = kugouSource,
                     targetOnline = if (kugouSource) 12 else 6,
-                )
+                ).let { if (kugouSource) btm.m.auraplayer.playback.filterKugouOnlineOnly(it) else it }
                 val stillSame = if (kugouSource) generation == kugouGeneration else generation == cloudGeneration
                 if (!stillSame || !roamingModeActive) return@launch
                 if (fresh.isEmpty()) {
@@ -4922,11 +4942,14 @@ class AuraViewModel(application: Application) : AndroidViewModel(application) {
         seed: List<Song> = emptyList(),
     ): List<Song> {
         val online = collectRoamingOnline(kugouSource, existing, targetOnline, seed)
+            .let { if (kugouSource) btm.m.auraplayer.playback.filterKugouOnlineOnly(it) else it }
         val liked = if (kugouSource) kugouLikedPool() else neteaseLikedPool()
         val merged = interleaveRoaming(online, liked, existing)
+            .let { if (kugouSource) btm.m.auraplayer.playback.filterKugouOnlineOnly(it) else it }
         if (merged.isNotEmpty()) return merged
-        // 在线推荐全被过滤/接口失败：用喜欢列表洗牌兜底，保证 FM 永不断粮。
-        return liked.shuffled().filter { it.key !in existing }.distinctBy { it.key }.take(8)
+        // 在线推荐全被过滤/接口失败：仅用同源喜欢列表洗牌兜底，酷狗模式绝不混入本地红心。
+        val fallback = liked.shuffled().filter { it.key !in existing }.distinctBy { it.key }.take(8)
+        return if (kugouSource) btm.m.auraplayer.playback.filterKugouOnlineOnly(fallback) else fallback
     }
 
     private suspend fun collectRoamingOnline(
@@ -5078,13 +5101,13 @@ class AuraViewModel(application: Application) : AndroidViewModel(application) {
         return merged
     }
 
-    /** 酷狗侧「我喜欢的音乐」池：云端喜欢列表（未就绪时最多等 3 秒），为空时回退本地红心。 */
+    /** 酷狗侧「我喜欢的音乐」池：仅返回酷狗云端喜欢列表，绝不回退本地红心（严防跨源混播）。 */
     private suspend fun kugouLikedPool(): List<Song> {
         if (kugouLikedSongs.isEmpty() && cloudEnabled && app.kugouCookie.isNotBlank() && !kugouLikedLoading) {
             refreshKugouLiked()
             withTimeoutOrNull(3_000L) { kugouLikedJob?.join() }
         }
-        return kugouLikedSongs.ifEmpty { localLikedSongs() }
+        return btm.m.auraplayer.playback.filterKugouOnlineOnly(kugouLikedSongs)
     }
 
     /** 本地曲库中已点红心的歌曲。 */

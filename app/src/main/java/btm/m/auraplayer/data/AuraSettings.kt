@@ -438,17 +438,13 @@ enum class UiScalePreset(val percent: Int?) {
 }
 
 enum class BottomNavigationTab(val key: String) {
-    HOME("home"),
-    CLOUD("cloud"),
+    ONLINE("online"),
     LOCAL("local"),
-    MY("my"),
-    GUESS("guess");
+    MY("my");
 
     companion object {
-        val defaults = setOf(HOME, CLOUD, MY, GUESS)
-
-        /** 1.0.2 之前的默认页签，用于给未自定义过的旧配置补上新增页签。 */
-        internal val legacyDefaultKeys = setOf(HOME.key, CLOUD.key, LOCAL.key)
+        val fixedOrder: List<BottomNavigationTab> = listOf(ONLINE, LOCAL, MY)
+        val defaults: Set<BottomNavigationTab> = linkedSetOf(ONLINE, LOCAL, MY)
     }
 }
 
@@ -507,7 +503,7 @@ data class Appearance(
     val neteaseShowCloudUpload: Boolean = false,
     val qqShowVipBadge: Boolean = false,
     /** 只展示酷狗概念版，隐藏网易云与 QQ 音乐入口。 */
-    val kugouOnly: Boolean = false,
+    val kugouOnly: Boolean = true,
     val kugouShowVipBadge: Boolean = false,
     val cloudShowVipLevel: Boolean = false,
     val localAvatarPath: String = "",
@@ -531,9 +527,6 @@ data class Appearance(
     val kugouHomeLayout: HomeSectionLayoutConfig = HomeSectionLayoutConfig().normalized(HomeSectionTarget.KUGOU),
     val homeSidebar: HomeSidebarConfig = HomeSidebarConfig(),
     val search: SearchSettingsConfig = SearchSettingsConfig(),
-    val bottomNavigationTabs: Set<BottomNavigationTab> = BottomNavigationTab.defaults,
-    /** 用户拖动排序后的页签顺序；为空时按枚举默认顺序。 */
-    val bottomNavigationOrder: List<BottomNavigationTab> = emptyList(),
     /** 媒体通知左右两个自定义按钮动作；默认左=悬浮歌词（与旧行为一致），右=无。 */
     val notificationLeftButton: NotificationButtonAction = NotificationButtonAction.FLOATING_LYRICS,
     val notificationRightButton: NotificationButtonAction = NotificationButtonAction.NONE,
@@ -546,30 +539,7 @@ data class Appearance(
     internal val uiScale: Float get() = uiScalePreset.percent?.let { it / 100f }
         ?: (customUiScalePercentHundredths / 10_000f)
 
-    fun visibleBottomNavigationTabs(): List<BottomNavigationTab> {
-        val visible = BottomNavigationTab.entries.filter { tab ->
-            tab in bottomNavigationTabs && !(cloudDisabled && (tab == BottomNavigationTab.CLOUD || tab == BottomNavigationTab.GUESS))
-        }
-        val ordered = if (bottomNavigationOrder.isEmpty()) {
-            visible
-        } else {
-            val rank = bottomNavigationOrder.withIndex().associate { (index, tab) -> tab to index }
-            visible.sortedBy { rank[it] ?: Int.MAX_VALUE }
-        }
-        return ordered.ifEmpty { listOf(BottomNavigationTab.HOME) }
-    }
-
-    /** 把某个页签前后移动一格，返回新的顺序。 */
-    fun moveBottomNavigationTab(tab: BottomNavigationTab, forward: Boolean): List<BottomNavigationTab> {
-        val order = visibleBottomNavigationTabs().toMutableList()
-        val index = order.indexOf(tab)
-        if (index < 0) return bottomNavigationOrder
-        val target = (index + if (forward) -1 else 1).coerceIn(0, order.lastIndex)
-        if (target == index) return if (bottomNavigationOrder.isEmpty()) order else bottomNavigationOrder
-        order.removeAt(index)
-        order.add(target, tab)
-        return order
-    }
+    fun visibleBottomNavigationTabs(): List<BottomNavigationTab> = BottomNavigationTab.fixedOrder
 
     fun bannerStyleConfig(style: LocalBannerStyle): LocalBannerStyleConfig =
         (localBannerStyleConfigs[style] ?: defaultLocalBannerStyleConfig(style)).normalized()
@@ -675,7 +645,6 @@ class AuraSettings(context: Context) {
             raw = prefs.getString("localBannerStyleConfigs", null),
             legacyGlassTemplate = if (hasLegacyGlassOverrides) legacyGlassTemplate else null,
         )
-        val navigationTabKeys = prefs.getStringSet("bottomNavigationTabs", null).orEmpty()
         return Appearance(
             navigation = when (prefs.getString("navigation", "hyper_os")) {
                 "liquid_glass" -> "liquid_glass"
@@ -757,9 +726,6 @@ class AuraSettings(context: Context) {
             kugouHomeLayout = decodeHomeSectionLayout(prefs.getString("kugouHomeLayout", null), HomeSectionTarget.KUGOU),
             homeSidebar = decodeHomeSidebarConfig(prefs.getString("homeSidebarConfig", null)),
             search = decodeSearchSettingsConfig(prefs.getString("searchSettingsConfig", null)),
-            bottomNavigationOrder = prefs.getString("bottomNavigationOrder", null).orEmpty()
-                .split(',').mapNotNull { key -> BottomNavigationTab.entries.firstOrNull { it.key == key } },
-            bottomNavigationTabs = resolveBottomNavigationTabs(prefs, navigationTabKeys),
             notificationLeftButton = NotificationButtonAction.fromPreference(
                 prefs.getString("notificationLeftButton", null),
                 NotificationButtonAction.FLOATING_LYRICS,
@@ -768,59 +734,28 @@ class AuraSettings(context: Context) {
                 prefs.getString("notificationRightButton", null),
             ),
         ).let { loaded ->
-            val source = loaded.cloudSource.takeIf { it in setOf("netease", "qq", "kugou", "all") } ?: "kugou"
             loaded.copy(
-                kugouOnly = source == "kugou",
-                homeContent = if (loaded.cloudDisabled) "local"
-                    else loaded.homeContent.takeIf { it in homeContentSources } ?: source.takeIf { it != "all" } ?: "kugou",
-                cloudSource = source,
-                cloudSearchSource = normalizeCloudSearchSource(loaded.cloudSearchSource, source),
+                kugouOnly = true,
+                homeContent = if (loaded.cloudDisabled) "local" else "kugou",
+                cloudSource = "kugou",
+                cloudSearchSource = "kugou",
             )
         }
     }
 
-    /**
-     * 读取底栏页签。旧版迁移只在「真正的旧默认配置」上执行一次：
-     * 以前用 `legacyDefaultKeys.all { it in stored }` 判断，任何包含 首页/云端/本地 的
-     * 自定义组合（例如把「猜你喜欢」换成「本地」、或调过顺序）都会被强行重置回默认，
-     * 表现为重启后「本地」页签消失、顺序错乱。
-     */
-    private fun resolveBottomNavigationTabs(
-        prefs: android.content.SharedPreferences,
-        keys: Set<String>,
-    ): Set<BottomNavigationTab> {
-        val stored = BottomNavigationTab.entries.filter { it.key in keys }.toSet()
-        if (stored.isEmpty()) return BottomNavigationTab.defaults
-        val storedKeys = stored.mapTo(mutableSetOf()) { it.key }
-        val migrated = prefs.getBoolean("bottomNavigationLegacyMigrated", false)
-        val reordered = !prefs.getString("bottomNavigationOrder", null).isNullOrBlank()
-        if (!migrated && !reordered && storedKeys == BottomNavigationTab.legacyDefaultKeys) {
-            // 只迁一次并把结果写回，避免第二次启动又读回旧值把默认页签顶掉。
-            val defaults = BottomNavigationTab.defaults
-            prefs.edit()
-                .putStringSet("bottomNavigationTabs", defaults.mapTo(mutableSetOf()) { it.key })
-                .putBoolean("bottomNavigationLegacyMigrated", true)
-                .apply()
-            return defaults
-        }
-        return stored
-    }
-
     fun update(transform: (Appearance) -> Appearance) {
         val v = transform(value).let {
-            val source = it.cloudSource.takeIf { s -> s in setOf("netease", "qq", "kugou", "all") } ?: "kugou"
             it.copy(
-                kugouOnly = source == "kugou",
-                cloudSource = source,
-                cloudSearchSource = normalizeCloudSearchSource(it.cloudSearchSource, source),
+                kugouOnly = true,
+                cloudSource = "kugou",
+                cloudSearchSource = "kugou",
                 uiStyle = normalizeUiStyle(it.uiStyle),
-                neteaseShowCloudUpload = !it.cloudDisabled && it.neteaseShowCloudUpload,
+                neteaseShowCloudUpload = false,
                 navigationOffsetDp = it.navigationOffsetDp.coerceIn(NAVIGATION_OFFSET_DP_RANGE),
                 seamlessSpeed = it.seamlessSpeed.coerceIn(SEAMLESS_SPEED_RANGE),
                 seamlessDim = it.seamlessDim.coerceIn(SEAMLESS_DIM_RANGE),
                 customUiScalePercentHundredths = it.customUiScalePercentHundredths.coerceIn(UI_SCALE_PERCENT_HUNDREDTHS_RANGE),
-                bottomNavigationTabs = it.bottomNavigationTabs.ifEmpty { BottomNavigationTab.defaults },
-                homeContent = if (it.cloudDisabled) "local" else it.homeContent.takeIf { h -> h in homeContentSources } ?: source.takeIf { s -> s != "all" } ?: "kugou",
+                homeContent = if (it.cloudDisabled) "local" else "kugou",
                 minimumSeconds = it.minimumSeconds.coerceIn(SCAN_MINIMUM_SECONDS_RANGE),
                 localBannerGlassRefraction = it.localBannerGlassRefraction.coerceIn(0, 200),
                 localBannerGlassBlur = it.localBannerGlassBlur.coerceIn(0, 300),
@@ -849,9 +784,6 @@ class AuraSettings(context: Context) {
             .putInt("navigationOffsetDp", v.navigationOffsetDp)
             .putString("uiScalePreset", v.uiScalePreset.name)
             .putInt("customUiScalePercentHundredths", v.customUiScalePercentHundredths)
-            .putStringSet("bottomNavigationTabs", v.bottomNavigationTabs.mapTo(mutableSetOf()) { it.key })
-            .putString("bottomNavigationOrder", v.bottomNavigationOrder.joinToString(",") { it.key })
-            .putBoolean("bottomNavigationLegacyMigrated", true)
             .putBoolean("predictive", v.predictive).putFloat("backMaximum", v.maxBackProgress)
             .putBoolean("seamlessAnimationEnabled", v.seamlessAnimationEnabled)
             .putFloat("seamlessSpeed", v.seamlessSpeed).putFloat("seamlessDim", v.seamlessDim)

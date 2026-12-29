@@ -969,13 +969,13 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                         verticalTransition = railChrome, transitionBlurEnabled = !smoothMaterial) { tab ->
                         // 首页选定的横图风格对「收藏」和「我的」同样生效：这两页与首页共用同一张
                         // 背景横图与模糊，视觉上才是同一套壳；本地页保持素面。
-                        val sharesHomeBackdrop = tab == 0 || tab == 1 || tab == 3 || tab == BottomNavigationTab.GUESS.ordinal
+                        val onlineTab = BottomNavigationTab.ONLINE.ordinal
+                        val localTab = BottomNavigationTab.LOCAL.ordinal
+                        val myTab = BottomNavigationTab.MY.ordinal
+                        val sharesHomeBackdrop = tab == onlineTab || tab == myTab
                         val activeHomeTarget = if (!sharesHomeBackdrop) null else when {
-                            settings.cloudDisabled || settings.homeContent == "local" -> btm.m.auraplayer.data.HomeBannerTarget.LOCAL
-                            settings.homeContent == "netease" -> btm.m.auraplayer.data.HomeBannerTarget.NETEASE
-                            settings.homeContent == "qq" -> btm.m.auraplayer.data.HomeBannerTarget.QQ
-                            settings.homeContent == "kugou" -> btm.m.auraplayer.data.HomeBannerTarget.KUGOU
-                            else -> btm.m.auraplayer.data.HomeBannerTarget.LOCAL
+                            settings.cloudDisabled -> btm.m.auraplayer.data.HomeBannerTarget.LOCAL
+                            else -> btm.m.auraplayer.data.HomeBannerTarget.KUGOU
                         }
                         val activeBannerConfig = activeHomeTarget?.let { settings.bannerConfig(it) }
                         val activeStyleConfig = activeBannerConfig?.let { it.styleConfig(it.style) }
@@ -1012,15 +1012,12 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                             enabled = !railChrome && !isLandscapeMode,
                         )
                         // 首页、收藏、心动、我的都带设置入口；本地页保留自己的菜单。
-                        val showTabSettings = !railChrome && (
-                            tab == 0 || tab == 1 || tab == 3 || tab == BottomNavigationTab.GUESS.ordinal ||
-                                BottomNavigationTab.HOME !in navigationTabs
-                            )
-                        val showSidebarButton = !railChrome && tab == 0 &&
+                        val showTabSettings = !railChrome && (tab == onlineTab || tab == myTab)
+                        val showSidebarButton = !railChrome && tab == onlineTab &&
                             settings.homeSidebar.enabled && settings.homeSidebar.showHeaderButton
                         AppPage(
-                            title = if (immersiveHomeBanner) "" else if (tab == 0) "HyacinePlayer"
-                                else bottomNavigationTabLabel(BottomNavigationTab.entries[tab]),
+                            title = if (immersiveHomeBanner) "" else if (tab == onlineTab) "HyacinePlayer"
+                                else bottomNavigationTabLabel(BottomNavigationTab.entries.getOrElse(tab) { BottomNavigationTab.ONLINE }),
                             navigationIcon = if (showSidebarButton) {
                                 {
                                     GlassToolbarIconButton(SidebarMenuIcon, tr("listening_archive", "听歌档案")) {
@@ -1031,12 +1028,12 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                             showLargeTitle = !immersiveHomeBanner,
                             titleMode = settings.navigationTitleMode,
                             // 标题隐藏时各导航页统一保留一行按钮高度，内容上方留空与首页一致。
-                            topBarControls = showSidebarButton || showTabSettings || tab == 2,
+                            topBarControls = showSidebarButton || showTabSettings || tab == localTab,
                             // 顶栏染色只服务于首页的沉浸式横幅，收藏/我的沿用常规配色。
-                            topBarTint = if (tab == 0) homeBannerTheme?.topBarTint else null,
+                            topBarTint = if (tab == onlineTab) homeBannerTheme?.topBarTint else null,
                             useLegacyTopBarBackdrop = false,
-                            rasterizeBackdropContent = tab == BottomNavigationTab.HOME.ordinal && usesMochiGlass(),
-                            bleedRailContent = railChrome && tab == BottomNavigationTab.HOME.ordinal,
+                            rasterizeBackdropContent = tab == onlineTab && usesMochiGlass(),
+                            bleedRailContent = railChrome && tab == onlineTab,
                             pageBackground = if (coloredHomeBg && homeBannerTheme != null && activeBannerConfig != null && activeStyleConfig != null) {
                                 {
                                     HomeBannerPageBackground(
@@ -1069,14 +1066,14 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                                         onClick = { settingsSeamlessTrigger.runClick { open("settings") } },
                                     )
                                 }
-                                if (tab == 2) SongsToolbarMenu(model) {
+                                if (tab == localTab) SongsToolbarMenu(model) {
                                     localSelectionMode = true
                                     localSelectedKeys = emptySet()
                                 }
                             },
                             floatingToolbarPosition = ToolbarPosition.BottomCenter,
                             floatingToolbar = {
-                                if (tab == 2) {
+                                if (tab == localTab) {
                                     val localSongs = model.sortedSongs
                                     val selectedLocalSongs = remember(localSongs, localSelectedKeys) {
                                         if (localSelectedKeys.isEmpty()) emptyList()
@@ -1114,13 +1111,8 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                                             localPlaylistSheetMounted = true
                                             localPlaylistSheetOpen = true
                                         },
-                                        onUpload = if (model.showLocalCloudUpload) ({
-                                            if (model.uploadLocalSongsToNetease(selectedLocalSongs)) {
-                                                localSelectionMode = false
-                                                localSelectedKeys = emptySet()
-                                            }
-                                        }) else null,
-                                        uploadEnabled = selectedLocalSongs.isNotEmpty() && model.neteaseCloudUploadProgress == null,
+                                        onUpload = null,
+                                        uploadEnabled = false,
                                         onClose = {
                                             localSelectionMode = false
                                             localSelectedKeys = emptySet()
@@ -1147,52 +1139,49 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                                 0.dp
                             }
                             when (tab) {
-                                0 -> when (homeContent) {
-                                    "netease" -> CloudHomePage(
-                                        model = model,
-                                        padding = homeContentPadding,
-                                        login = { open("login") },
-                                        onRecommended = { open("cloud_recommended") },
-                                        onCharts = { open("cloud_charts") },
-                                        immersiveTopPadding = immersiveTop,
-                                        onReport = { open("cloud_report") },
-                                    )
-                                    "qq" -> QqHomePage(model, homeContentPadding, { open("qq_login") }, immersiveTop) {
-                                        open("qq_charts")
+                                onlineTab -> if (settings.cloudDisabled) {
+                                    Box(Modifier.fillMaxSize().padding(homeContentPadding), contentAlignment = Alignment.Center) {
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                                        ) {
+                                            Text(
+                                                tr("cloud_disabled_title", "在线功能已关闭"),
+                                                style = MiuixTheme.textStyles.title4,
+                                                color = MiuixTheme.colorScheme.onSurface,
+                                            )
+                                            Text(
+                                                tr("cloud_disabled_desc", "当前处于纯本地模式，不会发起任何在线请求"),
+                                                style = MiuixTheme.textStyles.body2,
+                                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                            )
+                                            Box(
+                                                Modifier
+                                                    .clip(RoundedCornerShape(999.dp))
+                                                    .background(MiuixTheme.colorScheme.primary)
+                                                    .clickable {
+                                                        model.updateSettings { it.copy(cloudDisabled = false, homeContent = "kugou") }
+                                                    }
+                                                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                                            ) {
+                                                Text(
+                                                    tr("enable_online", "开启酷狗在线"),
+                                                    style = MiuixTheme.textStyles.body2,
+                                                    color = MiuixTheme.colorScheme.onPrimary,
+                                                )
+                                            }
+                                        }
                                     }
-                                    "kugou" -> KugouHomePage(
+                                } else {
+                                    KugouHomePage(
                                         model = model,
                                         padding = homeContentPadding,
                                         login = { open("kugou_login") },
                                         immersiveTopPadding = immersiveTop,
                                         onCharts = { open("kugou_charts") },
                                     )
-                                    else -> HomePage(
-                                        model = model,
-                                        library = checkNotNull(homeLibrary).value,
-                                        padding = homeContentPadding,
-                                        requestPermission = requestPermission,
-                                        immersiveTopPadding = immersiveTop,
-                                    )
                                 }
-                                1 -> CloudHubPage(
-                                    model = model,
-                                    padding = contentPadding,
-                                    login = { open("login") },
-                                    loginQq = { open("qq_login") },
-                                    openFollows = { open("cloud_follows") },
-                                    openReport = { open("cloud_report") },
-                                    openPurchased = { open("cloud_purchased") },
-                                    openQqPurchased = { open("qq_purchased") },
-                                    openQqCharts = { open("qq_charts") },
-                                    loginKugou = { open("kugou_login") },
-                                    openKugouPurchased = { open("kugou_purchased") },
-                                    openKugouCharts = { open("kugou_charts") },
-                                    openLyricBookmarks = { open("lyric_bookmarks") },
-                                    openPage = open,
-                                    favoritesOnly = true,
-                                )
-                                2 -> SongsPage(
+                                localTab -> SongsPage(
                                     model = model,
                                     padding = contentPadding,
                                     requestPermission = requestPermission,
@@ -1219,8 +1208,7 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                                         },
                                     )
                                 }
-                                3 -> MyPage(model, contentPadding, open)
-                                else -> HeartbeatPage(model, contentPadding, open)
+                                else -> MyPage(model, contentPadding, open)
                             }
                         }
                     }
@@ -1675,7 +1663,7 @@ private fun AnimatedMainTabs(
             if (!transitionBlurEnabled || state == EnterExitState.Visible) 0f else 5f
         }
         saveableTabs.SaveableStateProvider(visibleTab) {
-            val compositeHome = mochi && visibleTab == BottomNavigationTab.HOME.ordinal
+            val compositeHome = mochi && visibleTab == BottomNavigationTab.ONLINE.ordinal
             // Observe the animated radius in the layer so the page does not recompose each frame.
             Box(Modifier.fillMaxSize().graphicsLayer {
                 val radius = tabBlur.dp.toPx()
@@ -2368,7 +2356,6 @@ private fun DetailPage(route: String, model: AuraViewModel, back: () -> Unit, op
             "switch_user" -> SwitchUserPage(model, contentPadding)
             "qq_switch_user" -> SwitchUserPage(model, contentPadding, isQq = true)
             "cloud_recommended" -> CloudRecommendedPage(model, contentPadding)
-            "kugou_recommended" -> KugouRecommendedPage(model, contentPadding)
             "cloud_charts" -> CloudChartsPage(model, contentPadding, chartsTab)
             "qq_charts" -> CloudChartsPage(model, contentPadding, qqChartsTab, isQq = true)
             "kugou_charts" -> CloudChartsPage(model, contentPadding, kugouChartsTab, isKugou = true)
@@ -2518,11 +2505,9 @@ internal fun shouldHideBottomChrome(pages: List<String>, closingIndex: Int): Boo
 
 /** Original HyperChanger BottomBar geometry and search-exit animation. */
 internal fun bottomNavigationTabLabel(tab: BottomNavigationTab): String = when (tab) {
-    BottomNavigationTab.HOME -> tr("home", "首页")
-    BottomNavigationTab.CLOUD -> tr("favorites", "收藏")
+    BottomNavigationTab.ONLINE -> tr("online", "在线")
     BottomNavigationTab.LOCAL -> tr("local", "本地")
     BottomNavigationTab.MY -> tr("my", "我的")
-    BottomNavigationTab.GUESS -> tr("heartbeat", "心动")
 }
 
 @Composable

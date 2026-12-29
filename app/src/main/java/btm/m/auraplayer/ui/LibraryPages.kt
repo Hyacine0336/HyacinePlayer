@@ -114,12 +114,10 @@ fun AuraTabIcon(index: Int, color: Color) {
     androidx.compose.foundation.Image(auraTabImageVector(index), null, Modifier.size(24.dp), colorFilter = ColorFilter.tint(color))
 }
 
-internal fun auraTabImageVector(index: Int) = when (index) {
-    0 -> appleMusicTabIcon(0)
-    1 -> appleMusicTabIcon(1)
-    3 -> AuraMyTabIcon
-    4 -> appleMusicTabIcon(2)
-    else -> appleMusicTabIcon(3)
+internal fun auraTabImageVector(index: Int) = when (BottomNavigationTab.entries.getOrElse(index) { BottomNavigationTab.ONLINE }) {
+    BottomNavigationTab.ONLINE -> appleMusicTabIcon(0)
+    BottomNavigationTab.LOCAL -> appleMusicTabIcon(3)
+    BottomNavigationTab.MY -> AuraMyTabIcon
 }
 
 /** 「我的」页签图标：Material person 轮廓，保持与 Apple Music 页签图标一致的填充风格。 */

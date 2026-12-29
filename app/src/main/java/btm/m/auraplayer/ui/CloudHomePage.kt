@@ -1851,17 +1851,7 @@ internal fun KugouHomePage(
         }
         if (!showKugouSkeleton) visibleSections.forEach { sectionId ->
             when (sectionId) {
-                "shuffle_pick" -> if (kugouShuffleSongs.isNotEmpty()) item("kugou_shuffle_pick") {
-                    ShufflePickSection(
-                        songs = kugouShuffleSongs,
-                        model = model,
-                        horizontalPadding = itemHorizontalPadding,
-                        rowContentPadding = rowContentPadding,
-                        showTitle = true,
-                        accentOverride = activeBannerTheme?.takeIf { it.isCustom }?.accent,
-                        onShuffle = { kugouShuffleSeed = kotlin.random.Random.nextInt() },
-                    )
-                }
+                "shuffle_pick" -> Unit
                 "personal_fm" -> item("kugou_personal_fm") {
                     val fmActive = model.roamingActiveProvider != null
                     val fmPreview: Song = model.kugouFmPreviewSong
