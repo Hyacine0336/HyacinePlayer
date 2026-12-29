@@ -1138,29 +1138,27 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                         val seamlessLyricEntry = stackPage == "lyricShare" && lyricShareTransition.active
                         AnimatedVisibility(visibleState = visible,
                             enter = if (entry != null || seamlessLyricEntry) EnterTransition.None
-                            else scaleIn(AuraMotion.scalePopSpring(), initialScale = 0.92f) +
-                                slideInHorizontally(AuraMotion.pageSlideSpring()) { it / 10 } +
-                                fadeIn(tween(220, easing = AuraMotion.EmphasizedDecelerate)),
+                            else scaleIn(AuraMotion.scalePopSpring(), initialScale = 0.94f) +
+                                slideInHorizontally(AuraMotion.pageSlideSpring()) { it / 12 } +
+                                fadeIn(tween(190, easing = AuraMotion.EmphasizedDecelerate)),
                             exit = if (entry != null) ExitTransition.None
-                            else scaleOut(AuraMotion.pageSlideSpring(), targetScale = 0.93f) +
-                                slideOutHorizontally(AuraMotion.pageSlideSpring()) { exitDirection * it / 8 } +
-                                fadeOut(tween(155, easing = AuraMotion.EmphasizedAccelerate)),
+                            else scaleOut(AuraMotion.pageSlideSpring(), targetScale = 0.95f) +
+                                slideOutHorizontally(AuraMotion.pageSlideSpring()) { exitDirection * it / 10 } +
+                                fadeOut(tween(150, easing = AuraMotion.EmphasizedAccelerate)),
                             modifier = Modifier.fillMaxSize()) {
-                            val coveredRecedeScale by animateFloatAsState(
-                                targetValue = if (!isTop && index == pages.lastIndex - 1) 0.96f else 1f,
+                            // 保持被覆盖页面始终 100% 不透明且铺满全屏，绝不缩小/变透明露出前一级界面；
+                            // 改用 Draw 阶段叠加柔和暗幕营造层次景深。
+                            val coveredDimAlpha by animateFloatAsState(
+                                targetValue = if (!isTop && index == pages.lastIndex - 1) 0.12f else 0f,
                                 animationSpec = AuraMotion.pageSlideSpring(),
-                                label = "coveredPageScale",
-                            )
-                            val coveredRecedeAlpha by animateFloatAsState(
-                                targetValue = if (!isTop && index == pages.lastIndex - 1) 0.88f else 1f,
-                                animationSpec = AuraMotion.pageSlideSpring(),
-                                label = "coveredPageAlpha",
+                                label = "coveredPageDim",
                             )
                             Box(Modifier.fillMaxSize()
-                                .graphicsLayer {
-                                    scaleX = coveredRecedeScale
-                                    scaleY = coveredRecedeScale
-                                    alpha = coveredRecedeAlpha
+                                .drawWithContent {
+                                    drawContent()
+                                    if (coveredDimAlpha > 0.002f) {
+                                        drawRect(Color.Black.copy(alpha = coveredDimAlpha))
+                                    }
                                 }
                                 .then(
                                 if (isTop && entry == null && momentumOwner == (index to stackPage)) Modifier.momentumBackTransform(backState) else Modifier)) {
