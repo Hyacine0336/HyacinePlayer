@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Version-4.0.0-blue?style=flat-square" alt="Version">
+  <img src="https://img.shields.io/badge/Version-1.0.0-blue?style=flat-square" alt="Version">
   <img src="https://img.shields.io/badge/Platform-Android-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android">
   <img src="https://img.shields.io/badge/minSdk-33-blue?style=flat-square" alt="minSdk 33">
   <img src="https://img.shields.io/badge/targetSdk-37-blue?style=flat-square" alt="targetSdk 37">
@@ -54,7 +54,7 @@
 | 项目 | 参数 |
 | --- | --- |
 | 应用包名 | `btm.m.hyacineplayer` |
-| 当前版本 | `4.0.0` |
+| 当前版本 | `1.0.0` |
 | 最低系统 | Android 13（API 33） |
 | 编译 / 目标 SDK | SDK 37.2 / API 37 |
 | 支持架构 | `arm64-v8a` |

@@ -384,6 +384,17 @@ internal fun PlayerHost(model: AuraViewModel, backdrop: Backdrop, miniVisible: B
     val compactOpen = lyricsOpen || queueOpen
     val lyricProgress = remember { Animatable(if (compactOpen) 1f else 0f) }
     val queueBlend = remember { Animatable(if (queueOpen) 1f else 0f) }
+    // 连续横向分页坐标：-1f = 播放列表 | 0f = 封面（默认居中）| +1f = 歌词
+    val pageOffset = remember {
+        Animatable(
+            when {
+                queueOpen -> -1f
+                lyricsOpen -> 1f
+                else -> 0f
+            },
+        )
+    }
+    var horizontalGesturing by remember { mutableStateOf(false) }
     var gesturing by remember { mutableStateOf(false) }
     var playerSwipeGesturing by remember { mutableStateOf(false) }
     var backExiting by remember { mutableStateOf(false) }
@@ -462,10 +473,33 @@ internal fun PlayerHost(model: AuraViewModel, backdrop: Backdrop, miniVisible: B
         }
     }
     LaunchedEffect(compactOpen, shareOpening) {
-        if (!gesturing && !shareOpening) lyricProgress.animateTo(if (compactOpen) 1f else 0f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 460f, visibilityThreshold = .002f))
+        if (!gesturing && !horizontalGesturing && !shareOpening) {
+            lyricProgress.animateTo(
+                if (compactOpen) 1f else 0f,
+                spring(dampingRatio = AuraMotion.PageSlideDamping, stiffness = 420f, visibilityThreshold = .002f),
+            )
+        }
     }
     LaunchedEffect(queueOpen, lyricsOpen) {
-        queueBlend.animateTo(if (queueOpen) 1f else 0f, tween(190, easing = FastOutSlowInEasing))
+        val targetPage = when {
+            queueOpen -> -1f
+            lyricsOpen -> 1f
+            else -> 0f
+        }
+        if (!horizontalGesturing && !gesturing && !shareOpening) {
+            launch {
+                pageOffset.animateTo(
+                    targetPage,
+                    spring(dampingRatio = 0.88f, stiffness = 380f, visibilityThreshold = .002f),
+                )
+            }
+            launch {
+                queueBlend.animateTo(
+                    if (queueOpen) 1f else 0f,
+                    spring(dampingRatio = 0.90f, stiffness = 420f, visibilityThreshold = .002f),
+                )
+            }
+        }
     }
     LaunchedEffect(restoreLyricsRequest) {
         if (restoreLyricsRequest > 0) {
@@ -1042,6 +1076,55 @@ internal fun PlayerHost(model: AuraViewModel, backdrop: Backdrop, miniVisible: B
                         onSwipeRelease = { settleSwipe(it, false) }, onSwipeCancel = { settleSwipe(0f, true) },
                         onLyrics = onLyricsToggle, queueOpen = queueOpen,
                         lyricsOpen = lyricsOpen, queueBlend = queueBlend.value, backdrop = playerBackdrop, menuTint = resolvedMenuTint,
+                        pageOffset = { pageOffset.value },
+                        onHorizontalSwipeStart = {
+                            horizontalGesturing = true
+                            scope.launch {
+                                pageOffset.stop()
+                                lyricProgress.stop()
+                                queueBlend.stop()
+                            }
+                        },
+                        onHorizontalSwipeDelta = { target ->
+                            val clamped = target.coerceIn(-1f, 1f)
+                            scope.launch {
+                                pageOffset.snapTo(clamped)
+                                lyricProgress.snapTo(abs(clamped))
+                                queueBlend.snapTo(if (clamped < 0f) (-clamped).coerceIn(0f, 1f) else 0f)
+                            }
+                        },
+                        onHorizontalSwipeEnd = { targetPage, velocityPage ->
+                            horizontalGesturing = false
+                            val safeTarget = targetPage.coerceIn(-1, 1)
+                            queueOpen = safeTarget == -1
+                            lyricsOpen = safeTarget == 1
+                            scope.launch {
+                                launch {
+                                    pageOffset.animateTo(
+                                        safeTarget.toFloat(),
+                                        spring(dampingRatio = 0.88f, stiffness = 380f, visibilityThreshold = .002f),
+                                        initialVelocity = velocityPage.coerceIn(-6f, 6f),
+                                    )
+                                }
+                                launch {
+                                    lyricProgress.animateTo(
+                                        if (safeTarget == 0) 0f else 1f,
+                                        spring(dampingRatio = 0.90f, stiffness = 420f, visibilityThreshold = .002f),
+                                    )
+                                }
+                                launch {
+                                    queueBlend.animateTo(
+                                        if (safeTarget == -1) 1f else 0f,
+                                        spring(dampingRatio = 0.90f, stiffness = 420f, visibilityThreshold = .002f),
+                                    )
+                                }
+                            }
+                        },
+                        onSelectPage = { targetPage ->
+                            val safeTarget = targetPage.coerceIn(-1, 1)
+                            queueOpen = safeTarget == -1
+                            lyricsOpen = safeTarget == 1
+                        },
                         coverPalette = coverPalette,
                         expressive = activeExpressive,
                         onLyricMenuExpanded = { lyricMenuOpen = it },
@@ -1202,6 +1285,11 @@ private fun FullPlayer(model: AuraViewModel, progress: Float, expansion: State<F
                        onSwipeRelease: (Float) -> Unit, onSwipeCancel: () -> Unit,
                        onClose: () -> Unit, onLyrics: () -> Unit, queueOpen: Boolean,
                        lyricsOpen: Boolean, queueBlend: Float, backdrop: Backdrop, menuTint: Color,
+                       pageOffset: () -> Float = { if (queueOpen) -1f else if (lyricsOpen) 1f else 0f },
+                       onHorizontalSwipeStart: () -> Unit = {},
+                       onHorizontalSwipeDelta: (Float) -> Unit = {},
+                       onHorizontalSwipeEnd: (Int, Float) -> Unit = { _, _ -> },
+                       onSelectPage: (Int) -> Unit = {},
                        coverPalette: CorePalettes,
                        onLyricMenuExpanded: (Boolean) -> Unit,
                        miuixBackdrop: top.yukonga.miuix.kmp.blur.Backdrop, onMore: () -> Unit,
@@ -1322,6 +1410,13 @@ private fun FullPlayer(model: AuraViewModel, progress: Float, expansion: State<F
             }
         }
         .playerDismissGesture(swipeEnabled, p > .5f, headerBottom, onSwipeStart, onSwipeDelta, onSwipeRelease, onSwipeCancel)
+        .playerHorizontalPageGesture(
+            enabled = swipeEnabled && !collapsed && !coverflowForced,
+            currentPageOffset = pageOffset,
+            onStart = onHorizontalSwipeStart,
+            onUpdate = onHorizontalSwipeDelta,
+            onEnd = onHorizontalSwipeEnd,
+        )
         .clickable(indication = null, interactionSource = remember { MutableInteractionSource() },
             enabled = collapsed, onClick = onExpand)) {
         var landscapeIdle by remember { mutableStateOf(false) }
@@ -1494,6 +1589,8 @@ private fun FullPlayer(model: AuraViewModel, progress: Float, expansion: State<F
                 lyricsOpen = lyricsOpen,
                 queueOpen = queueOpen,
                 queueBlend = queueBlend,
+                pageOffset = pageOffset,
+                onSelectPage = onSelectPage,
                 immersive = immersive,
                 lowPowerLyrics = lowPowerLyrics,
                 isMultiWindow = isMultiWindow,
@@ -2364,6 +2461,8 @@ private fun FullPlayerChromeAndLyricsLayer(
     lyricsOpen: Boolean,
     queueOpen: Boolean,
     queueBlend: Float,
+    pageOffset: () -> Float,
+    onSelectPage: (Int) -> Unit,
     immersive: Boolean,
     lowPowerLyrics: Boolean,
     isMultiWindow: Boolean,
@@ -2421,6 +2520,41 @@ private fun FullPlayerChromeAndLyricsLayer(
                 }
             }
         }
+        if (landscapeGeom == null) {
+            val pillTop = handleY + 26.dp
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .offset(y = pillTop)
+                    .graphicsLayer { this.alpha = handleAlpha * tiledChromeAlpha * m.alpha * 0.92f },
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                listOf(-1 to tr("queue", "播放列表"), 0 to tr("cover", "封面"), 1 to tr("lyrics", "歌词")).forEach { (idx, label) ->
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .clickable { onSelectPage(idx) }
+                            .padding(horizontal = 4.dp, vertical = 4.dp)
+                            .semantics { contentDescription = label },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 18.dp, height = 4.dp)
+                                .graphicsLayer {
+                                    val po = pageOffset().coerceIn(-1f, 1f)
+                                    val focus = (1f - abs(po - idx.toFloat())).coerceIn(0f, 1f)
+                                    scaleX = 0.35f + 0.65f * focus
+                                    this.alpha = 0.28f + 0.72f * focus
+                                }
+                                .clip(RoundedCornerShape(50))
+                                .background(m.activeInk),
+                        )
+                    }
+                }
+            }
+        }
         if (queueBlend > .001f && m.p > 0f) {
             val queueInnerHorizontalPad = 8.dp
             val queueMod = if (landscapeGeom != null) {
@@ -2445,8 +2579,15 @@ private fun FullPlayerChromeAndLyricsLayer(
                 expressive = expressive,
                 modifier = queueMod
                     .graphicsLayer {
-                        this.alpha = m.alpha * m.p * queueBlend
-                        translationY = (1f - m.p) * 24.dp.toPx()
+                        val po = pageOffset().coerceIn(-1f, 1f)
+                        val slideFrac = if (landscapeGeom != null) 0f else (-1f - po)
+                        val pageFade = if (landscapeGeom != null) queueBlend else (-po).coerceIn(0f, 1f)
+                        this.alpha = m.alpha * m.p * pageFade
+                        translationX = slideFrac * size.width * 0.32f
+                        translationY = (1f - m.p) * 20.dp.toPx()
+                        val s = 0.96f + 0.04f * pageFade
+                        scaleX = s
+                        scaleY = s
                     },
             )
         }
@@ -2688,9 +2829,16 @@ private fun FullPlayerChromeAndLyricsLayer(
                 .graphicsLayer {
                     val morphAlpha = m.alpha
                     val shareExitAlpha = if (m.shareActive) 1f - lyricShareSmoothStep(.06f, .62f, m.shareP) else 1f
-                    this.alpha = morphAlpha * m.p * (1f - queueBlend) * shareExitAlpha
-                    var tx = 0f
-                    var ty = (1f - m.p) * 24.dp.toPx()
+                    val po = pageOffset().coerceIn(-1f, 1f)
+                    val lyricPageFade = if (landscapeGeom != null) (1f - queueBlend) else po.coerceIn(0f, 1f)
+                    this.alpha = morphAlpha * m.p * lyricPageFade * shareExitAlpha
+                    var tx = if (landscapeGeom != null) 0f else (1f - po) * size.width * 0.32f
+                    var ty = (1f - m.p) * 20.dp.toPx()
+                    if (!m.shareActive && landscapeGeom == null) {
+                        val s = 0.96f + 0.04f * lyricPageFade
+                        scaleX = s
+                        scaleY = s
+                    }
                     if (m.shareActive && shareTransition != null) {
                         val vp = shareTransition.sourceViewportBounds
                         val srcCenter = shareTransition.sourceRowBounds?.center ?: vp?.center
