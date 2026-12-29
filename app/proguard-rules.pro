@@ -5,6 +5,7 @@
 -keep class btm.m.auraplayer.audio.usb.UsbAudioStream { *; }
 -keep class com.md3music.premium.KugouApiService { *; }
 -keep class com.hchen.superlyricapi.** { *; }
+-keep class io.github.proify.lyricon.** { *; }
 -dontwarn android.os.ServiceManager
 
 # Media3SinkReleaseGuard 通过反射复位 media3 1.9.0 DefaultAudioSink 的静态泄漏计数（上游 issue #3338）。

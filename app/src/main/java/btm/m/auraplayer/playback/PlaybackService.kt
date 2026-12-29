@@ -617,7 +617,7 @@ class PlaybackService : MediaSessionService() {
                     WidgetUpdateCoordinator.requestUpdate(this@PlaybackService)
                     app.cutoutRingController.notifyPlaybackChanged()
                     app.hyperIslandLyricsController.notifyPlaybackChanged()
-                    app.superLyricController.notifyPlaybackChanged()
+                    app.superLyricController.notifyPlaybackChanged(currentPlaybackSnapshot())
                     // 切歌、播放模式变化都可能改变通知按钮图标（喜欢/播放模式/定时关闭）；签名未变时内部直接跳过。
                     syncMediaButtonPreferences()
                 }
@@ -920,7 +920,7 @@ class PlaybackService : MediaSessionService() {
             IslandShareMediaNotificationProvider(this) { playerInstance?.currentMediaItem },
         )
         app.hyperIslandLyricsController.notifyPlaybackChanged()
-        app.superLyricController.notifyPlaybackChanged()
+        app.superLyricController.notifyPlaybackChanged(currentPlaybackSnapshot())
         maybeRestoreColorOsLyrics()
         WidgetUpdateCoordinator.requestUpdate(this)
         // 蓝牙歌词开关变化时唤醒相关协程，避免关闭时仍每秒空转。
@@ -1219,9 +1219,27 @@ class PlaybackService : MediaSessionService() {
         )
     }
 
+    @Volatile
+    private var latestPlaybackSnapshot: PlaybackSnapshot? = null
+
+    internal fun latestPlaybackSnapshotThreadSafe(): PlaybackSnapshot? {
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            val fresh = currentPlaybackSnapshot()
+            latestPlaybackSnapshot = fresh
+            return fresh
+        }
+        return latestPlaybackSnapshot
+    }
+
     internal fun currentPlaybackSnapshot(): PlaybackSnapshot? {
-        val player = playerInstance ?: return null
-        val item = player.currentMediaItem ?: return null
+        val player = playerInstance ?: run {
+            latestPlaybackSnapshot = null
+            return null
+        }
+        val item = player.currentMediaItem ?: run {
+            latestPlaybackSnapshot = null
+            return null
+        }
         val playRequested = transportInstance?.isPlayRequested ?: player.playWhenReady
         return PlaybackSnapshot(
             song = mediaItemToSong(item),
@@ -1229,7 +1247,7 @@ class PlaybackService : MediaSessionService() {
             durationMs = player.duration.takeIf { it > 0L } ?: 0L,
             isPlaying = player.isPlaying || (playRequested && player.playbackState == androidx.media3.common.Player.STATE_BUFFERING),
             playbackSpeed = player.playbackParameters.speed,
-        )
+        ).also { latestPlaybackSnapshot = it }
     }
 
     internal fun syncMediaButtonPreferences(force: Boolean = false) {
@@ -1706,6 +1724,7 @@ class PlaybackService : MediaSessionService() {
         session = null
         sleepTimer = null
         lastAppliedButtonsSignature = null
+        latestPlaybackSnapshot = null
         (application as AuraApplication).cutoutRingController.notifyPlaybackChanged()
         (application as AuraApplication).hyperIslandLyricsController.notifyPlaybackChanged()
         (application as AuraApplication).superLyricController.onServiceDestroyed()

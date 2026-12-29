@@ -164,7 +164,7 @@ class SuperLyricPublisherController internal constructor(
                 SharingStarted.Eagerly,
                 app.nowPlaying.state.value.superLyricEnabled,
             ),
-        playbackSnapshotProvider = { PlaybackService.activeInstance?.currentPlaybackSnapshot() },
+        playbackSnapshotProvider = { PlaybackService.activeInstance?.latestPlaybackSnapshotThreadSafe() },
         lyricsResolver = { song -> app.lyricsRepository.resolveLyrics(song) },
         transport = RealSuperLyricTransport,
     )
@@ -213,7 +213,11 @@ class SuperLyricPublisherController internal constructor(
     }
 
     fun notifyPlaybackChanged() {
-        workerScope.launch { handlePlaybackChanged() }
+        workerScope.launch { handlePlaybackChanged(snapshotOverride = null, useOverride = false) }
+    }
+
+    fun notifyPlaybackChanged(snapshot: PlaybackSnapshot?) {
+        workerScope.launch { handlePlaybackChanged(snapshotOverride = snapshot, useOverride = true) }
     }
 
     fun updateResolvedLyrics(songKey: String, resolved: ResolvedLyrics) {
@@ -255,9 +259,12 @@ class SuperLyricPublisherController internal constructor(
         )
     }
 
-    private suspend fun handlePlaybackChanged() {
+    private suspend fun handlePlaybackChanged(
+        snapshotOverride: PlaybackSnapshot? = null,
+        useOverride: Boolean = false,
+    ) {
         if (!enabled) return
-        val snapshot = playbackSnapshotProvider()
+        val snapshot = if (useOverride) snapshotOverride else playbackSnapshotProvider()
         val song = snapshot?.song
         if (snapshot == null || song == null) {
             resolveJob?.cancel()
