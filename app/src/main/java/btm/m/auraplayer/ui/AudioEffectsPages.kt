@@ -574,7 +574,7 @@ private fun decimal(v: Double) = String.format(Locale.ROOT, "%.1f", v)
             SwitchPreference(tr("audio_fade", "音频淡入淡出"), tr("audio_fade_summary", "播放与暂停时平滑调整音量"), state.fade) {
                 store.audio(fade = it)
             }
-            transition.AnimatedVisibility(visible = { it }, enter = fadeIn(tween(220)) + expandVertically(tween(220)), exit = fadeOut(tween(220)) + shrinkVertically(tween(220))) {
+            transition.AnimatedVisibility(visible = { it }, enter = fadeIn(AuraMotion.quickFade()) + expandVertically(AuraMotion.standard()), exit = fadeOut(AuraMotion.quickFadeOut()) + shrinkVertically(AuraMotion.standard())) {
                 SliderPreference(tr("audio_fade_duration", "播放/暂停淡入淡出时长"), state.fadeMs.toFloat(), 100f..3000f, "${state.fadeMs} ms", steps = 28, defaultValue = 600f) { value ->
                     store.audio(ms = value.roundToInt())
                 }
@@ -586,7 +586,7 @@ private fun decimal(v: Double) = String.format(Locale.ROOT, "%.1f", v)
             ) {
                 app.auraMix.update { current -> current.copy(enabled = it) }
             }
-            AnimatedVisibility(visible = auraMix.enabled, enter = fadeIn(tween(220)) + expandVertically(tween(220)), exit = fadeOut(tween(220)) + shrinkVertically(tween(220))) {
+            AnimatedVisibility(visible = auraMix.enabled, enter = fadeIn(AuraMotion.quickFade()) + expandVertically(AuraMotion.standard()), exit = fadeOut(AuraMotion.quickFadeOut()) + shrinkVertically(AuraMotion.standard())) {
                 Column {
                     SwitchPreference(
                         tr("aura_mix_auto", "自动计算衔接时长"),
@@ -600,7 +600,7 @@ private fun decimal(v: Double) = String.format(Locale.ROOT, "%.1f", v)
                             )
                         }
                     }
-                    AnimatedVisibility(visible = !auraMix.autoCalculate && !auraMix.overlapMix, enter = fadeIn(tween(220)) + expandVertically(tween(220)), exit = fadeOut(tween(220)) + shrinkVertically(tween(220))) {
+                    AnimatedVisibility(visible = !auraMix.autoCalculate && !auraMix.overlapMix, enter = fadeIn(AuraMotion.quickFade()) + expandVertically(AuraMotion.standard()), exit = fadeOut(AuraMotion.quickFadeOut()) + shrinkVertically(AuraMotion.standard())) {
                         SliderPreference(
                             tr("aura_mix_duration", "固定衔接淡化时长"),
                             auraMix.durationMs.toFloat(),
@@ -619,7 +619,7 @@ private fun decimal(v: Double) = String.format(Locale.ROOT, "%.1f", v)
                     ) {
                         app.auraMix.update { current -> current.copy(overlapMix = it) }
                     }
-                    AnimatedVisibility(visible = auraMix.overlapMix, enter = fadeIn(tween(220)) + expandVertically(tween(220)), exit = fadeOut(tween(220)) + shrinkVertically(tween(220))) {
+                    AnimatedVisibility(visible = auraMix.overlapMix, enter = fadeIn(AuraMotion.quickFade()) + expandVertically(AuraMotion.standard()), exit = fadeOut(AuraMotion.quickFadeOut()) + shrinkVertically(AuraMotion.standard())) {
                         Column {
                             val overlapPresets = listOf(4_000L, 5_000L, 8_000L, 12_000L)
                             val overlapIsPreset = auraMix.overlapDurationMs in overlapPresets
@@ -688,7 +688,7 @@ private fun decimal(v: Double) = String.format(Locale.ROOT, "%.1f", v)
                                     app.auraMix.update { current -> current.copy(adaptiveTier = tier) }
                                 }
                             }
-                            AnimatedVisibility(visible = !auraMix.adaptiveDuration && (overlapCustomMode || !overlapIsPreset), enter = fadeIn(tween(220)) + expandVertically(tween(220)), exit = fadeOut(tween(220)) + shrinkVertically(tween(220))) {
+                            AnimatedVisibility(visible = !auraMix.adaptiveDuration && (overlapCustomMode || !overlapIsPreset), enter = fadeIn(AuraMotion.quickFade()) + expandVertically(AuraMotion.standard()), exit = fadeOut(AuraMotion.quickFadeOut()) + shrinkVertically(AuraMotion.standard())) {
                                 SliderPreference(
                                     tr("aura_mix_overlap_custom_duration", "自定义衔接时长"),
                                     auraMix.overlapDurationMs / 1000f,
@@ -775,8 +775,8 @@ private fun decimal(v: Double) = String.format(Locale.ROOT, "%.1f", v)
             }
             usbTransition.AnimatedVisibility(
                 visible = { it },
-                enter = fadeIn(tween(220)) + expandVertically(tween(220)),
-                exit = fadeOut(tween(220)) + shrinkVertically(tween(220)),
+                enter = fadeIn(AuraMotion.quickFade()) + expandVertically(AuraMotion.standard()),
+                exit = fadeOut(AuraMotion.quickFadeOut()) + shrinkVertically(AuraMotion.standard()),
             ) {
                 Column {
                         GlassDropdownPreference(

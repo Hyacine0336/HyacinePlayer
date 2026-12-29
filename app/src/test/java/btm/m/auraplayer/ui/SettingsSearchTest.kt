@@ -32,7 +32,9 @@ class SettingsSearchTest {
     @Test
     fun search_findsLyriconWithoutHyperLyrics() {
         val all = entries()
-        assertTrue(filterSettingsSearchEntries(all, "Lyricon").any { it.id == "island_lyrics" })
+        assertTrue(filterSettingsSearchEntries(all, "Lyricon").any {
+            it.id == "lyricon_lyrics" && it.target == SettingsSearchTarget.Route("lyrics_settings")
+        })
         assertTrue(filterSettingsSearchEntries(all, "HyperLyrics").isEmpty())
         assertTrue(filterSettingsSearchEntries(all, "HLEnhanced").isEmpty())
     }

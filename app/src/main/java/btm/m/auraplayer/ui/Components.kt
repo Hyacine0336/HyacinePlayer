@@ -240,14 +240,19 @@ fun SwitchPreference(title: String, summary: String? = null, checked: Boolean, e
 fun BlurAnimatedVisibility(visible: Boolean, label: String, content: @Composable () -> Unit) {
     val transition = updateTransition(visible, label = label)
     val blurState = transition.animateFloat(
-        transitionSpec = { tween(180, easing = FastOutSlowInEasing) },
+        transitionSpec = {
+            if (targetState) tween(200, easing = AuraMotion.EmphasizedDecelerate)
+            else tween(140, easing = AuraMotion.EmphasizedAccelerate)
+        },
         label = "hwBlur",
     ) { if (it) 0f else 5f }
     val advanced = LocalAdvancedMaterialEnabled.current
     transition.AnimatedVisibility(
         visible = { it },
-        enter = fadeIn(tween(180, easing = FastOutSlowInEasing)) + expandVertically(tween(200, easing = FastOutSlowInEasing)),
-        exit = fadeOut(tween(140, easing = FastOutSlowInEasing)) + shrinkVertically(tween(180, easing = FastOutSlowInEasing)),
+        enter = fadeIn(tween(200, easing = AuraMotion.EmphasizedDecelerate)) +
+            expandVertically(AuraMotion.standard()),
+        exit = fadeOut(tween(140, easing = AuraMotion.EmphasizedAccelerate)) +
+            shrinkVertically(AuraMotion.standard()),
     ) {
         Box(Modifier.hardwareTransitionBlur(enabled = advanced, maxBlurDp = 5f) { blurState.value }) {
             content()

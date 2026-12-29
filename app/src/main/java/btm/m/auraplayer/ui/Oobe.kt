@@ -291,30 +291,30 @@ internal fun OobeFlow(
                         }
                         if (forward) {
                             (slideInHorizontally(
-                                animationSpec = tween(280, easing = FastOutSlowInEasing),
-                                initialOffsetX = { it / 7 },
-                            ) + fadeIn(tween(280, easing = FastOutSlowInEasing)) + scaleIn(
-                                animationSpec = tween(280, easing = FastOutSlowInEasing),
+                                animationSpec = AuraMotion.pageSlideSpring(),
+                                initialOffsetX = { it / 8 },
+                            ) + fadeIn(tween(260, easing = AuraMotion.EmphasizedDecelerate)) + scaleIn(
+                                animationSpec = AuraMotion.pageSlideSpring(),
                                 initialScale = .985f,
                             )) togetherWith (slideOutHorizontally(
-                                animationSpec = tween(220, easing = FastOutSlowInEasing),
-                                targetOffsetX = { -it / 3 },
-                            ) + fadeOut(tween(220, easing = FastOutSlowInEasing)) + scaleOut(
-                                animationSpec = tween(220, easing = FastOutSlowInEasing),
-                                targetScale = .975f,
+                                animationSpec = AuraMotion.pageSlideSpring(),
+                                targetOffsetX = { -it / 5 },
+                            ) + fadeOut(tween(170, easing = AuraMotion.EmphasizedAccelerate)) + scaleOut(
+                                animationSpec = AuraMotion.pageSlideSpring(),
+                                targetScale = .98f,
                             ))
                         } else {
                             (slideInHorizontally(
-                                animationSpec = tween(280, easing = FastOutSlowInEasing),
-                                initialOffsetX = { -it / 3 },
-                            ) + fadeIn(tween(280, easing = FastOutSlowInEasing)) + scaleIn(
-                                animationSpec = tween(280, easing = FastOutSlowInEasing),
-                                initialScale = .975f,
+                                animationSpec = AuraMotion.pageSlideSpring(),
+                                initialOffsetX = { -it / 5 },
+                            ) + fadeIn(tween(260, easing = AuraMotion.EmphasizedDecelerate)) + scaleIn(
+                                animationSpec = AuraMotion.pageSlideSpring(),
+                                initialScale = .98f,
                             )) togetherWith (slideOutHorizontally(
-                                animationSpec = tween(220, easing = FastOutSlowInEasing),
-                                targetOffsetX = { it / 7 },
-                            ) + fadeOut(tween(220, easing = FastOutSlowInEasing)) + scaleOut(
-                                animationSpec = tween(220, easing = FastOutSlowInEasing),
+                                animationSpec = AuraMotion.pageSlideSpring(),
+                                targetOffsetX = { it / 8 },
+                            ) + fadeOut(tween(170, easing = AuraMotion.EmphasizedAccelerate)) + scaleOut(
+                                animationSpec = AuraMotion.pageSlideSpring(),
                                 targetScale = .985f,
                             ))
                         }
@@ -325,15 +325,21 @@ internal fun OobeFlow(
             ) { destination ->
                 val advanced = LocalAdvancedMaterialEnabled.current
                 val blurState = transition.animateFloat(
-                    transitionSpec = { tween(260, easing = FastOutSlowInEasing) },
+                    transitionSpec = {
+                        if (targetState == EnterExitState.Visible) {
+                            tween(240, easing = AuraMotion.EmphasizedDecelerate)
+                        } else {
+                            tween(160, easing = AuraMotion.EmphasizedAccelerate)
+                        }
+                    },
                     label = "oobeHwBlur",
                 ) { state ->
-                    if (!advanced || state == EnterExitState.Visible) 0f else 6f
+                    if (!advanced || state == EnterExitState.Visible) 0f else 4.5f
                 }
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .hardwareTransitionBlur(enabled = advanced, maxBlurDp = 6f) {
+                        .hardwareTransitionBlur(enabled = advanced, maxBlurDp = 4.5f) {
                             if (destination == predictiveHandoffDestination) 0f else blurState.value
                         },
                 ) {

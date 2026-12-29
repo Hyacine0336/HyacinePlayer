@@ -1,19 +1,19 @@
 package btm.m.auraplayer.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import btm.m.auraplayer.AuraApplication
-import btm.m.auraplayer.data.isXiaomiOrRedmiBrand
 import btm.m.auraplayer.playback.LyricCopyMode
+import btm.m.auraplayer.playback.LyriconProviderConnection
 
 @Composable
 fun LyricsSettingsPage(
@@ -23,12 +23,10 @@ fun LyricsSettingsPage(
     val context = LocalContext.current
     val app = context.applicationContext as AuraApplication
     val store = app.nowPlaying
-    val islandStore = app.hyperIslandLyrics
     val libraryEntries by app.lyricLibrary.entriesState.collectAsState()
     val state by store.state.collectAsState()
-    val islandConfig by islandStore.state.collectAsState()
     val superLyricStatus by app.superLyricController.status.collectAsState()
-    val showHyperIslandLyricsEntry = remember { isXiaomiOrRedmiBrand() }
+    val lyriconConnection by app.lyriconProviderController.connection.collectAsState()
 
     LifecycleResumeEffect(Unit) {
         app.superLyricController.refreshAvailability()
@@ -40,7 +38,7 @@ fun LyricsSettingsPage(
         when (targetId) {
             "prefer_lyric_library", "lyric_library", "prefer_embedded_lyrics" -> 0
             "lyric_copy_mode" -> 1
-            "island_lyrics", "super_lyric" -> 2
+            "super_lyric", "lyricon_lyrics" -> 2
             else -> null
         }
     }
@@ -135,22 +133,55 @@ fun LyricsSettingsPage(
                         store.update { it.copy(superLyricEnabled = enabled) }
                     }
                 }
-                if (showHyperIslandLyricsEntry) {
-                    SettingsHighlightItem("island_lyrics") {
+                SettingsHighlightItem("lyricon_lyrics") {
+                    SwitchPreference(
+                        title = tr("lyricon_lyrics_title", "Lyricon 系统歌词"),
+                        summary = when {
+                            !state.lyriconEnabled -> tr(
+                                "lyricon_lyrics_disabled_summary",
+                                "开启后通过 Lyricon 协议同步歌词与播放状态给已安装的模块",
+                            )
+                            lyriconConnection == LyriconProviderConnection.CONNECTED -> tr(
+                                "lyricon_lyrics_connected_summary",
+                                "已连接到 Lyricon，放歌时会自动同步歌词",
+                            )
+                            lyriconConnection == LyriconProviderConnection.CONNECTING -> tr(
+                                "lyricon_provider_connecting",
+                                "正在连接 Lyricon 服务",
+                            )
+                            else -> tr(
+                                "lyricon_lyrics_disconnected_summary",
+                                "等待 Lyricon 服务，启用对应模块后会自动连接",
+                            )
+                        },
+                        checked = state.lyriconEnabled,
+                    ) { enabled ->
+                        store.update { it.copy(lyriconEnabled = enabled) }
+                    }
+                }
+                BlurAnimatedVisibility(
+                    visible = state.lyriconEnabled,
+                    label = "lyricon-options",
+                ) {
+                    Column {
+                        val connectionLabel = when (lyriconConnection) {
+                            LyriconProviderConnection.CONNECTED -> tr("lyricon_provider_connected", "已连接到 Lyricon")
+                            LyriconProviderConnection.CONNECTING -> tr("lyricon_provider_connecting", "正在连接 Lyricon 服务")
+                            LyriconProviderConnection.DISCONNECTED,
+                            LyriconProviderConnection.DISABLED,
+                            -> tr("lyricon_provider_disconnected", "等待 Lyricon 服务，点击重试")
+                        }
                         Preference(
-                            title = tr("island_lyrics_title", "超级岛歌词"),
-                            summary = if (islandConfig.enabled) {
-                                tr(
-                                    "island_lyrics_entry_enabled_summary",
-                                    "已开启：在小米超级岛显示实时歌词。点这里调整收起态图标、展开样式和 Shizuku 绕过",
-                                )
-                            } else {
-                                tr(
-                                    "island_lyrics_entry_summary",
-                                    "在小米超级岛上实时显示歌词，可自定义收起图标、展开卡片，也能选配 Shizuku 绕过系统限制",
-                                )
-                            },
-                        ) { open("island_lyrics") }
+                            title = tr("lyricon_provider_status", "Lyricon 连接状态"),
+                            summary = connectionLabel,
+                        ) { app.lyriconProviderController.retryRegistration() }
+                        SwitchPreference(
+                            title = tr("lyricon_show_translation", "同步翻译歌词"),
+                            summary = tr("lyricon_show_translation_summary", "将翻译歌词一并同步给 Lyricon 模块显示"),
+                            checked = state.lyriconShowTranslation,
+                        ) { show ->
+                            store.update { it.copy(lyriconShowTranslation = show) }
+                        }
                     }
                 }
             }

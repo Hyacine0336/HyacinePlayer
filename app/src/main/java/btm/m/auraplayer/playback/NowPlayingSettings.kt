@@ -168,6 +168,10 @@ data class NowPlayingConfig(
     val colorOsLyrics: Boolean = false,
     /** SuperLyric 系统歌词：在独立工作线程按整首歌文档推送给 SuperLyric 服务端。 */
     val superLyricEnabled: Boolean = true,
+    /** Lyricon 系统歌词：通过 Lyricon 协议同步当前歌曲、歌词与播放状态。 */
+    val lyriconEnabled: Boolean = false,
+    /** Lyricon 同步翻译歌词。 */
+    val lyriconShowTranslation: Boolean = true,
 ) {
     val usesArtworkBackground: Boolean
         get() = theme == PlayerTheme.AURORA_BLUR ||
@@ -203,17 +207,43 @@ class NowPlayingSettings(context: Context) {
     val state = mutable.asStateFlow()
 
     private fun loadInitial(): NowPlayingConfig {
-        val decoded = NowPlayingCodec.decode(prefs.getString("config", "{}")!!)
+        val raw = prefs.getString("config", "{}") ?: "{}"
+        var decoded = NowPlayingCodec.decode(raw)
+        var shouldPersist = false
         // 回退上一版误加的一次性默认开启迁移：被它改成 true 的配置恢复为默认关闭。
         if (prefs.getBoolean("migration.single_tap_default_on", false)) {
-            val restored = if (decoded.singleTapPlaysOnlySong) decoded.copy(singleTapPlaysOnlySong = false) else decoded
+            if (decoded.singleTapPlaysOnlySong) decoded = decoded.copy(singleTapPlaysOnlySong = false)
+            shouldPersist = true
+        }
+        val hasLyriconEnabled = runCatching { JSONObject(raw).has("lyriconEnabled") }.getOrDefault(false)
+        if (!hasLyriconEnabled) {
+            migrateLegacyLyriconConfig()?.let { (enabled, showTranslation) ->
+                decoded = decoded.copy(
+                    lyriconEnabled = enabled,
+                    lyriconShowTranslation = showTranslation,
+                )
+            }
+            shouldPersist = true
+        }
+        if (shouldPersist) {
             prefs.edit()
-                .putString("config", NowPlayingCodec.encode(restored))
+                .putString("config", NowPlayingCodec.encode(decoded))
                 .remove("migration.single_tap_default_on")
                 .apply()
-            return restored
         }
         return decoded
+    }
+
+    private fun migrateLegacyLyriconConfig(): Pair<Boolean, Boolean>? {
+        val legacyRaw = appContext.getSharedPreferences("aura.hyper_island_lyrics", Context.MODE_PRIVATE)
+            .getString("config", null)
+            ?.takeIf { it.isNotBlank() }
+            ?: return null
+        val json = runCatching { JSONObject(legacyRaw) }.getOrNull() ?: return null
+        if (json.optBoolean("enabled", false) && json.optString("provider") == "HYPERLYRICS_ENHANCED") {
+            return true to json.optBoolean("showTranslation", true)
+        }
+        return null
     }
 
     fun update(change: (NowPlayingConfig) -> NowPlayingConfig) {
@@ -296,6 +326,8 @@ internal object NowPlayingCodec {
         put("bluetoothLyrics", c.bluetoothLyrics)
         put("colorOsLyrics", c.colorOsLyrics)
         put("superLyricEnabled", c.superLyricEnabled)
+        put("lyriconEnabled", c.lyriconEnabled)
+        put("lyriconShowTranslation", c.lyriconShowTranslation)
     }.toString()
     fun decode(raw: String): NowPlayingConfig = runCatching {
         val j = JSONObject(raw); val defaults = NowPlayingConfig()
@@ -392,6 +424,8 @@ internal object NowPlayingCodec {
             bluetoothLyrics = j.optBoolean("bluetoothLyrics", defaults.bluetoothLyrics),
             colorOsLyrics = j.optBoolean("colorOsLyrics", defaults.colorOsLyrics),
             superLyricEnabled = j.optBoolean("superLyricEnabled", defaults.superLyricEnabled),
+            lyriconEnabled = j.optBoolean("lyriconEnabled", defaults.lyriconEnabled),
+            lyriconShowTranslation = j.optBoolean("lyriconShowTranslation", defaults.lyriconShowTranslation),
         )
     }.getOrDefault(NowPlayingConfig())
 }

@@ -636,7 +636,18 @@ fun SongsPage(
     }
 
     val context = LocalContext.current
-    val headerCount = if (model.hasPermission) 1 else 2
+    val librarySummary = rememberLocalLibrarySummary(model.songs)
+    val playlistCount = remember(model.history.revision) { model.history.playlists().size }
+    val bookmarkCount = remember(model.lyricBookmarks.revision) { model.lyricBookmarks.count() }
+    val downloadedCount = model.downloadedSongs.size
+    val showRecentAlbums = librarySummary.recentAlbums.isNotEmpty()
+    val showPermission = !model.hasPermission
+    val showEmpty = model.hasPermission && model.songs.isEmpty()
+    val showAllSongsHeader = songs.isNotEmpty()
+    val headerCount = 1 +
+        (if (showRecentAlbums) 1 else 0) +
+        (if (showPermission || showEmpty) 1 else 0) +
+        (if (showAllSongsHeader) 1 else 0)
     var firstViewportReady by remember { mutableStateOf(false) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // Use the smallest song cover to cover the viewport across all row styles.
@@ -696,65 +707,46 @@ fun SongsPage(
                 ),
             ) {
                 WheelLazyColumn(pageContentModifier(), state = listState, contentPadding = effectivePadding) {
-        item("song_categories", contentType = "song_categories") {
-            val bookmarkCount = remember(model.lyricBookmarks.revision) { model.lyricBookmarks.count() }
-            val categoryItems = listOf(
-                tr("albums", "专辑") to 0,
-                tr("artists", "艺术家") to 1,
-                tr("playback_lists", "播放列表") to 2,
-                tr("lyric_bookmarks", "歌词收藏夹") to 3,
+        item("local_dashboard_top", contentType = "local_dashboard_top") {
+            LocalDashboardTopSection(
+                summary = librarySummary,
+                downloadedCount = downloadedCount,
+                playlistCount = playlistCount,
+                bookmarkCount = bookmarkCount,
+                playEnabled = songs.isNotEmpty(),
+                onPlayAll = { model.play(songs, 0) },
+                onShufflePlay = { model.play(songs.shuffled(), 0) },
+                onOpenSecondary = onOpenSecondary,
+                modifier = Modifier.padding(bottom = 14.dp),
             )
-            if (LocalAppUiStyle.current == AppUiStyle.MATERIAL) {
-                val scheme = rememberActiveExpressiveScheme()
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    categoryItems.chunked(2).forEach { rowItems ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            rowItems.forEach { (label, target) ->
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(18.dp))
-                                        .background(scheme.secondaryContainer)
-                                        .clickable { onOpenSecondary(target) }
-                                        .padding(horizontal = 10.dp, vertical = 14.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = label,
-                                        color = scheme.onSecondaryContainer,
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            } else {
-                SeamlessCard(Modifier.fillMaxWidth(), cornerRadius = 22.5.dp, insideMargin = PaddingValues(0.dp)) {
-                    Column {
-                        Preference(tr("albums", "专辑"), onClick = { onOpenSecondary(0) })
-                        Preference(tr("artists", "艺术家"), onClick = { onOpenSecondary(1) })
-                        Preference(tr("playback_lists", "播放列表"), onClick = { onOpenSecondary(2) })
-                        Preference(
-                            tr("lyric_bookmarks", "歌词收藏夹"),
-                            summary = bookmarkCount.takeIf { it > 0 }?.let { tr("lyric_bookmarks_count_badge", "%d 条").format(it) },
-                            onClick = { onOpenSecondary(3) },
-                        )
-                    }
-                }
+        }
+        if (showRecentAlbums) {
+            item("local_recent_albums", contentType = "local_recent_albums") {
+                LocalRecentAlbumsRow(
+                    albums = librarySummary.recentAlbums,
+                    onOpenAlbum = { album -> model.openCollection(album) },
+                    onViewAllAlbums = { onOpenSecondary(0) },
+                    modifier = Modifier.padding(bottom = 14.dp),
+                )
             }
         }
-        if (!model.hasPermission) item { PermissionCard(requestPermission) }
-        else if (model.songs.isEmpty()) item { EmptyState(tr("no_songs", "没有找到歌曲"), tr("check_filters", "请检查音乐权限、文件夹与筛选设置"), tr("rescan", "重新扫描"), { model.refreshLibrary() }) }
+        if (showPermission) {
+            item("permission_card", contentType = "permission_card") { PermissionCard(requestPermission) }
+        } else if (showEmpty) {
+            item("empty_state", contentType = "empty_state") {
+                EmptyState(tr("no_songs", "没有找到歌曲"), tr("check_filters", "请检查音乐权限、文件夹与筛选设置"), tr("rescan", "重新扫描"), { model.refreshLibrary() })
+            }
+        }
+        if (showAllSongsHeader) {
+            item("local_all_songs_header", contentType = "local_all_songs_header") {
+                LocalAllSongsHeader(
+                    songCount = songs.size,
+                    selectionMode = selectionMode,
+                    onShufflePlay = { model.play(songs.shuffled(), 0) },
+                    modifier = Modifier.padding(top = 2.dp, bottom = 6.dp),
+                )
+            }
+        }
                 songRows(
                     tracks = songs,
                     model = model,

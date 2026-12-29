@@ -14,7 +14,6 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
     <queries>
-        <package android:name="com.xiaomi.xmsf" />
         <package android:name="moe.shizuku.privileged.api" />
     </queries>
     <application android:name=".AuraApplication" android:allowBackup="false"
@@ -144,15 +143,6 @@
                 <action android:name="btm.m.auraplayer.widget.ACTION_PLAY_QUEUE_INDEX" />
                 <action android:name="btm.m.auraplayer.widget.ACTION_TOGGLE_FAVORITE" />
                 <action android:name="btm.m.auraplayer.widget.ACTION_CYCLE_PLAYBACK_MODE" />
-            </intent-filter>
-        </receiver>
-        <receiver
-            android:name=".playback.HyperIslandLyricsActionReceiver"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="btm.m.auraplayer.island_lyrics.ACTION_PLAY_PAUSE" />
-                <action android:name="btm.m.auraplayer.island_lyrics.ACTION_NEXT" />
-                <action android:name="btm.m.auraplayer.island_lyrics.ACTION_DISMISS" />
             </intent-filter>
         </receiver>
         <provider android:name="androidx.core.content.FileProvider"

@@ -74,14 +74,15 @@ fun AppearanceSettingsPage(
     HandleSettingsHighlightScroll(listState) { targetId ->
         when (targetId) {
             "theme_mode" -> 0
-            "theme", "settings_icon_style" -> 1
+            "ui_scale" -> 1
+            "theme", "settings_icon_style" -> 2
             "app_glass_material", "navigation_style", "liquid_glass_version", "navigation_material",
             "bottom_navigation_content", "navigation_labels", "nav_vertical_offset",
             "alive_material", "alive_material_nav",
-            -> 2
-            "predictive_back", "back_maximum", "adapt_irregular_covers", "select_language", "ui_scale" -> 3
-            "seamless_animation_enabled", "seamless_backdrop_blur", "seamless_tilt", "seamless_speed", "seamless_dim", "limit_idle_refresh60" -> 4
-            "notification_button_left", "notification_button_right" -> 5
+            -> 3
+            "predictive_back", "back_maximum", "adapt_irregular_covers", "select_language" -> 4
+            "seamless_animation_enabled", "seamless_backdrop_blur", "seamless_tilt", "seamless_speed", "seamless_dim", "limit_idle_refresh60" -> 5
+            "notification_button_left", "notification_button_right" -> 6
             else -> null
         }
     }
@@ -130,6 +131,11 @@ fun AppearanceSettingsPage(
                         )
                     }
                 }
+            }
+        }
+        item(key = "appearance_ui_scale") {
+            Group(tr("ui_scale_group", "显示与缩放")) {
+                SettingsHighlightItem("ui_scale") { UiScalePreference(model) }
             }
         }
         item(key = "appearance_theme") {
@@ -209,7 +215,6 @@ fun AppearanceSettingsPage(
                 InlineSettingControl(InlineSettingKey.BACK_MAXIMUM, model)
                 InlineSettingControl(InlineSettingKey.ADAPT_IRREGULAR_COVERS, model)
                 InlineSettingControl(InlineSettingKey.SELECT_LANGUAGE, model)
-                SettingsHighlightItem("ui_scale") { UiScalePreference(model) }
             }
         }
         item(key = "appearance_seamless") {
@@ -364,16 +369,32 @@ private fun SeamlessAnimationControls(model: AuraViewModel) {
 @Composable
 private fun UiScalePreference(model: AuraViewModel) {
     val settings = model.settings.value
-    val presets = UiScalePreset.entries
+    val presets = UiScalePreset.selectablePresets
+    val selectedIndex = presets.indexOf(settings.uiScalePreset)
+        .takeIf { it >= 0 }
+        ?: presets.indexOf(UiScalePreset.CUSTOM)
     Column {
         GlassDropdownPreference(
             title = tr("ui_scale", "界面整体缩放"),
-            items = presets.map { preset -> preset.percent?.let { "$it%" } ?: tr("custom", "自定义") },
-            selectedIndex = settings.uiScalePreset.ordinal,
+            items = presets.map { preset ->
+                when (preset) {
+                    UiScalePreset.PERCENT_105 -> tr("ui_scale_default_105", "105%（默认）")
+                    UiScalePreset.CUSTOM -> tr("custom", "自定义")
+                    else -> "${preset.percent}%"
+                }
+            },
+            selectedIndex = selectedIndex,
+            showValueOnEnd = true,
             backdrop = LocalToolbarBackdrop.current,
         ) { index ->
             model.updateSettings { it.copy(uiScalePreset = presets[index]) }
         }
+        Text(
+            text = tr("ui_scale_summary", "调整界面文字、图标与控件的整体大小（默认 105%）"),
+            style = MiuixTheme.textStyles.body2,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+        )
         BlurAnimatedVisibility(
             visible = settings.uiScalePreset == UiScalePreset.CUSTOM,
             label = "ui-scale-custom-slider",

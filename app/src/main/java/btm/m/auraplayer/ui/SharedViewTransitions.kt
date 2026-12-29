@@ -60,34 +60,47 @@ import kotlin.math.sqrt
 // Open/close curves follow HyperChanger's seamless container expansion (also used by YJappV6):
 // 0.94/340 open, 0.96/390 close. Slightly softer than 0.99/620 so the card-to-page handoff
 // reads as one continuous surface instead of a quick snap.
-private const val SEAMLESS_OPEN_STIFFNESS = 460f
-private const val SEAMLESS_CLOSE_STIFFNESS = 520f
-// Progress maps to a screen-sized rect. The default 0.01 threshold can snap tens of pixels.
-private const val SEAMLESS_VISIBILITY_THRESHOLD = .0002f
+private const val SEAMLESS_VISIBILITY_THRESHOLD = AuraMotion.SeamlessVisibilityThreshold
 private const val SEAMLESS_TILT_MAX_X = 5.0f
 private const val SEAMLESS_TILT_MAX_Y = 7.5f
 private const val SEAMLESS_TILT_MAX_Z = 1.2f
 private const val SEAMLESS_CAMERA_DISTANCE = 8.5f
 
-/** 自定义速率：倍率越大弹簧刚度按平方放大，整体时长近似按 1/speed 缩放。 */
-private fun seamlessOpenSpec(speed: Float) = spring<Float>(
-    dampingRatio = .92f,
-    stiffness = (SEAMLESS_OPEN_STIFFNESS * speed * speed).coerceIn(90f, 1600f),
-    visibilityThreshold = SEAMLESS_VISIBILITY_THRESHOLD,
-)
-private fun seamlessCloseSpec(speed: Float) = spring<Float>(
-    dampingRatio = .94f,
-    stiffness = (SEAMLESS_CLOSE_STIFFNESS * speed * speed).coerceIn(100f, 1800f),
-    visibilityThreshold = SEAMLESS_VISIBILITY_THRESHOLD,
-)
-private fun seamlessRecoverSpec(speed: Float) = spring<Float>(
-    dampingRatio = .88f,
-    stiffness = (360f * speed * speed).coerceIn(100f, 1800f),
-    visibilityThreshold = .0005f,
-)
+/** 自定义速率：统一委托 AuraMotion 物理弹簧规格，保持灵动连续的容器展开手感。 */
+private fun seamlessOpenSpec(speed: Float) = AuraMotion.seamlessOpen(speed)
+private fun seamlessCloseSpec(speed: Float) = AuraMotion.seamlessClose(speed)
+private fun seamlessRecoverSpec(speed: Float) = AuraMotion.seamlessRecover(speed)
 
 /** One source and one animation owner per navigation entry, within the existing Activity. */
-internal class SeamlessSource(val bounds: () -> Rect?, val layer: GraphicsLayer, val card: SeamlessCardGeometry?)
+internal class SeamlessSource(
+    private val boundsProvider: () -> Rect?,
+    val layer: GraphicsLayer,
+    val card: SeamlessCardGeometry?,
+) {
+    private var lastBounds: Rect? = null
+
+    /**
+     * 读取源卡片当前 bounds；源节点在退出期间被移除/重组导致暂时拿不到时，
+     * 退回本次转场最近一次有效的矩形，避免返回动画目标突然丢失或跳到 (0,0)。
+     */
+    fun bounds(): Rect? {
+        val fresh = runCatching { boundsProvider() }.getOrNull()?.takeIf { it.width > 0f && it.height > 0f }
+        if (fresh != null) {
+            lastBounds = fresh
+            return fresh
+        }
+        return lastBounds
+    }
+}
+
+/** 转场退出动画期间保留最后一次非空数据，避免页面数据先被清空导致内容瞬间消失。 */
+@Composable
+internal fun <T : Any> rememberLastNonNull(value: T?): T? {
+    val holder = remember { arrayOfNulls<Any>(1) }
+    if (value != null) holder[0] = value
+    @Suppress("UNCHECKED_CAST")
+    return (holder[0] as? T) ?: value
+}
 
 private data class SeamlessCorners(val topLeft: Float, val topRight: Float, val bottomRight: Float, val bottomLeft: Float) {
     constructor(radius: Float) : this(radius, radius, radius, radius)
@@ -162,14 +175,17 @@ internal class SeamlessEntry(val source: SeamlessSource, val initialBounds: Rect
 
     suspend fun close(initialVelocity: Float = 0f, effectOrigin: Float? = null) {
         // Retain the gesture's target through commit; do not retarget the final approach.
-        if (effectOrigin == null || returnBounds == null) returnBounds = source.bounds()
+        // bounds 兜底：source 节点已分离时沿用最近一次有效矩形（手势中已保存的 returnBounds 不覆盖）。
+        if (effectOrigin == null || returnBounds == null) {
+            source.bounds()?.let { returnBounds = it }
+        }
         // Geometry already follows the finger. Start visual exit at fully clear/opaque
         // on release, rather than jumping to the opacity of the partially closed rect.
         returnEffectOrigin = effectOrigin?.coerceAtLeast(.001f)
         closing = true
         progress.stop()
         // A critically damped spring can still cross its target with excessive initial velocity.
-        val stiffness = (SEAMLESS_CLOSE_STIFFNESS * speed * speed).coerceIn(100f, 1800f)
+        val stiffness = (AuraMotion.SeamlessCloseStiffness * speed * speed).coerceIn(100f, 1800f)
         val closingVelocity = initialVelocity.coerceIn(-sqrt(stiffness) * progress.value.coerceAtLeast(0f), 0f)
         try {
             progress.animateTo(0f, seamlessCloseSpec(speed), initialVelocity = closingVelocity)
@@ -878,7 +894,7 @@ internal fun seamlessLightRoute(route: String): Boolean {
 
 private val SEAMLESS_LIGHT_ROUTES = setOf(
     "theme", "navigation_material", "alive_material", "kugou_login", "floating_lyrics",
-    "island_lyrics", "floating_lyrics_material", "cutout_ring", "rear_screen", "llm_translation",
+    "floating_lyrics_material", "cutout_ring", "rear_screen", "llm_translation",
     "audio_effects", "effect_library", "effect_custom", "effect_online", "blocked_songs",
     "downloads", "aura_sing", "aura_sing_downloads", "aura_sing_cache", "spatial_cover_downloads",
     "spatial_cover_cache", "home_order", "switch_user", "qq_switch_user", "performance_monitor",

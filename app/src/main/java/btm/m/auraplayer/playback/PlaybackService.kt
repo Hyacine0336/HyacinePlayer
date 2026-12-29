@@ -597,7 +597,7 @@ class PlaybackService : MediaSessionService() {
                     profileTracker.onPlaybackStateChanged(player)
                 }
                 // Volume ramps must not serialize the entire queue on every animation frame.
-                if (events.containsAny(
+                val playbackSnapshotChanged = events.containsAny(
                         androidx.media3.common.Player.EVENT_TIMELINE_CHANGED,
                         androidx.media3.common.Player.EVENT_MEDIA_ITEM_TRANSITION,
                         androidx.media3.common.Player.EVENT_POSITION_DISCONTINUITY,
@@ -606,7 +606,8 @@ class PlaybackService : MediaSessionService() {
                         androidx.media3.common.Player.EVENT_MEDIA_METADATA_CHANGED,
                         androidx.media3.common.Player.EVENT_REPEAT_MODE_CHANGED,
                         androidx.media3.common.Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED,
-                    )) {
+                    )
+                if (playbackSnapshotChanged) {
                     saveState(
                         player,
                         includeQueue = events.containsAny(
@@ -616,10 +617,13 @@ class PlaybackService : MediaSessionService() {
                     )
                     WidgetUpdateCoordinator.requestUpdate(this@PlaybackService)
                     app.cutoutRingController.notifyPlaybackChanged()
-                    app.hyperIslandLyricsController.notifyPlaybackChanged()
-                    app.superLyricController.notifyPlaybackChanged(currentPlaybackSnapshot())
+                    val snapshot = currentPlaybackSnapshot()
+                    app.lyriconProviderController.notifyPlaybackChanged(snapshot)
+                    app.superLyricController.notifyPlaybackChanged(snapshot)
                     // 切歌、播放模式变化都可能改变通知按钮图标（喜欢/播放模式/定时关闭）；签名未变时内部直接跳过。
                     syncMediaButtonPreferences()
+                } else if (events.contains(androidx.media3.common.Player.EVENT_IS_PLAYING_CHANGED)) {
+                    app.lyriconProviderController.notifyPlaybackChanged(currentPlaybackSnapshot())
                 }
                 if (events.contains(androidx.media3.common.Player.EVENT_MEDIA_METADATA_CHANGED)) {
                     // 换源/音质切换等重建 MediaItem metadata 后，把同曲的 lyricInfo 补回平台会话。
@@ -919,8 +923,9 @@ class PlaybackService : MediaSessionService() {
         setMediaNotificationProvider(
             IslandShareMediaNotificationProvider(this) { playerInstance?.currentMediaItem },
         )
-        app.hyperIslandLyricsController.notifyPlaybackChanged()
-        app.superLyricController.notifyPlaybackChanged(currentPlaybackSnapshot())
+        val initialSnapshot = currentPlaybackSnapshot()
+        app.lyriconProviderController.notifyPlaybackChanged(initialSnapshot)
+        app.superLyricController.notifyPlaybackChanged(initialSnapshot)
         maybeRestoreColorOsLyrics()
         WidgetUpdateCoordinator.requestUpdate(this)
         // 蓝牙歌词开关变化时唤醒相关协程，避免关闭时仍每秒空转。
@@ -1726,7 +1731,7 @@ class PlaybackService : MediaSessionService() {
         lastAppliedButtonsSignature = null
         latestPlaybackSnapshot = null
         (application as AuraApplication).cutoutRingController.notifyPlaybackChanged()
-        (application as AuraApplication).hyperIslandLyricsController.notifyPlaybackChanged()
+        (application as AuraApplication).lyriconProviderController.onServiceDestroyed()
         (application as AuraApplication).superLyricController.onServiceDestroyed()
         WidgetUpdateCoordinator.requestUpdate(this)
         super.onDestroy()

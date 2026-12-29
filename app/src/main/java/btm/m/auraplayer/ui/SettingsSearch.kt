@@ -756,7 +756,7 @@ internal fun buildSettingsSearchEntries(
                 id = "ui_scale",
                 category = SettingsSearchCategory.APPEARANCE,
                 title = tr("ui_scale", "界面整体缩放"),
-                path = listOf(appearance, tr("appearance_gestures_and_display", "手势与显示")),
+                path = listOf(appearance, tr("appearance_display_and_scale", "显示与缩放")),
                 keywords = listOf(appearance, "scale", "zoom", "display", "缩放", "界面尺寸"),
                 target = SettingsSearchTarget.Route("appearance_settings"),
             ),
@@ -771,7 +771,7 @@ internal fun buildSettingsSearchEntries(
                     lyricLibraryTitle,
                     tr("prefer_lyric_library", "优先使用歌词库内歌词"),
                     tr("player_prefer_embedded_lyrics", "优先显示音频内置歌词"),
-                    tr("island_lyrics_title", "超级岛歌词"),
+                    tr("lyricon_lyrics_title", "Lyricon 系统歌词"),
                     tr("player_lyric_copy_mode", "歌词复制方式"),
                     "lyrics", "lrc", "ttml", "歌词库", "歌词",
                 ),
@@ -884,17 +884,20 @@ internal fun buildSettingsSearchEntries(
         )
         add(
             SettingsSearchEntry(
-                id = "island_lyrics",
+                id = "lyricon_lyrics",
                 category = SettingsSearchCategory.PLAYBACK,
-                title = tr("island_lyrics_title", "超级岛歌词"),
+                title = tr("lyricon_lyrics_title", "Lyricon 系统歌词"),
+                summary = tr("lyricon_lyrics_disabled_summary", "开启后通过 Lyricon 协议同步歌词与播放状态给已安装的模块"),
                 path = listOf(lyricsTitle),
                 keywords = listOf(
                     playback,
                     lyricsTitle,
-                    tr("island_lyrics_group_shizuku", "Shizuku 限制绕过（可选）"),
-                    "hyper island", "island", "shizuku", "灵动岛", "通知栏歌词", "Lyricon", "词幕",
+                    "Lyricon",
+                    "状态栏歌词",
+                    "外部歌词",
+                    "翻译歌词",
                 ),
-                target = SettingsSearchTarget.Route("island_lyrics"),
+                target = SettingsSearchTarget.Route("lyrics_settings"),
             ),
         )
         add(

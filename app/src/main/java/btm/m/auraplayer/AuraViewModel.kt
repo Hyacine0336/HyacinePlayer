@@ -2165,7 +2165,7 @@ class AuraViewModel(application: Application) : AndroidViewModel(application) {
         resolvedLyricsVariant?.let { lyrics = it.select(source) }
         publishBluetoothLyrics(lyricKey.orEmpty())
         current?.let { publishColorOsLyrics(it) }
-        app.hyperIslandLyricsController.notifyTranslationSourceChanged()
+        app.lyriconProviderController.notifyTranslationSourceChanged()
         app.superLyricController.notifyPlaybackChanged()
     }
     fun seekTo(value: Long) {

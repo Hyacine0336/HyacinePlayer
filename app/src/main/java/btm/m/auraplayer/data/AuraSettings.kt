@@ -19,7 +19,7 @@ internal val UI_SCALE_PERCENT_HUNDREDTHS_RANGE = 4_000..20_000
 internal val SEAMLESS_SPEED_RANGE = 0.5f..2.0f
 internal val SEAMLESS_DIM_RANGE = 0f..0.6f
 internal const val DEFAULT_SEAMLESS_DIM = 0.32f
-internal const val DEFAULT_UI_SCALE_PERCENT = 100
+internal const val DEFAULT_UI_SCALE_PERCENT = 105
 internal val LOCAL_BANNER_HEIGHT_DP_RANGE = 80..360
 internal val HOME_BACKGROUND_BLUR_DP_RANGE = 8..120
 internal val HOME_SIDEBAR_WIDTH_PERCENT_RANGE = 76..92
@@ -392,14 +392,30 @@ enum class SettingsIconStyle(val preferenceValue: String) {
 enum class UiScalePreset(val percent: Int?) {
     PERCENT_50(50),
     PERCENT_75(75),
-    PERCENT_100(DEFAULT_UI_SCALE_PERCENT),
+    PERCENT_85(85),
+    PERCENT_95(95),
+    PERCENT_100(100),
+    PERCENT_105(DEFAULT_UI_SCALE_PERCENT),
+    PERCENT_110(110),
+    PERCENT_115(115),
     PERCENT_125(125),
     PERCENT_150(150),
     CUSTOM(null);
 
     companion object {
+        val selectablePresets: List<UiScalePreset> = listOf(
+            PERCENT_85,
+            PERCENT_95,
+            PERCENT_100,
+            PERCENT_105,
+            PERCENT_110,
+            PERCENT_115,
+            PERCENT_125,
+            CUSTOM,
+        )
+
         fun fromPreference(value: String?): UiScalePreset =
-            entries.firstOrNull { it.name == value } ?: PERCENT_100
+            entries.firstOrNull { it.name == value } ?: PERCENT_105
     }
 }
 
@@ -419,7 +435,7 @@ data class Appearance(
     val liquidGlassVersion: LiquidGlassVersion = LiquidGlassVersion.V26,
     val settingsIconStyle: SettingsIconStyle = SettingsIconStyle.ROUNDED,
     val navigationOffsetDp: Int = 0,
-    val uiScalePreset: UiScalePreset = UiScalePreset.PERCENT_100,
+    val uiScalePreset: UiScalePreset = UiScalePreset.PERCENT_105,
     val customUiScalePercentHundredths: Int = DEFAULT_UI_SCALE_PERCENT * 100,
     val labels: String = "icon_and_text",
     val predictive: Boolean = true,

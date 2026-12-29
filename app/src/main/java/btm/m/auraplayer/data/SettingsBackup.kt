@@ -30,7 +30,6 @@ object SettingsBackup {
         "aura.playback",
         "aura.audio.effects.v1",
         "aura.mix.v1",
-        "aura.hyper_island_lyrics",
         "aura.cutout_ring",
         "aura.lyric-share.v1",
         "aura.song.sort",

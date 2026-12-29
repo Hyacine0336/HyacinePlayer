@@ -22,16 +22,16 @@ class UiStyleAndNavigationTest {
     @Test
     fun interfaceScaleUsesSavedPresetOrCustomHundredths() {
         val appearance = Appearance(customUiScalePercentHundredths = 12_345)
-        assertEquals(UiScalePreset.PERCENT_100, UiScalePreset.fromPreference(null))
-        assertEquals(UiScalePreset.PERCENT_100, UiScalePreset.fromPreference("unknown"))
-        assertEquals(1f, appearance.uiScale, 0f)
+        assertEquals(UiScalePreset.PERCENT_105, UiScalePreset.fromPreference(null))
+        assertEquals(UiScalePreset.PERCENT_105, UiScalePreset.fromPreference("unknown"))
+        assertEquals(1.05f, appearance.uiScale, 0.0001f)
 
         val preset = UiScalePreset.fromPreference(UiScalePreset.PERCENT_75.name)
         assertEquals(0.75f, appearance.copy(uiScalePreset = preset).uiScale, 0f)
 
         val custom = UiScalePreset.fromPreference(UiScalePreset.CUSTOM.name)
         assertEquals(1.2345f, appearance.copy(uiScalePreset = custom).uiScale, 0.000001f)
-        assertEquals(1f, Appearance(uiScalePreset = custom).uiScale, 0f)
+        assertEquals(1.05f, Appearance(uiScalePreset = custom).uiScale, 0.0001f)
     }
 
     @Test

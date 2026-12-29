@@ -65,7 +65,6 @@ import btm.m.auraplayer.data.LiquidGlassVersion
 import btm.m.auraplayer.data.PROVIDER_KUGOU
 import btm.m.auraplayer.data.SearchMaterial
 import btm.m.auraplayer.data.SongSort
-import btm.m.auraplayer.playback.PlaybackSnapshot
 import btm.m.auraplayer.update.AppUpdateManager
 import btm.m.auraplayer.update.UpdateInfo
 import btm.m.auraplayer.ui.navigation.*
@@ -149,9 +148,9 @@ fun AuraRoot(model: AuraViewModel) {
             AnimatedContent(
                 targetState = showOobe,
                 transitionSpec = {
-                    (fadeIn(tween(300, easing = FastOutSlowInEasing)) +
-                        scaleIn(tween(300, easing = FastOutSlowInEasing), initialScale = 0.985f)) togetherWith
-                        fadeOut(tween(220, easing = FastOutSlowInEasing))
+                    (fadeIn(tween(300, easing = AuraMotion.EmphasizedDecelerate)) +
+                        scaleIn(AuraMotion.pageSlideSpring(), initialScale = 0.985f)) togetherWith
+                        fadeOut(tween(200, easing = AuraMotion.EmphasizedAccelerate))
                 },
                 label = "oobeRootTransition",
                 modifier = Modifier.fillMaxSize().background(surface),
@@ -1138,8 +1137,13 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                         if (closingIndex == index) visible.targetState = false
                         val seamlessLyricEntry = stackPage == "lyricShare" && lyricShareTransition.active
                         AnimatedVisibility(visibleState = visible,
-                            enter = if (entry != null || seamlessLyricEntry) EnterTransition.None else slideInHorizontally(tween(200, easing = FastOutSlowInEasing)) { it / 10 } + fadeIn(tween(150)),
-                            exit = if (entry != null) ExitTransition.None else slideOutHorizontally(tween(170, easing = FastOutSlowInEasing)) { exitDirection * it / 8 } + fadeOut(tween(140)),
+                            enter = if (entry != null || seamlessLyricEntry) EnterTransition.None
+                            else slideInHorizontally(AuraMotion.pageSlideSpring()) { it / 10 } +
+                                fadeIn(tween(220, easing = AuraMotion.EmphasizedDecelerate)) +
+                                scaleIn(AuraMotion.pageSlideSpring(), initialScale = 0.985f),
+                            exit = if (entry != null) ExitTransition.None
+                            else slideOutHorizontally(AuraMotion.pageSlideSpring()) { exitDirection * it / 9 } +
+                                fadeOut(tween(150, easing = AuraMotion.EmphasizedAccelerate)),
                             modifier = Modifier.fillMaxSize()) {
                             Box(Modifier.fillMaxSize()
                                 .then(
@@ -1448,7 +1452,6 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                 val activeThemePrimaryArgb = MiuixTheme.colorScheme.primary.toArgb()
                 LaunchedEffect(activeThemePrimaryArgb) {
                     model.app.cutoutRingController.updateThemePrimaryColor(activeThemePrimaryArgb)
-                    model.app.hyperIslandLyricsController.updateThemePrimaryColor(activeThemePrimaryArgb)
                 }
                 // 播放进度只在协程内用 snapshotFlow 观察，避免进度每秒变化时让整个 AuraRoot 重组；
                 // 这是冷启动流畅、页面越用越多后逐渐卡顿的主要来源之一。
@@ -1464,13 +1467,6 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                         )
                     }.collect { snapshot ->
                         val song = snapshot.song
-                        val lyricsSnapshot = if (song == null) null else PlaybackSnapshot(
-                            song = song,
-                            positionMs = snapshot.positionMs,
-                            durationMs = snapshot.durationMs,
-                            isPlaying = snapshot.isPlaying,
-                            playbackSpeed = snapshot.playbackSpeed,
-                        )
                         model.app.cutoutRingController.updateUiPlaybackFallback(
                             if (song == null) null else CutoutRingPlaybackSnapshot(
                                 positionMs = snapshot.positionMs,
@@ -1480,7 +1476,6 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                                 artworkUri = song.artwork,
                             ),
                         )
-                        model.app.hyperIslandLyricsController.updateUiPlaybackFallback(lyricsSnapshot)
                     }
                 }
                 InAppCutoutRingOverlay()
@@ -1521,18 +1516,20 @@ private fun AnimatedMainTabs(
             // 出画页先保持不透明，等滑走大半再淡出，配合逐帧 blur 把交叠期糊掉，残影就看不出来了。
             // 与设置页压栈完全同一套：入场 252ms 滑 1/7 + 189ms 淡入，出场 240ms 滑 1/5 + 180ms 淡出。
             val enter = if (verticalTransition) {
-                slideInVertically(tween(180, easing = FastOutSlowInEasing)) { direction * it / 10 } +
-                    fadeIn(tween(140, easing = FastOutSlowInEasing))
+                slideInVertically(AuraMotion.tabSlideSpring()) { direction * it / 12 } +
+                    fadeIn(tween(220, easing = AuraMotion.EmphasizedDecelerate)) +
+                    scaleIn(AuraMotion.tabSlideSpring(), initialScale = 0.985f)
             } else {
-                slideInHorizontally(tween(180, easing = FastOutSlowInEasing)) { direction * it / 10 } +
-                    fadeIn(tween(140, easing = FastOutSlowInEasing))
+                slideInHorizontally(AuraMotion.tabSlideSpring()) { direction * it / 12 } +
+                    fadeIn(tween(220, easing = AuraMotion.EmphasizedDecelerate)) +
+                    scaleIn(AuraMotion.tabSlideSpring(), initialScale = 0.985f)
             }
             val exit = if (verticalTransition) {
-                slideOutVertically(tween(150, easing = FastOutSlowInEasing)) { -direction * it / 10 } +
-                    fadeOut(tween(120, easing = FastOutSlowInEasing))
+                slideOutVertically(AuraMotion.tabSlideSpring()) { -direction * it / 14 } +
+                    fadeOut(tween(150, easing = AuraMotion.EmphasizedAccelerate))
             } else {
-                slideOutHorizontally(tween(150, easing = FastOutSlowInEasing)) { -direction * it / 10 } +
-                    fadeOut(tween(120, easing = FastOutSlowInEasing))
+                slideOutHorizontally(AuraMotion.tabSlideSpring()) { -direction * it / 14 } +
+                    fadeOut(tween(150, easing = AuraMotion.EmphasizedAccelerate))
             }
             (enter togetherWith exit).using(SizeTransform(clip = true))
         },
@@ -1541,9 +1538,28 @@ private fun AnimatedMainTabs(
     ) { visibleTab ->
         saveableTabs.SaveableStateProvider(visibleTab) {
             val compositeHome = mochi && visibleTab == BottomNavigationTab.ONLINE.ordinal
-            Box(Modifier.fillMaxSize().graphicsLayer {
-                compositingStrategy = if (compositeHome) CompositingStrategy.Offscreen else CompositingStrategy.Auto
-            }) {
+            val tabBlurState = transition.animateFloat(
+                transitionSpec = {
+                    if (targetState == EnterExitState.Visible) {
+                        tween(200, easing = AuraMotion.EmphasizedDecelerate)
+                    } else {
+                        tween(140, easing = AuraMotion.EmphasizedAccelerate)
+                    }
+                },
+                label = "mainTabSoftBlur",
+            ) { state ->
+                if (!transitionBlurEnabled || state == EnterExitState.Visible) 0f else 3.5f
+            }
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        compositingStrategy = if (compositeHome) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+                    }
+                    .hardwareTransitionBlur(enabled = transitionBlurEnabled, maxBlurDp = 3.5f) {
+                        tabBlurState.value
+                    },
+            ) {
                 AuraWideCenteredBox(Modifier.fillMaxSize(), startInsetOverride = startInsetOverride) { content(visibleTab) }
             }
         }
@@ -1650,7 +1666,6 @@ private fun DetailPage(route: String, model: AuraViewModel, back: () -> Unit, op
         "now_playing_settings" -> tr("now_playing_page", "正在播放界面")
         "lyrics_settings" -> tr("lyrics", "歌词")
         "lyric_library" -> tr("lyric_library", "歌词库")
-        "island_lyrics" -> tr("island_lyrics_title", "超级岛歌词")
         "spatial_cover_downloads" -> tr("spatial_model_downloads", "模型下载")
         "spatial_cover_cache" -> tr("spatial_cover_cache_title", "空间封面数据缓存")
         "cutout_ring" -> tr("cutout_ring", "挖孔光环")
@@ -2012,7 +2027,7 @@ private fun DetailPage(route: String, model: AuraViewModel, back: () -> Unit, op
         pageBackground = when {
             page == "settings" || page.endsWith("_settings") || page in setOf(
                 "theme", "navigation_material", "alive_material", "kugou_login",
-                "island_lyrics", "cutout_ring",
+                "cutout_ring",
             ) -> ({
                 PageBackgroundLayer(
                     mode = model.settings.value.pageBackgroundMode,
@@ -2100,7 +2115,6 @@ private fun DetailPage(route: String, model: AuraViewModel, back: () -> Unit, op
             }
             "now_playing_settings" -> NowPlayingSettingsPage(contentPadding, open)
             "lyrics_settings" -> LyricsSettingsPage(contentPadding, open)
-            "island_lyrics" -> HyperIslandLyricsSettingsPage(contentPadding)
             "spatial_cover_downloads" -> SpatialCoverDownloadsPage(contentPadding)
             "spatial_cover_cache" -> SpatialCoverCachePage(contentPadding, open)
             "cutout_ring" -> CutoutRingSettingsPage(contentPadding)

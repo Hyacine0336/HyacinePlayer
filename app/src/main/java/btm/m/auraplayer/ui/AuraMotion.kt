@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package btm.m.auraplayer.ui
 
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.TweenSpec
@@ -8,14 +9,18 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 
 /**
- * 集中动效参数表（借鉴 PEACE-MUSIC 的 MotionSpecs）。
+ * 集中动效参数表（融合 upstream-alives / PEACE-MUSIC 规范）。
  *
- * 这里只收拢「同一个弹簧指纹在多处重复出现」的规格，数值与迁移前的内联参数逐位一致，
- * 迁移本身不改变任何时长、回弹或缓动，因此不会影响帧率与手感。
- * 使用泛型工厂而不是常量，是为了让 Compose 按调用点期望类型（Float / Dp / IntSize / IntOffset…）
- * 自动推断出 SpringSpec<T> 或 TweenSpec<T>，避免为每种类型各写一份常量。
+ * 使用物理弹簧驱动位移与缩放（带轻盈阻尼和速度承接），配合强调减速/加速曲线驱动透明度，
+ * 避免固定时长 linear/tween 带来的机械感。
  */
 internal object AuraMotion {
+    /** 强调减速曲线：入场淡入与状态显现，初段利落、尾段丝滑收拢。 */
+    val EmphasizedDecelerate = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
+
+    /** 强调加速曲线：退场淡出，干脆不拖沓。 */
+    val EmphasizedAccelerate = CubicBezierEasing(0.3f, 0.0f, 0.8f, 0.15f)
+
     /** 面板 / 侧栏内容的进出手感：轻微回弹，适合容器尺寸与滑入动画。 */
     fun <T> standard(): SpringSpec<T> = spring(dampingRatio = StandardDamping, stiffness = StandardStiffness)
 
@@ -28,16 +33,70 @@ internal object AuraMotion {
     /** 底部面板 / 弹出条的入场弹簧。 */
     fun <T> sheet(): SpringSpec<T> = spring(dampingRatio = SheetDamping, stiffness = SheetStiffness)
 
-    /** 通用短补间淡入：220ms，标准减速曲线。 */
-    fun <T> quickFade(): TweenSpec<T> = tween(durationMillis = QuickFadeMs, easing = FastOutSlowInEasing)
+    /** 主标签切换弹簧：顺滑灵动、不过冲抖动。 */
+    fun <T> tabSlideSpring(): SpringSpec<T> = spring(dampingRatio = TabSlideDamping, stiffness = TabSlideStiffness)
+
+    /** 子页面压栈/返回弹簧：有轻柔缓冲与跟手弹性。 */
+    fun <T> pageSlideSpring(): SpringSpec<T> = spring(dampingRatio = PageSlideDamping, stiffness = PageSlideStiffness)
+
+    /** 微交互缩放/弹出弹簧。 */
+    fun <T> scalePopSpring(): SpringSpec<T> = spring(dampingRatio = ScalePopDamping, stiffness = ScalePopStiffness)
+
+    /** 按压回弹弹簧。 */
+    fun <T> press(): SpringSpec<T> = spring(dampingRatio = PressDamping, stiffness = PressStiffness)
+
+    /** 通用短补间淡入：默认 220ms，使用强调减速曲线。 */
+    fun <T> quickFade(durationMs: Int = QuickFadeMs): TweenSpec<T> =
+        tween(durationMillis = durationMs, easing = EmphasizedDecelerate)
+
+    /** 退场淡出补间：默认 150ms，使用强调加速曲线。 */
+    fun <T> quickFadeOut(durationMs: Int = QuickFadeOutMs): TweenSpec<T> =
+        tween(durationMillis = durationMs, easing = EmphasizedAccelerate)
 
     const val StandardDamping = 0.86f
-    const val StandardStiffness = 280f
+    const val StandardStiffness = 300f
     const val SettleDamping = 0.86f
     const val SettleStiffness = 420f
     const val SnappyDamping = 0.84f
     const val SnappyStiffness = 420f
     const val SheetDamping = 0.82f
     const val SheetStiffness = 460f
+    const val TabSlideDamping = 0.88f
+    const val TabSlideStiffness = 420f
+    const val PageSlideDamping = 0.90f
+    const val PageSlideStiffness = 400f
+    const val ScalePopDamping = 0.80f
+    const val ScalePopStiffness = 460f
+    const val PressDamping = 0.76f
+    const val PressStiffness = 560f
     const val QuickFadeMs = 220
+    const val QuickFadeOutMs = 150
+
+    /** 一镜展开/收起/预测返回弹簧规格（借鉴 upstream-alives）。 */
+    const val SeamlessVisibilityThreshold = .0002f
+    const val SeamlessRecoverVisibilityThreshold = .0005f
+    const val SeamlessOpenDamping = .92f
+    const val SeamlessOpenStiffness = 360f
+    const val SeamlessCloseDamping = .94f
+    const val SeamlessCloseStiffness = 420f
+    const val SeamlessRecoverDamping = .88f
+    const val SeamlessRecoverStiffness = 360f
+
+    fun seamlessOpen(speed: Float): SpringSpec<Float> = spring(
+        dampingRatio = SeamlessOpenDamping,
+        stiffness = (SeamlessOpenStiffness * speed * speed).coerceIn(90f, 1600f),
+        visibilityThreshold = SeamlessVisibilityThreshold,
+    )
+
+    fun seamlessClose(speed: Float): SpringSpec<Float> = spring(
+        dampingRatio = SeamlessCloseDamping,
+        stiffness = (SeamlessCloseStiffness * speed * speed).coerceIn(100f, 1800f),
+        visibilityThreshold = SeamlessVisibilityThreshold,
+    )
+
+    fun seamlessRecover(speed: Float): SpringSpec<Float> = spring(
+        dampingRatio = SeamlessRecoverDamping,
+        stiffness = (SeamlessRecoverStiffness * speed * speed).coerceIn(100f, 1800f),
+        visibilityThreshold = SeamlessRecoverVisibilityThreshold,
+    )
 }

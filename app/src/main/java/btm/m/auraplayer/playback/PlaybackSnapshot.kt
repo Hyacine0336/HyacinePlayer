@@ -3,7 +3,7 @@ package btm.m.auraplayer.playback
 
 import btm.m.auraplayer.data.Song
 
-/** Lightweight playback state snapshot shared by PlaybackService, HyperIsland, SuperLyric, etc. */
+/** Lightweight playback state snapshot shared by PlaybackService, Lyricon, SuperLyric, etc. */
 data class PlaybackSnapshot(
     val song: Song?,
     val positionMs: Long,
