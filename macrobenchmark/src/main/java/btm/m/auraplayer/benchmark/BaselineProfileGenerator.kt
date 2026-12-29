@@ -36,6 +36,6 @@ class BaselineProfileGenerator {
     }
 
     private companion object {
-        const val TARGET_PACKAGE = "btm.m.alivesmusic"
+        const val TARGET_PACKAGE = "btm.m.hyacineplayer"
     }
 }

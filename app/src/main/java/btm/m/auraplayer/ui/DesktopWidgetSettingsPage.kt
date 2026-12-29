@@ -343,7 +343,7 @@ internal fun DesktopWidgetSettingsPage(
                                 if (!pinned) {
                                     Toast.makeText(
                                         context,
-                                        tr("widget_pin_unsupported", "当前桌面不支持直接添加，请从桌面小部件列表添加 AliveSmusic"),
+                                        tr("widget_pin_unsupported", "当前桌面不支持直接添加，请从桌面小部件列表添加 HyacinePlayer"),
                                         Toast.LENGTH_SHORT,
                                     ).show()
                                 }

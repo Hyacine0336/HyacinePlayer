@@ -1,4 +1,4 @@
-name: Aura Player - Android Release
+name: HyacinePlayer - Android Release
 
 'on':
   push:
@@ -72,17 +72,17 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          APK_PATH="app/build/outputs/apk/release/app-release.apk"
+          APK_PATH="$HOME/.aura-build/HyacinePlayer/app/outputs/apk/release/app-release.apk"
           test -f "$APK_PATH"
           VERSION_NAME=$(grep -E '^\s*versionName\s*=' app/build.gradle.kts | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/' | tr ' ' '-')
           if [ -n "$VERSION_NAME" ]; then
-            mv "$APK_PATH" "app/build/outputs/apk/release/AuraPlayer-v${VERSION_NAME}.apk"
+            mv "$APK_PATH" "$HOME/.aura-build/HyacinePlayer/app/outputs/apk/release/HyacinePlayer-v${VERSION_NAME}.apk"
           fi
 
       - name: Upload Signed Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: AuraPlayer-release
-          path: app/build/outputs/apk/release/*.apk
+          name: HyacinePlayer-release
+          path: ~/.aura-build/HyacinePlayer/app/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 14

@@ -63,7 +63,7 @@ fun DiagnosticsPage(
                     dir.resolve("AuraMixDiag_${stamp}.txt").apply { writeText(report) }
                 }
                 val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.preset-files", file)
-                intent.putExtra(Intent.EXTRA_SUBJECT, "AliveSmusic 混音衔接诊断日志")
+                intent.putExtra(Intent.EXTRA_SUBJECT, "HyacinePlayer 混音衔接诊断日志")
                 intent.putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 intent.clipData = ClipData.newRawUri("AuraMixDiag", uri)
                 context.startActivity(Intent.createChooser(intent, "导出混音测试日志"))

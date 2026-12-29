@@ -1673,14 +1673,14 @@ class PlaybackService : MediaSessionService() {
             nm.createNotificationChannel(
                 NotificationChannel(
                     WIDGET_FALLBACK_CHANNEL_ID,
-                    "AliveSmusic Playback",
+                    "HyacinePlayer Playback",
                     NotificationManager.IMPORTANCE_LOW,
                 ),
             )
         }
         val notification: Notification = NotificationCompat.Builder(this, WIDGET_FALLBACK_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_aura)
-            .setContentTitle("AliveSmusic")
+            .setContentTitle("HyacinePlayer")
             .setSilent(true)
             .build()
         startForeground(WIDGET_FALLBACK_NOTIFICATION_ID, notification)

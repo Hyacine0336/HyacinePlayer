@@ -14,7 +14,7 @@ import java.util.Locale
 
 /** 设置项导入导出：只备份纯配置，不触碰账号、密钥、歌库和播放队列。 */
 object SettingsBackup {
-    private const val APP_MARKER = "AliveSmusic"
+    private const val APP_MARKER = "HyacinePlayer"
     private const val FORMAT_VERSION = 1
     const val MAX_BACKUP_BYTES = 4 * 1024 * 1024
     private const val MAX_PREF_FILES = 64
@@ -53,7 +53,7 @@ object SettingsBackup {
 
     fun suggestedFileName(): String {
         val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
-        return "AliveSmusic-settings-$stamp.json"
+        return "HyacinePlayer-settings-$stamp.json"
     }
 
     fun exportJson(context: Context): String {
@@ -135,7 +135,7 @@ object SettingsBackup {
     private fun parse(raw: String): Map<String, Map<String, JSONObject>> {
         require(raw.isNotBlank()) { "备份文件为空" }
         val root = runCatching { JSONObject(raw) }.getOrElse { error("不是有效的 JSON 设置备份文件") }
-        require(root.optString("app") == APP_MARKER) { "不是 AliveSmusic 的设置备份文件" }
+        require(root.optString("app") == APP_MARKER) { "不是 HyacinePlayer 的设置备份文件" }
         require(root.optInt("format", 0) == FORMAT_VERSION) { "不支持此设置备份版本" }
         val prefsJson = root.optJSONObject("prefs") ?: error("备份文件缺少 prefs 内容")
         val names = prefsJson.names() ?: error("备份文件格式错误")
@@ -161,7 +161,7 @@ object SettingsBackup {
             }
             staged[name] = values
         }
-        require(staged.isNotEmpty()) { "备份文件中没有可导入的 AliveSmusic 设置" }
+        require(staged.isNotEmpty()) { "备份文件中没有可导入的 HyacinePlayer 设置" }
         return staged
     }
 

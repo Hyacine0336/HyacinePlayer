@@ -627,7 +627,7 @@ internal fun LyricShareRoute(
                 val previewFamily = draftFontFamily
                 if (previewFamily != null) {
                     Text(
-                        text = song?.title?.ifBlank { "AliveSmusic" } ?: "AliveSmusic",
+                        text = song?.title?.ifBlank { "HyacinePlayer" } ?: "HyacinePlayer",
                         color = MiuixTheme.colorScheme.onSurface,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.SemiBold,

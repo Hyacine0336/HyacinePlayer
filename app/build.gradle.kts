@@ -41,10 +41,12 @@ android {
         }
     }
     defaultConfig {
+        applicationId = "btm.m.hyacineplayer"
         minSdk = 33
         targetSdk = 37
-        versionCode = 3000208
-        versionName = "V3.9.8"
+        versionCode = 4000000
+        versionName = "V4.0.0-dev"
+        manifestPlaceholders["appLabel"] = "HyacinePlayer"
         buildConfigField("String", "BUILD_DATE", "\"$buildDate\"")
         ndk {
             abiFilters += listOf("arm64-v8a")
@@ -58,35 +60,6 @@ android {
     externalNativeBuild {
         cmake {
             path = file("src/main/cpp/CMakeLists.txt")
-        }
-    }
-    flavorDimensions += "edition"
-    productFlavors {
-        create("standard") {
-            dimension = "edition"
-            applicationId = "btm.m.alivesmusic"
-            manifestPlaceholders["appLabel"] = "AliveSmusic"
-        }
-        // 实验支线：伪装成小米音乐包名，用于测试 HyperOS 背屏原生音乐卡片识别。
-        create("mi") {
-            dimension = "edition"
-            applicationId = "com.miui.player"
-            versionNameSuffix = "-mi"
-            manifestPlaceholders["appLabel"] = "小米音乐"
-        }
-        // 实验支线：伪装成 Apple Music 包名与名称，测试 vivo OriginOS 原子岛/原子随身听识别。
-        create("vivo") {
-            dimension = "edition"
-            applicationId = "com.apple.android.music"
-            versionNameSuffix = "-vivo"
-            manifestPlaceholders["appLabel"] = "Apple Music"
-        }
-        // 实验支线：伪装成 QQ 音乐包名与名称，测试 ColorOS 等系统对 QQ 音乐的锁屏歌词/媒体卡片识别。
-        create("qq") {
-            dimension = "edition"
-            applicationId = "com.tencent.qqmusic"
-            versionNameSuffix = "-qq"
-            manifestPlaceholders["appLabel"] = "QQ音乐"
         }
     }
     buildFeatures { compose = true; buildConfig = true }
@@ -155,7 +128,6 @@ dependencies {
         exclude(group = "io.github.kyant0", module = "backdrop")
     }
     implementation("io.github.kyant0:shapes:1.2.0")
-    implementation("io.github.itoseo:coui:0.0.1-alpha9")
     implementation("org.jetbrains.compose.ui:ui:1.13.0-rc01")
     implementation("org.jetbrains.compose.foundation:foundation:1.13.0-rc01")
     implementation("org.jetbrains.compose.animation:animation:1.13.0-rc01")

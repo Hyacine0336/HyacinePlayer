@@ -32,7 +32,7 @@
         <meta-data android:name="lyricon_module_author" android:value="btm_m" />
         <meta-data
             android:name="lyricon_module_description"
-            android:value="AliveSmusic Lyricon Provider for HyperLyrics Enhanced" />
+            android:value="HyacinePlayer Lyricon Provider" />
         <meta-data android:name="lyricon_module_tags" android:resource="@array/lyricon_module_tags" />
         <uses-native-library android:name="libcdsprpc.so" android:required="false" />
         <uses-native-library android:name="libOpenCL.so" android:required="false" />

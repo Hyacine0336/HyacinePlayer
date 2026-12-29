@@ -72,13 +72,12 @@ fun AboutPage(
             item { AboutBrandHeader({ taps++; if (taps >= 5) { taps = 0; confetti++ } }, { taps++; if (taps >= 5) { taps = 0; confetti++ } }) }
             item {
                 SeamlessCard(Modifier.fillMaxWidth(), cornerRadius = 22.5.dp, colors = aboutCardColors()) {
-                    Row(Modifier.fillMaxWidth().clickable { openUrl(context, "https://www.coolapk.com/u/5232499") }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Image(painterResource(R.drawable.about_logo), "AliveSmusic", Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.Crop)
+                    Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Image(painterResource(R.drawable.about_logo), "HyacinePlayer", Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.Crop)
                         Column(Modifier.padding(start = 14.dp).weight(1f)) {
-                            Text("AliveSmusic", style = MiuixTheme.textStyles.body1, fontWeight = FontWeight.Bold)
-                            Text(tr("about_tagline", "本地与云端音乐播放器"), style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.padding(top = 3.dp))
+                            Text("HyacinePlayer", style = MiuixTheme.textStyles.body1, fontWeight = FontWeight.Bold)
+                            Text(tr("about_tagline", "本地与酷狗概念版音乐播放器"), style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.padding(top = 3.dp))
                         }
-                        Image(MiuixIcons.Symbol.ChevronForward.toImageVector(), null, Modifier.size(22.dp), colorFilter = ColorFilter.tint(MiuixTheme.colorScheme.onSurfaceVariantSummary))
                     }
                 }
             }
@@ -87,18 +86,13 @@ fun AboutPage(
                     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                         DeviceInfoItem(marketName, tr("device_model", "设备型号"))
                         DeviceInfoItem("${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})", tr("android_version", "Android 版本"))
-                        DeviceInfoItem("Android 13+", tr("supported_version", "AliveSmusic 适配版本"))
+                        DeviceInfoItem("Android 13+", tr("supported_version", "HyacinePlayer 适配版本"))
                     }
                 }
             }
             item {
                 SeamlessCard(Modifier.fillMaxWidth(), cornerRadius = 22.5.dp, colors = aboutCardColors()) {
-                    Preference(tr("github_repository", "GitHub Repository"), "github.com/1989930042-pixel/AliveSmusic") { openUrl(context, "https://github.com/1989930042-pixel/AliveSmusic") }
-                    Preference(tr("qq_group", "QQ 群"), "1137899448") {
-                        val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("QQ", "1137899448"))
-                        Toast.makeText(context, tr("qq_group_copied", "群号已复制"), Toast.LENGTH_SHORT).show()
-                    }
+                    Preference(tr("github_repository", "GitHub Repository"), "github.com/Hyacine0336/AliveSmusic") { openUrl(context, "https://github.com/Hyacine0336/AliveSmusic") }
                     Preference(tr("license", "LICENSE"), "AGPL-3.0-or-later") { open("license") }
                     Preference(tr("upstream_project", "上游项目"), "AuraPlayer · ColdP") { openUrl(context, "https://github.com/ColdP/AuraPlayer") }
                 }
@@ -112,7 +106,7 @@ fun AboutPage(
                     Preference(tr("enter_oobe", "进入 OOBE")) { onEnterOobe() }
                 }
             }
-            item { Text("© ${Year.now().value} AliveSmusic", style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = .56f), modifier = Modifier.padding(start = 12.dp)) }
+            item { Text("© ${Year.now().value} HyacinePlayer", style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = .56f), modifier = Modifier.padding(start = 12.dp)) }
         }
         if (confetti > 0) CompletionConfetti(confetti, Modifier.fillMaxSize(), pieceCount = 200, restingCountRange = 3..7, durationMillis = 7000)
     }
@@ -126,12 +120,12 @@ private fun AboutBrandHeader(onLogoClick: () -> Unit, onVersionClick: () -> Unit
     ) {
         Image(
             painterResource(R.drawable.about_logo),
-            "AliveSmusic",
+            "HyacinePlayer",
             Modifier.size(94.dp).clip(RoundedCornerShape(26.dp)).clickable { onLogoClick() },
             contentScale = ContentScale.Crop,
         )
         Text(
-            "AliveSmusic",
+            "HyacinePlayer",
             style = MiuixTheme.textStyles.title1,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(top = 14.dp),

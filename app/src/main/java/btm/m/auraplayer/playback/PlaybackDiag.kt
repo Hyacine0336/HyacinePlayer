@@ -174,7 +174,7 @@ object PlaybackDiag {
     fun dump(context: Context, reason: String, snapshot: String): String {
         val nowWall = Date()
         val text = buildString {
-            appendLine("==== AliveSmusic 播放诊断 ====")
+            appendLine("==== HyacinePlayer 播放诊断 ====")
             appendLine("time=${SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US).format(nowWall)}")
             appendLine("reason=$reason")
             appendLine("app=${appVersion(context)} device=${Build.MANUFACTURER} ${Build.MODEL} android=${Build.VERSION.RELEASE}(SDK ${Build.VERSION.SDK_INT}) abi=${Build.SUPPORTED_ABIS.firstOrNull().orEmpty()}")

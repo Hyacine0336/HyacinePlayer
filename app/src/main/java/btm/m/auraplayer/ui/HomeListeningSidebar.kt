@@ -551,7 +551,7 @@ internal fun HomeListeningSidebarOverlay(
                                 .ifBlank { model.kugouNickname }
                         }
                     } else ""
-                }.ifBlank { "AliveSmusic" }
+                }.ifBlank { "HyacinePlayer" }
             }
 
             val listState = rememberLazyListState()

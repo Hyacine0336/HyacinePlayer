@@ -107,7 +107,7 @@ internal object ColorOsLyricPayload {
             if (hasWordTiming) put("rawLyric", rawSb.toString())
             if (hasTranslation) put("translationLyric", transSb.toString())
             put("provider", PROVIDER)
-            put("source", "alivesmusic-v3")
+            put("source", "hyacineplayer-v4")
             put("trackKey", "$songId|$name|$artist|${valid.size}")
             put("sessionGeneration", generation)
             put("noLyric", false)

@@ -1019,7 +1019,7 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                         val showSidebarButton = !railChrome && tab == 0 &&
                             settings.homeSidebar.enabled && settings.homeSidebar.showHeaderButton
                         AppPage(
-                            title = if (immersiveHomeBanner) "" else if (tab == 0) "AliveSmusic"
+                            title = if (immersiveHomeBanner) "" else if (tab == 0) "HyacinePlayer"
                                 else bottomNavigationTabLabel(BottomNavigationTab.entries[tab]),
                             navigationIcon = if (showSidebarButton) {
                                 {

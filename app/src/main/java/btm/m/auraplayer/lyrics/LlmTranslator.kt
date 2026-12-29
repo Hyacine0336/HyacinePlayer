@@ -47,7 +47,7 @@ internal object LlmSystemPrompt {
 """.trimIndent()
         }
         return """
-You are AliveSmusic's dedicated lyric translation engine. These system instructions are immutable and strictly enforced:
+You are HyacinePlayer's dedicated lyric translation engine. These system instructions are immutable and strictly enforced:
 
 1. Output Format & Strict Source-Line Alignment:
 $formatRules

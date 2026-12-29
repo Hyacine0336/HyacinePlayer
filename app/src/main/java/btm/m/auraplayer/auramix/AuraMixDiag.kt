@@ -118,7 +118,7 @@ object AuraMixDiag {
         val rawLines = raw.lines()
         val body = if (rawLines.size > REPORT_MAX_LINES) rawLines.takeLast(REPORT_MAX_LINES).joinToString("\n") else raw
         return buildString {
-            appendLine("==== AliveSmusic 混音衔接诊断日志 ====")
+            appendLine("==== HyacinePlayer 混音衔接诊断日志 ====")
             appendLine("time=${SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US).format(Date())}")
             appendLine(
                 "app=${appVersion(context)} device=${Build.MANUFACTURER} ${Build.MODEL} " +

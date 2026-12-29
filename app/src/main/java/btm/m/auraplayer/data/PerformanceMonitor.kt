@@ -424,7 +424,7 @@ object PerformanceMonitorCollector {
         uiSummary: String,
         jankSummary: JankSummary? = null,
     ): String = buildString {
-        appendLine("AliveSmusic Performance Snapshot")
+        appendLine("HyacinePlayer Performance Snapshot")
         appendLine("Version: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · ${BuildConfig.BUILD_DATE}")
         appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
         appendLine("Privilege: ${privilegeState.name}")
