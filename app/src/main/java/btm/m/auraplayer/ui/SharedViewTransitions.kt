@@ -636,22 +636,20 @@ internal fun SeamlessPageFrame(
                 val p = rawP.coerceIn(0f, 1f)
                 if (entry.closing && p < .004f) return@drawWithContent
                 // 落地后的两帧保持画已录制纹理（见 settledReady），之后才回到实时绘制。
-                if (p >= .999f && settledReady.value) {
-                    val overshoot = if (!entry.closing) (rawP - 1f).coerceIn(0f, 0.012f) else 0f
-                    if (overshoot > 0.0005f) {
-                        val s = 1f + overshoot
-                        withTransform({
-                            scale(s, s, pivot = center)
-                        }) {
-                            this@drawWithContent.drawContent()
-                        }
-                    } else {
-                        drawContent()
-                    }
-                    return@drawWithContent
-                }
+                if (p >= .999f && settledReady.value) { drawContent(); return@drawWithContent }
                 val source = currentSourceRect()
-                val rect = mix(source, localFull, p)
+                // 弧线化容器展开：打开时横向略先于纵向舒展，收起时纵向略先收拢，
+                // 让角落按钮（如设置）和卡片展开更具呼吸感与空间轨迹。
+                val pX = if (!entry.closing) p.pow(0.84f) else p
+                val pY = if (!entry.closing) p else p.pow(0.88f)
+                val rect = Rect(
+                    mix(source.left, localFull.left, pX),
+                    mix(source.top, localFull.top, pY),
+                    mix(source.right, localFull.right, pX),
+                    mix(source.bottom, localFull.bottom, pY),
+                )
+                // 弹簧飞行尾段的真实过冲弹性缩放（rect 保持在屏幕内不越界，内容微幅呼吸回弹）。
+                val elasticScale = if (!entry.closing && rawP > 1f) 1f + (rawP - 1f).coerceIn(0f, 0.022f) else 1f
                 val minRadius = minCorner * (1f - p)
                 clipPath.seamlessMask(
                     rect,
@@ -709,8 +707,9 @@ internal fun SeamlessPageFrame(
                 }
                 // 内容铺满容器：用 Canvas 矩阵缩放/位移代替第二层 graphicsLayer，整页只保留一层 3D 层。
                 // 展开阶段使用一次录制的离屏纹理做遮罩过渡，避免每个弹簧帧重绘整页内容。
-                val contentScale = maxOf(rect.width / fullWidth, rect.height / fullHeight).coerceAtLeast(.01f)
+                val contentScale = (maxOf(rect.width / fullWidth, rect.height / fullHeight) * elasticScale).coerceAtLeast(.01f)
                 val destLeft = rect.left - (fullWidth * contentScale - rect.width) * .5f
+                val destTop = rect.top - (fullHeight * contentScale - rect.height) * .5f
                 val cachedLayer = contentLayer
                 val clampedAlpha = contentAlpha.coerceIn(0f, 1f)
                 // 内容完全透明时不要先录一张占位纹理：hero 封面就绪后还要整页重录一次，
@@ -733,7 +732,7 @@ internal fun SeamlessPageFrame(
                         contentFadePaint.alpha = clampedAlpha
                         drawContext.canvas.saveLayer(rect, contentFadePaint)
                         withTransform({
-                            translate(destLeft, rect.top)
+                            translate(destLeft, destTop)
                             scale(contentScale, contentScale, pivot = Offset.Zero)
                         }) {
                             this@drawWithContent.drawContent()
@@ -741,7 +740,7 @@ internal fun SeamlessPageFrame(
                         drawContext.canvas.restore()
                     } else {
                         withTransform({
-                            translate(destLeft, rect.top)
+                            translate(destLeft, destTop)
                             scale(contentScale, contentScale, pivot = Offset.Zero)
                         }) {
                             if (layerReady && cachedLayer != null) {

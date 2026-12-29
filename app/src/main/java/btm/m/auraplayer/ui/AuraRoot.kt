@@ -655,7 +655,7 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
         },
         animationSpec = when {
             pages.size > 1 || topEntry != null || rootBackGesture -> snap()
-            else -> tween(280, easing = FastOutSlowInEasing)
+            else -> AuraMotion.pageSlideSpring()
         },
         label = "secondaryPlayerDock",
     )
@@ -1138,15 +1138,30 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                         val seamlessLyricEntry = stackPage == "lyricShare" && lyricShareTransition.active
                         AnimatedVisibility(visibleState = visible,
                             enter = if (entry != null || seamlessLyricEntry) EnterTransition.None
-                            else slideInHorizontally(AuraMotion.pageSlideSpring()) { it / 12 } +
-                                scaleIn(AuraMotion.scalePopSpring(), initialScale = 0.955f) +
-                                fadeIn(tween(210, easing = AuraMotion.EmphasizedDecelerate)),
+                            else scaleIn(AuraMotion.scalePopSpring(), initialScale = 0.92f) +
+                                slideInHorizontally(AuraMotion.pageSlideSpring()) { it / 10 } +
+                                fadeIn(tween(220, easing = AuraMotion.EmphasizedDecelerate)),
                             exit = if (entry != null) ExitTransition.None
-                            else slideOutHorizontally(AuraMotion.pageSlideSpring()) { exitDirection * it / 10 } +
-                                scaleOut(AuraMotion.pageSlideSpring(), targetScale = 0.965f) +
-                                fadeOut(tween(150, easing = AuraMotion.EmphasizedAccelerate)),
+                            else scaleOut(AuraMotion.pageSlideSpring(), targetScale = 0.93f) +
+                                slideOutHorizontally(AuraMotion.pageSlideSpring()) { exitDirection * it / 8 } +
+                                fadeOut(tween(155, easing = AuraMotion.EmphasizedAccelerate)),
                             modifier = Modifier.fillMaxSize()) {
+                            val coveredRecedeScale by animateFloatAsState(
+                                targetValue = if (!isTop && index == pages.lastIndex - 1) 0.96f else 1f,
+                                animationSpec = AuraMotion.pageSlideSpring(),
+                                label = "coveredPageScale",
+                            )
+                            val coveredRecedeAlpha by animateFloatAsState(
+                                targetValue = if (!isTop && index == pages.lastIndex - 1) 0.88f else 1f,
+                                animationSpec = AuraMotion.pageSlideSpring(),
+                                label = "coveredPageAlpha",
+                            )
                             Box(Modifier.fillMaxSize()
+                                .graphicsLayer {
+                                    scaleX = coveredRecedeScale
+                                    scaleY = coveredRecedeScale
+                                    alpha = coveredRecedeAlpha
+                                }
                                 .then(
                                 if (isTop && entry == null && momentumOwner == (index to stackPage)) Modifier.momentumBackTransform(backState) else Modifier)) {
                                 SeamlessPageFrame(
