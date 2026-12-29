@@ -1,19 +1,26 @@
 pluginManagement {
+    val isCi = System.getenv("CI") == "true"
     repositories {
-        maven("https://maven.aliyun.com/repository/gradle-plugin")
-        maven("https://maven.aliyun.com/repository/google")
-        maven("https://maven.aliyun.com/repository/public")
+        if (!isCi) {
+            maven("https://maven.aliyun.com/repository/gradle-plugin")
+            maven("https://maven.aliyun.com/repository/google")
+            maven("https://maven.aliyun.com/repository/public")
+        }
         google()
         mavenCentral()
         gradlePluginPortal()
     }
 }
 dependencyResolutionManagement {
+    val isCi = System.getenv("CI") == "true"
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
-        mavenLocal()
-        maven("https://maven.aliyun.com/repository/public")
-        maven("https://maven.aliyun.com/repository/google")
+        if (!isCi) {
+            mavenLocal()
+            maven("https://maven.aliyun.com/repository/public")
+            maven("https://maven.aliyun.com/repository/google")
+        }
+        google()
         mavenCentral()
         maven("https://jitpack.io") {
             content {
@@ -22,7 +29,6 @@ dependencyResolutionManagement {
                 includeGroup("com.github.HChenX")
             }
         }
-        google()
     }
 }
 rootProject.name = "HyacinePlayer"

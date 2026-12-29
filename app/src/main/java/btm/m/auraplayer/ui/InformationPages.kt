@@ -92,7 +92,7 @@ fun AboutPage(
             }
             item {
                 SeamlessCard(Modifier.fillMaxWidth(), cornerRadius = 22.5.dp, colors = aboutCardColors()) {
-                    Preference(tr("github_repository", "GitHub 仓库"), "github.com/Hyacine0336/AliveSmusic") { openUrl(context, "https://github.com/Hyacine0336/AliveSmusic") }
+                    Preference(tr("github_repository", "GitHub 仓库"), "github.com/Hyacine0336/HyacinePlayer") { openUrl(context, "https://github.com/Hyacine0336/HyacinePlayer") }
                     Preference(tr("license", "开源协议"), "AGPL-3.0-or-later") { open("license") }
                     Preference(tr("upstream_project", "上游项目"), "AuraPlayer · ColdP") { openUrl(context, "https://github.com/ColdP/AuraPlayer") }
                 }

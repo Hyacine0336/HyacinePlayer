@@ -1,6 +1,6 @@
 # Source acknowledgements
 
-HyacinePlayer V4.0.0-dev — an independent fork derived from Aura Player
+HyacinePlayer 4.0.0 — an independent fork derived from Aura Player
 (https://github.com/ColdP/AuraPlayer), Copyright 2026 Hyacine0336 and upstream
 contributors, AGPL-3.0-or-later. Previous AliveSmusic (2.4.1) branding and
 historical notices remain below in full compliance with AGPL-3.0-or-later.

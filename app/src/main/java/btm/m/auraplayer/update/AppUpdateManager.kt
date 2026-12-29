@@ -35,11 +35,11 @@ internal data class UpdateInfo(
 internal object AppUpdateManager {
     private const val PREFS_NAME = "software_update"
     private const val KEY_UPDATE_CHANNEL = "update_channel"
-    private const val PRIMARY_UPDATE_URL = "https://raw.githubusercontent.com/Hyacine0336/AliveSmusic/main/update.json"
-    private const val RAW_UPDATE_URL = "https://raw.githubusercontent.com/Hyacine0336/AliveSmusic/main/update.json"
-    private const val CLOUD_DISK_UPDATE_URL = "https://raw.githubusercontent.com/Hyacine0336/AliveSmusic/main/update.json"
-    private const val PAGES_NOTES_PREFIX = "https://raw.githubusercontent.com/Hyacine0336/AliveSmusic/main/"
-    private const val RAW_NOTES_PREFIX = "https://raw.githubusercontent.com/Hyacine0336/AliveSmusic/main/"
+    private const val PRIMARY_UPDATE_URL = "https://raw.githubusercontent.com/Hyacine0336/HyacinePlayer/feat/v4-refactor/update.json"
+    private const val RAW_UPDATE_URL = "https://raw.githubusercontent.com/Hyacine0336/HyacinePlayer/feat/v4-refactor/update.json"
+    private const val CLOUD_DISK_UPDATE_URL = "https://raw.githubusercontent.com/Hyacine0336/HyacinePlayer/feat/v4-refactor/update.json"
+    private const val PAGES_NOTES_PREFIX = "https://raw.githubusercontent.com/Hyacine0336/HyacinePlayer/feat/v4-refactor/"
+    private const val RAW_NOTES_PREFIX = "https://raw.githubusercontent.com/Hyacine0336/HyacinePlayer/feat/v4-refactor/"
 
     @Volatile
     var startupUpdateChecked: Boolean = false

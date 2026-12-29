@@ -2,23 +2,23 @@ name: HyacinePlayer - Android Release
 
 'on':
   push:
-    branches:
-      - main
     tags:
       - 'v*'
+    branches:
+      - feat/v4-refactor
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
-  group: android-${{ github.workflow }}-${{ github.ref }}
+  group: android-release-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build-release:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
 
     steps:
       - name: Checkout repository
@@ -34,55 +34,121 @@ jobs:
       - name: Set up Android SDK 37.2
         uses: android-actions/setup-android@v3
         with:
-          cmdline-tools-version: '16111833' # Command-line Tools 23.0 supports SDK 37 metadata.
-          packages: 'platform-tools platforms;android-37.2'
+          cmdline-tools-version: '16111833'
+          packages: 'platform-tools platforms;android-37.2 cmake;3.22.1'
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Decode signing keystore
+      - name: Run Unit Tests
+        run: ./gradlew --no-daemon --stacktrace :app:testDebugUnitTest
+
+      - name: Prepare signing keystore (secret or CI self-signed)
         shell: bash
         env:
           SIGNING_KEY_BASE64: ${{ secrets.SIGNING_KEY_BASE64 }}
+          SECRET_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          SECRET_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          SECRET_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          if [ -z "$SIGNING_KEY_BASE64" ]; then
-            echo "Missing secrets.SIGNING_KEY_BASE64" >&2
-            exit 1
+          KS_PATH="$RUNNER_TEMP/release.jks"
+          if [ -n "$SIGNING_KEY_BASE64" ] && [ -n "$SECRET_KEYSTORE_PASSWORD" ] && [ -n "$SECRET_KEY_ALIAS" ] && [ -n "$SECRET_KEY_PASSWORD" ]; then
+            echo "Using repository signing secrets."
+            printf '%s' "$SIGNING_KEY_BASE64" | tr -d '\r\n' | base64 --decode > "$KS_PATH"
+            test -s "$KS_PATH"
+            echo "KEYSTORE_FILE=$KS_PATH" >> "$GITHUB_ENV"
+            echo "KEYSTORE_PASSWORD=$SECRET_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "KEY_ALIAS=$SECRET_KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=$SECRET_KEY_PASSWORD" >> "$GITHUB_ENV"
+            echo "SIGNING_MODE=secret" >> "$GITHUB_ENV"
+          else
+            echo "No signing secrets configured; generating CI self-signed keystore."
+            GEN_PASS="hyacine-ci-release"
+            GEN_ALIAS="hyacineplayer"
+            keytool -genkeypair -v \
+              -keystore "$KS_PATH" \
+              -storetype JKS \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -alias "$GEN_ALIAS" \
+              -storepass "$GEN_PASS" \
+              -keypass "$GEN_PASS" \
+              -dname "CN=HyacinePlayer, OU=CI, O=HyacinePlayer, L=NA, S=NA, C=CN"
+            echo "KEYSTORE_FILE=$KS_PATH" >> "$GITHUB_ENV"
+            echo "KEYSTORE_PASSWORD=$GEN_PASS" >> "$GITHUB_ENV"
+            echo "KEY_ALIAS=$GEN_ALIAS" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=$GEN_PASS" >> "$GITHUB_ENV"
+            echo "SIGNING_MODE=self-signed" >> "$GITHUB_ENV"
           fi
-          printf '%s' "$SIGNING_KEY_BASE64" | tr -d '\r\n' | base64 --decode > "$RUNNER_TEMP/release.jks"
-          test -s "$RUNNER_TEMP/release.jks"
 
       - name: Build Release APK
-        shell: bash
-        env:
-          KEYSTORE_FILE: ${{ runner.temp }}/release.jks
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: |
-          set -euo pipefail
-          if [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
-            echo "Missing signing secrets (KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD)" >&2
-            exit 1
-          fi
-          ./gradlew --no-daemon --stacktrace assembleRelease
+        run: ./gradlew --no-daemon --stacktrace :app:assembleRelease
 
-      - name: Prepare signed Release APK
+      - name: Prepare Release APK & SHA256 checksum
         shell: bash
         run: |
           set -euo pipefail
+          OUT_DIR="$RUNNER_TEMP/release-assets"
+          mkdir -p "$OUT_DIR"
           APK_PATH="$HOME/.aura-build/HyacinePlayer/app/outputs/apk/release/app-release.apk"
           test -f "$APK_PATH"
-          VERSION_NAME=$(grep -E '^\s*versionName\s*=' app/build.gradle.kts | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/' | tr ' ' '-')
-          if [ -n "$VERSION_NAME" ]; then
-            mv "$APK_PATH" "$HOME/.aura-build/HyacinePlayer/app/outputs/apk/release/HyacinePlayer-v${VERSION_NAME}.apk"
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            RELEASE_TAG="${GITHUB_REF_NAME}"
+          else
+            VERSION_NAME=$(grep -E '^\s*versionName\s*=' app/build.gradle.kts | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/' | tr ' ' '-')
+            RELEASE_TAG="v${VERSION_NAME}"
           fi
+          TARGET_APK="$OUT_DIR/HyacinePlayer-${RELEASE_TAG}-arm64-v8a.apk"
+          cp "$APK_PATH" "$TARGET_APK"
+          (cd "$OUT_DIR" && sha256sum "$(basename "$TARGET_APK")" > SHA256SUMS.txt)
+          echo "RELEASE_TAG=$RELEASE_TAG" >> "$GITHUB_ENV"
+          echo "ASSET_DIR=$OUT_DIR" >> "$GITHUB_ENV"
+          ls -lh "$OUT_DIR"
 
-      - name: Upload Signed Release APK
+      - name: Upload Signed Release APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: HyacinePlayer-release
-          path: ~/.aura-build/HyacinePlayer/app/outputs/apk/release/*.apk
+          path: ${{ env.ASSET_DIR }}/*
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          NOTES_FILE="$RUNNER_TEMP/release-notes.md"
+          cat > "$NOTES_FILE" <<'EOF'
+          ## HyacinePlayer v4.0.0
+
+          ### 中文
+          - 独立包名：`btm.m.hyacineplayer`，面向 Android 13+（`arm64-v8a`）
+          - 音源精简为酷狗概念版与本地音乐，固定三页签「在线 → 本地 → 我的」并保持队列独立
+          - 新增本地曲库总览仪表盘（统计、全部播放 / 随机播放、2×2 快捷入口、最近专辑横向条）
+          - 双套界面风格：HyperOS（默认 / Alive / Harmony OS Style）与官方 Material 3，默认界面缩放 `105%`
+          - 外部歌词支持 SuperLyric 4.0 与独立 Lyricon（全机型可用，支持连接状态与翻译同步）
+          - 物理弹簧与无感淡入淡出过渡优化，修复景深层透底问题，回调减轻回弹力度
+          - 签名说明：本安装包由 GitHub Actions 云端**自签名**构建
+
+          ### English
+          - Independent package: `btm.m.hyacineplayer` for Android 13+ (`arm64-v8a`)
+          - Focused on Kugou Concept Edition and local music with fixed `Online → Local → My` tabs and isolated queues
+          - New Local Library overview dashboard (stats, Play All / Shuffle, 2×2 quick-entry grid, recent albums strip)
+          - Dual visual styles: HyperOS (`Default` / `Alive` / `Harmony OS Style`) and official Material 3; default UI scale `105%`
+          - External lyrics via SuperLyric 4.0 and standalone Lyricon (all Android devices, live status & translation toggle)
+          - Spring motion & subtle fade transition tuning with opaque dim scrim fix and softened bounce
+          - Signing note: This APK is **self-signed** by GitHub Actions
+          EOF
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" "$ASSET_DIR"/* --clobber
+            gh release edit "$RELEASE_TAG" --notes-file "$NOTES_FILE" --title "HyacinePlayer $RELEASE_TAG"
+          else
+            gh release create "$RELEASE_TAG" "$ASSET_DIR"/* \
+              --title "HyacinePlayer $RELEASE_TAG" \
+              --notes-file "$NOTES_FILE"
+          fi
