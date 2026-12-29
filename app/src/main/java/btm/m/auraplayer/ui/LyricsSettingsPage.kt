@@ -33,6 +33,7 @@ fun LyricsSettingsPage(
     val state by store.state.collectAsState()
     val floatingConfig by floatingStore.state.collectAsState()
     val islandConfig by islandStore.state.collectAsState()
+    val superLyricStatus by app.superLyricController.status.collectAsState()
     val showHyperIslandLyricsEntry = remember { isXiaomiOrRedmiBrand() }
     var canDrawFloatingLyrics by remember { mutableStateOf(FloatingLyricsBrandAdapter.canDrawOverlays(context)) }
     var pendingFloatingLyricsEnable by remember { mutableStateOf(false) }
@@ -48,6 +49,7 @@ fun LyricsSettingsPage(
             floatingStore.update { it.copy(enabled = false, locked = false) }
         }
         floatingController.onOverlayPermissionMayHaveChanged()
+        app.superLyricController.refreshAvailability()
         onPauseOrDispose {}
     }
 
@@ -56,7 +58,7 @@ fun LyricsSettingsPage(
         when (targetId) {
             "prefer_lyric_library", "lyric_library", "prefer_embedded_lyrics" -> 0
             "llm_translation", "lyric_copy_mode" -> 1
-            "floating_lyrics", "island_lyrics" -> 2
+            "floating_lyrics", "island_lyrics", "super_lyric" -> 2
             else -> null
         }
     }
@@ -135,6 +137,34 @@ fun LyricsSettingsPage(
         }
         item(key = "lyrics_external_display") {
             Group(tr("lyrics_group_external_lyrics", "桌面与系统歌词")) {
+                SettingsHighlightItem("super_lyric") {
+                    SwitchPreference(
+                        title = tr("super_lyric_title", "SuperLyric 系统歌词"),
+                        summary = when {
+                            !state.superLyricEnabled -> tr(
+                                "super_lyric_disabled_summary",
+                                "关闭后不再向 SuperLyric 推送歌词",
+                            )
+                            superLyricStatus.state == btm.m.auraplayer.playback.SuperLyricPublishState.PUBLISHED -> {
+                                val ver = if (superLyricStatus.serverApiVersion > 0) "v${superLyricStatus.serverApiVersion}" else "兼容模式"
+                                tr("super_lyric_published_summary", "已推送至 SuperLyric（%s）· %s")
+                                    .format(ver, superLyricStatus.lastTrackTitle)
+                            }
+                            superLyricStatus.available -> {
+                                val ver = if (superLyricStatus.serverApiVersion > 0) "v${superLyricStatus.serverApiVersion}" else "兼容模式"
+                                tr("super_lyric_ready_summary", "SuperLyric 服务就绪（%s），播放歌曲时自动同步整首歌词")
+                                    .format(ver)
+                            }
+                            else -> tr(
+                                "super_lyric_unavailable_summary",
+                                "已开启（未检测到 SuperLyric 服务端，安装启用后将自动推送）",
+                            )
+                        },
+                        checked = state.superLyricEnabled,
+                    ) { enabled ->
+                        store.update { it.copy(superLyricEnabled = enabled) }
+                    }
+                }
                 SettingsHighlightItem("floating_lyrics") {
                     SwitchPreference(
                         title = tr("floating_lyrics_title", "悬浮歌词"),

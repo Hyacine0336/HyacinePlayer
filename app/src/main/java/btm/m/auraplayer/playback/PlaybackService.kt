@@ -624,6 +624,7 @@ class PlaybackService : MediaSessionService() {
                     app.cutoutRingController.notifyPlaybackChanged()
                     app.floatingLyricsController.notifyPlaybackChanged()
                     app.hyperIslandLyricsController.notifyPlaybackChanged()
+                    app.superLyricController.notifyPlaybackChanged()
                     // 切歌、播放模式变化都可能改变通知按钮图标（喜欢/播放模式/定时关闭）；签名未变时内部直接跳过。
                     syncMediaButtonPreferences()
                 }
@@ -931,6 +932,7 @@ class PlaybackService : MediaSessionService() {
         )
         app.floatingLyricsController.notifyPlaybackChanged()
         app.hyperIslandLyricsController.notifyPlaybackChanged()
+        app.superLyricController.notifyPlaybackChanged()
         maybeRestoreColorOsLyrics()
         WidgetUpdateCoordinator.requestUpdate(this)
         // 蓝牙歌词开关变化时唤醒相关协程，避免关闭时仍每秒空转。
@@ -1731,6 +1733,7 @@ class PlaybackService : MediaSessionService() {
         (application as AuraApplication).cutoutRingController.notifyPlaybackChanged()
         (application as AuraApplication).floatingLyricsController.notifyPlaybackChanged()
         (application as AuraApplication).hyperIslandLyricsController.notifyPlaybackChanged()
+        (application as AuraApplication).superLyricController.onServiceDestroyed()
         WidgetUpdateCoordinator.requestUpdate(this)
         super.onDestroy()
     }

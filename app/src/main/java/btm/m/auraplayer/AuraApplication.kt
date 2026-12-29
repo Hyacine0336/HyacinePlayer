@@ -56,6 +56,7 @@ class AuraApplication : Application(), SingletonImageLoader.Factory {
     lateinit var hyperIslandLyrics: HyperIslandLyricsSettings; private set
     lateinit var lyriconProviderController: btm.m.auraplayer.playback.LyriconProviderController; private set
     lateinit var hyperIslandLyricsController: btm.m.auraplayer.playback.HyperIslandLyricsController; private set
+    lateinit var superLyricController: btm.m.auraplayer.playback.SuperLyricPublisherController; private set
     internal lateinit var navigationMaterial: btm.m.auraplayer.ui.navigation.NavigationMaterialStore; private set
     internal lateinit var aliveMaterial: btm.m.auraplayer.ui.navigation.alive.AliveMaterialStore; private set
     lateinit var history: LibraryHistory; private set
@@ -133,6 +134,7 @@ class AuraApplication : Application(), SingletonImageLoader.Factory {
         hyperIslandLyrics = HyperIslandLyricsSettings(this)
         lyriconProviderController = btm.m.auraplayer.playback.LyriconProviderController(this)
         hyperIslandLyricsController = btm.m.auraplayer.playback.HyperIslandLyricsController(this, hyperIslandLyrics)
+        superLyricController = btm.m.auraplayer.playback.SuperLyricPublisherController(this)
         // 启动首帧后再做下载恢复、缓存治理与小组件刷新，把启动路径让给 Compose 首屏。
         startupScope.launch {
             delay(650L)

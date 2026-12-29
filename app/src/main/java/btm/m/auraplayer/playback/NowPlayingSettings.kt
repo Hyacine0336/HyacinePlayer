@@ -170,6 +170,8 @@ data class NowPlayingConfig(
     val bluetoothLyrics: Boolean = false,
     /** ColorOS 锁屏逐字歌词：把完整歌词时间轴发布到平台 MediaSession 的 lyricInfo 字段。 */
     val colorOsLyrics: Boolean = false,
+    /** SuperLyric 系统歌词：在独立工作线程按整首歌文档推送给 SuperLyric 服务端。 */
+    val superLyricEnabled: Boolean = true,
 ) {
     val usesArtworkBackground: Boolean
         get() = theme == PlayerTheme.AURORA_BLUR ||
@@ -298,6 +300,7 @@ internal object NowPlayingCodec {
         put("preferLyricLibrary", c.preferLyricLibrary)
         put("bluetoothLyrics", c.bluetoothLyrics)
         put("colorOsLyrics", c.colorOsLyrics)
+        put("superLyricEnabled", c.superLyricEnabled)
     }.toString()
     fun decode(raw: String): NowPlayingConfig = runCatching {
         val j = JSONObject(raw); val defaults = NowPlayingConfig()
@@ -396,6 +399,7 @@ internal object NowPlayingCodec {
             preferLyricLibrary = j.optBoolean("preferLyricLibrary", defaults.preferLyricLibrary),
             bluetoothLyrics = j.optBoolean("bluetoothLyrics", defaults.bluetoothLyrics),
             colorOsLyrics = j.optBoolean("colorOsLyrics", defaults.colorOsLyrics),
+            superLyricEnabled = j.optBoolean("superLyricEnabled", defaults.superLyricEnabled),
         )
     }.getOrDefault(NowPlayingConfig())
 }

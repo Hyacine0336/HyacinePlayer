@@ -2180,6 +2180,7 @@ class AuraViewModel(application: Application) : AndroidViewModel(application) {
         current?.let { publishColorOsLyrics(it) }
         app.floatingLyricsController.notifyTranslationSourceChanged()
         app.hyperIslandLyricsController.notifyTranslationSourceChanged()
+        app.superLyricController.notifyPlaybackChanged()
     }
     internal suspend fun generateCurrentLlmTranslation(
         song: Song,
@@ -2212,6 +2213,7 @@ class AuraViewModel(application: Application) : AndroidViewModel(application) {
         }
         app.floatingLyricsController.updateResolvedLyrics(song.key, updated)
         app.hyperIslandLyricsController.updateResolvedLyrics(song.key, updated)
+        app.superLyricController.updateResolvedLyrics(song.key, updated)
         lyricRepository.updateResolvedLyrics(song.key, updated)
         return true
     }
