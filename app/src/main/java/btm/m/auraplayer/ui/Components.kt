@@ -185,10 +185,6 @@ fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
             MaterialExpressiveGroup(title, content)
             return
         }
-        AppUiStyle.ONE -> {
-            OneUiGroup(title, content)
-            return
-        }
         AppUiStyle.HYPER -> Unit
     }
     Column(Modifier.fillMaxWidth()) {
@@ -216,16 +212,6 @@ fun Preference(
             )
             return
         }
-        AppUiStyle.ONE -> {
-            OneUiPreferenceRow(
-                title = title,
-                summary = summary,
-                enabled = enabled,
-                startAction = startAction,
-                onClick = onClick,
-            )
-            return
-        }
         AppUiStyle.HYPER -> Unit
     }
     SharedViewArrowPreference(
@@ -242,10 +228,6 @@ fun SwitchPreference(title: String, summary: String? = null, checked: Boolean, e
     when (LocalAppUiStyle.current) {
         AppUiStyle.MATERIAL -> {
             MaterialExpressiveSwitchPreference(title = title, summary = summary, checked = checked, enabled = enabled, onCheckedChange = onCheckedChange)
-            return
-        }
-        AppUiStyle.ONE -> {
-            OneUiSwitchPreference(title = title, summary = summary, checked = checked, enabled = enabled, onCheckedChange = onCheckedChange)
             return
         }
         AppUiStyle.HYPER -> Unit

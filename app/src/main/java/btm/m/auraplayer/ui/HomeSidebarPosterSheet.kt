@@ -214,38 +214,6 @@ private fun rememberSidebarPosterPalette(
                 heatmapBase = exp.surfaceContainerHighest.copy(alpha = if (isDark) 0.88f else 0.92f),
             )
         }
-        AppUiStyle.ONE -> {
-            val one = rememberActiveOneUiPalette()
-            val bg = Color(one.background)
-            val card = Color(one.card)
-            val cardAlt = Color(one.cardAlt)
-            val accent = Color(one.accent)
-            val accentDeep = Color(one.accentDeep)
-            val bgTop = if (advancedMaterial) lerp(bg, accent, if (isDark) 0.12f else 0.08f) else bg
-            val bgBottom = if (advancedMaterial) lerp(bg, accentDeep, if (isDark) 0.08f else 0.05f) else bg
-            SidebarPosterPalette(
-                isDark = isDark,
-                advancedMaterial = advancedMaterial,
-                showBorder = config.showBorder,
-                cardCorner = 24.dp,
-                bgTop = bgTop,
-                bgBottom = bgBottom,
-                glowPrimary = accent.copy(alpha = if (isDark) 0.22f else 0.15f),
-                glowSecondary = accentDeep.copy(alpha = if (isDark) 0.16f else 0.11f),
-                glowTertiary = Color(one.chip).copy(alpha = if (isDark) 0.20f else 0.16f),
-                cardBg = card.copy(alpha = if (advancedMaterial) (if (isDark) 0.76f else 0.86f) else 1f),
-                cardBgElevated = cardAlt.copy(alpha = if (advancedMaterial) (if (isDark) 0.86f else 0.92f) else 1f),
-                cardBorder = Color(one.divider).copy(alpha = if (isDark) 0.48f else 0.36f),
-                divider = Color(one.divider).copy(alpha = 0.55f),
-                titleColor = Color(one.text),
-                bodyColor = Color(one.text),
-                mutedColor = Color(one.subText),
-                accent = accentDeep,
-                pillBg = Color(one.chip).copy(alpha = if (advancedMaterial) 0.88f else 1f),
-                pillText = Color(one.onChip),
-                heatmapBase = cardAlt,
-            )
-        }
         AppUiStyle.HYPER -> {
             val neutralHyper = !colorStyle.isDynamicEnabled
             val baseSurface = if (isDark) miuixScheme.surfaceContainer else miuixScheme.surface
@@ -508,12 +476,10 @@ internal fun HomeSidebarPosterSheet(
             val qualityLabels = qualities.map { sidebarPosterQualityLabel(it) }
             val dropdownCardBg = when {
                 expressive != null -> expressive.surfaceContainer
-                LocalAppUiStyle.current == AppUiStyle.ONE -> Color(rememberActiveOneUiPalette().cardAlt)
                 else -> MiuixTheme.colorScheme.surfaceContainer.copy(alpha = if (isDark) 0.72f else 0.86f)
             }
             val dropdownDivider = when {
                 expressive != null -> expressive.outlineVariant.copy(alpha = 0.45f)
-                LocalAppUiStyle.current == AppUiStyle.ONE -> Color(rememberActiveOneUiPalette().divider)
                 else -> MiuixTheme.colorScheme.outline.copy(alpha = if (isDark) 0.22f else 0.14f)
             }
             Column(

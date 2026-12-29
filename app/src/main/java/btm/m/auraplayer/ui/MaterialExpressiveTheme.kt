@@ -128,9 +128,6 @@ import btm.m.auraplayer.ui.player.rememberSmoothArtworkColorSeed
 import com.materialkolor.dynamiccolor.ColorSpec
 import com.materialkolor.hct.Hct
 import com.materialkolor.scheme.SchemeExpressive
-import dev.pascal.oneuikit.MonetTones
-import dev.pascal.oneuikit.OneUiPalette
-import dev.pascal.oneuikit.OneUiWidgets
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.ThemeColorSpec
 import top.yukonga.miuix.kmp.basic.ButtonColors
@@ -152,7 +149,7 @@ import top.yukonga.miuix.kmp.theme.darkColorScheme
 import top.yukonga.miuix.kmp.theme.lightColorScheme
 import kotlin.math.roundToInt
 
-enum class AppUiStyle { HYPER, MATERIAL, ONE }
+enum class AppUiStyle { HYPER, MATERIAL }
 
 val LocalAppUiStyle = staticCompositionLocalOf { AppUiStyle.HYPER }
 
@@ -162,7 +159,6 @@ val LocalAdaptIrregularCovers = staticCompositionLocalOf { false }
 
 /** 底部导航栏、导航搜索按钮及胶囊迷你播放器仅跟随导航栏样式，不随 One/Material 界面风格变化。 */
 internal fun resolveBottomBarChromeUiStyle(navigationStyle: String): AppUiStyle = when (navigationStyle) {
-    "one" -> AppUiStyle.ONE
     "material" -> AppUiStyle.MATERIAL
     else -> AppUiStyle.HYPER
 }
@@ -582,7 +578,7 @@ internal fun ProvideAuraAppTheme(
             controller = controller,
             textStyles = textStyles,
         ) {
-            ProvideAuraCouiTheme(settings.dynamicColorEnabled, content)
+            content()
         }
     }
 }
@@ -602,7 +598,6 @@ internal fun AuraUiTheme(
 ) {
     val style = when (uiStyle) {
         "material" -> AppUiStyle.MATERIAL
-        "one" -> AppUiStyle.ONE
         else -> AppUiStyle.HYPER
     }
     val isDark = when (themeMode) {
@@ -630,70 +625,6 @@ internal fun AuraUiTheme(
                     LocalAppUiStyle provides AppUiStyle.MATERIAL,
                     LocalAuraExpressiveScheme provides expressiveScheme,
                     LocalAuraOklabScheme provides oklabScheme,
-                    content = content,
-                )
-            }
-        }
-        AppUiStyle.ONE -> {
-            val context = androidx.compose.ui.platform.LocalContext.current
-            val targetOnePalette = if (isOklab) {
-                val targetOklabTones = remember(seed, isDark, paletteIndex) {
-                    OklabThemeEngine.generateScheme(seed ?: DEFAULT_OKLAB_SEED, isDark, paletteIndex).toOneUiMonetTones()
-                }
-                remember(context, isDark, targetOklabTones) {
-                    OneUiPalette(
-                        context = context,
-                        forceDark = isDark,
-                        useMonet = true,
-                        overrideTones = targetOklabTones,
-                    )
-                }
-            } else {
-                val customSeed = if (useSystemSeed) null else seed
-                remember(context, isDark, isMonet, customSeed) {
-                    OneUiPalette(
-                        context = context,
-                        forceDark = isDark,
-                        useMonet = isMonet,
-                        customSeed = customSeed,
-                    )
-                }
-            }
-            val onePalette = rememberAnimatedOneUiPalette(targetOnePalette, durationMillis = colorTransitionMs)
-            val oneWidgets = remember(context, onePalette) {
-                OneUiWidgets(context, onePalette)
-            }
-            val base = if (isDark) darkColorScheme() else lightColorScheme()
-            val mapped = base.withOneUiColors(onePalette)
-            MiuixTheme(colors = mapped, textStyles = textStyles) {
-                CompositionLocalProvider(
-                    LocalAppUiStyle provides AppUiStyle.ONE,
-                    LocalAuraOneUiPalette provides onePalette,
-                    LocalAuraOneUiWidgets provides oneWidgets,
-                    LocalAuraOklabScheme provides oklabScheme,
-                    LocalAuraExpressiveScheme provides onePalette.toPlayerExpressiveColors().let { p ->
-                        expressiveScheme.copy(
-                            dark = p.dark,
-                            surface = p.surface,
-                            surfaceContainerLowest = p.surfaceContainerLow,
-                            surfaceContainerLow = p.surfaceContainerLow,
-                            surfaceContainer = p.surfaceContainer,
-                            surfaceContainerHigh = p.surfaceContainerHigh,
-                            surfaceContainerHighest = p.surfaceContainerHighest,
-                            onSurface = p.onSurface,
-                            onSurfaceVariant = p.onSurfaceVariant,
-                            primary = p.primary,
-                            onPrimary = p.onPrimary,
-                            primaryContainer = p.primaryContainer,
-                            onPrimaryContainer = p.onPrimaryContainer,
-                            secondary = p.secondary,
-                            secondaryContainer = p.secondaryContainer,
-                            onSecondaryContainer = p.onSecondaryContainer,
-                            tertiaryContainer = p.tertiaryContainer,
-                            onTertiaryContainer = p.onTertiaryContainer,
-                            outlineVariant = p.outlineVariant,
-                        )
-                    },
                     content = content,
                 )
             }
@@ -1613,10 +1544,6 @@ internal fun AuraCheckbox(
     modifier: Modifier = Modifier,
 ) {
     when (LocalAppUiStyle.current) {
-        AppUiStyle.ONE -> {
-            OneUiCheckbox(checked = checked, enabled = enabled, onCheckedChange = onCheckedChange, modifier = modifier)
-            return
-        }
         AppUiStyle.HYPER -> {
             Checkbox(
                 state = ToggleableState(checked),
@@ -1703,21 +1630,6 @@ internal fun AuraTextField(
     cornerRadius: Dp = 16.dp,
 ) {
     when (LocalAppUiStyle.current) {
-        AppUiStyle.ONE -> {
-            OneUiTextField(
-                value = value,
-                onValueChange = onValueChange,
-                modifier = modifier,
-                label = label,
-                useLabelAsPlaceholder = useLabelAsPlaceholder,
-                enabled = enabled,
-                singleLine = singleLine,
-                keyboardOptions = keyboardOptions,
-                keyboardActions = keyboardActions,
-                cornerRadius = cornerRadius,
-            )
-            return
-        }
         AppUiStyle.HYPER -> {
             TextField(
                 value = value,

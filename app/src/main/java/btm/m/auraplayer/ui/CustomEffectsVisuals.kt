@@ -157,7 +157,7 @@ private fun rememberCustomVisualColors(): CustomVisualColors {
     val oklabScheme = LocalAuraOklabScheme.current
     val uiStyle = LocalAppUiStyle.current
 
-    // Dedicated Oklab perceptual palette across HyperOS / Material / One UI
+    // Dedicated Oklab perceptual palette across HyperOS / Material
     if (colorStyle.isOklab && oklabScheme != null) {
         val bandColors = remember(oklabScheme.primary, oklabScheme.secondary, oklabScheme.tertiary, oklabScheme.dark) {
             deriveOklabBandPalette(oklabScheme)
@@ -169,19 +169,6 @@ private fun rememberCustomVisualColors(): CustomVisualColors {
             else lerp(oklabScheme.tertiary, oklabScheme.error, if (oklabScheme.dark) 0.40f else 0.34f)
         }
         return when (uiStyle) {
-            AppUiStyle.ONE -> CustomVisualColors(
-                accent = oklabScheme.oneUiAccent,
-                secondary = oklabScheme.tertiary,
-                warn = warnColor,
-                danger = oklabScheme.error,
-                surfaceTint = oklabScheme.oneUiCardAlt.copy(alpha = if (oklabScheme.dark) 0.78f else 0.88f),
-                chipTint = oklabScheme.oneUiChip.copy(alpha = 0.78f),
-                textPrimary = oklabScheme.oneUiText,
-                textSecondary = oklabScheme.oneUiSubText,
-                gridLine = oklabScheme.oneUiDivider.copy(alpha = 0.55f),
-                zeroLine = oklabScheme.oneUiSubText.copy(alpha = 0.36f),
-                bandColors = bandColors,
-            )
             AppUiStyle.MATERIAL -> CustomVisualColors(
                 accent = oklabScheme.primary,
                 secondary = oklabScheme.tertiary,
@@ -211,12 +198,11 @@ private fun rememberCustomVisualColors(): CustomVisualColors {
         }
     }
 
-    // Monet dynamic palette (HCT tonal derivation) across HyperOS / Material / One UI
+    // Monet dynamic palette (HCT tonal derivation) across HyperOS / Material
     if (colorStyle.isMonet) {
         val expressive = rememberActiveExpressiveScheme()
         val isDark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
         val accent = when (uiStyle) {
-            AppUiStyle.ONE -> Color(rememberActiveOneUiPalette().accent)
             AppUiStyle.MATERIAL -> expressive.primary
             AppUiStyle.HYPER -> MiuixTheme.colorScheme.primary
         }
@@ -230,22 +216,6 @@ private fun rememberCustomVisualColors(): CustomVisualColors {
             deriveMonetBandPalette(accent, expressive.secondary, secondary, isDark)
         }
         return when (uiStyle) {
-            AppUiStyle.ONE -> {
-                val palette = rememberActiveOneUiPalette()
-                CustomVisualColors(
-                    accent = accent,
-                    secondary = secondary,
-                    warn = warnColor,
-                    danger = expressive.error,
-                    surfaceTint = Color(palette.cardAlt).copy(alpha = if (palette.dark) 0.74f else 0.86f),
-                    chipTint = Color(palette.chip).copy(alpha = 0.78f),
-                    textPrimary = Color(palette.text),
-                    textSecondary = Color(palette.subText),
-                    gridLine = Color(palette.divider).copy(alpha = 0.55f),
-                    zeroLine = Color(palette.subText).copy(alpha = 0.36f),
-                    bandColors = bandColors,
-                )
-            }
             AppUiStyle.MATERIAL -> CustomVisualColors(
                 accent = accent,
                 secondary = secondary,
@@ -280,23 +250,6 @@ private fun rememberCustomVisualColors(): CustomVisualColors {
 
     // Default static theme mode (color extraction OFF)
     return when (uiStyle) {
-        AppUiStyle.ONE -> {
-            val palette = rememberActiveOneUiPalette()
-            val accent = Color(palette.accent)
-            CustomVisualColors(
-                accent = accent,
-                secondary = Color(0xFF2CB67D),
-                warn = Color(0xFFF59E0B),
-                danger = Color(0xFFEF4444),
-                surfaceTint = Color(palette.cardAlt).copy(alpha = if (palette.dark) 0.72f else 0.85f),
-                chipTint = Color(palette.chip).copy(alpha = 0.75f),
-                textPrimary = Color(palette.text),
-                textSecondary = Color(palette.subText),
-                gridLine = Color(palette.divider).copy(alpha = 0.55f),
-                zeroLine = Color(palette.subText).copy(alpha = 0.35f),
-                bandColors = DefaultBandAccentColors,
-            )
-        }
         AppUiStyle.MATERIAL -> {
             val scheme = rememberActiveExpressiveScheme()
             CustomVisualColors(

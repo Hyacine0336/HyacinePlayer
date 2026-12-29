@@ -343,7 +343,7 @@ private fun UiScalePreference(model: AuraViewModel) {
                 value = draftPercent / 100f,
                 valueText = String.format(Locale.US, "%.2f%%", draftPercent / 100f),
                 valueRange = (range.first / 100f)..(range.last / 100f),
-                steps = if (LocalAppUiStyle.current == AppUiStyle.ONE) range.last - range.first - 1 else 0,
+                steps = 0,
                 defaultValue = DEFAULT_UI_SCALE_PERCENT.toFloat(),
                 onValueChange = { draftPercent = (it * 100).roundToInt() },
                 onValueChangeFinished = {

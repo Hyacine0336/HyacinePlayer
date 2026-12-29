@@ -515,7 +515,6 @@ internal fun PlayerHost(model: AuraViewModel, backdrop: Backdrop, miniVisible: B
     val playerBackdrop = rememberLayerBackdrop()
     val miuixBackdrop = rememberMiuixBackdrop()
     val isMaterialTheme = appearance.theme == PlayerTheme.MATERIAL
-    val isOneTheme = appearance.theme == PlayerTheme.ONE
     val lyricThemeActiveOnScreen = appearance.lyricTheme != btm.m.auraplayer.playback.LyricTheme.BLUR && lyricsOpen && !queueOpen
     val effectivePlayerDark = appearance.resolveDarkTheme(dark) || lyricThemeActiveOnScreen
     val coverSeed = rememberPlayerArtworkColorSeed(song.artwork, useOklab = colorStyle.isOklab)
@@ -532,20 +531,13 @@ internal fun PlayerHost(model: AuraViewModel, backdrop: Backdrop, miniVisible: B
         paletteIndex = colorStyle.palette,
     )
     val activeExpressive = if (isMaterialTheme) expressive else null
-    val oneUiColors = rememberPlayerOneUiColors(
-        seed = coverSeed,
-        isDark = effectivePlayerDark,
-        useOklab = colorStyle.isOklab,
-        paletteIndex = colorStyle.palette,
-    )
-    val activeOneUi = if (isOneTheme) oneUiColors else null
     val resolvedMenuTint = oklabAmbient?.menuTint ?: Color(coverPalette.secondary.tone(if (effectivePlayerDark) 20 else 95))
     val baseActiveInk = oklabAmbient?.activeInk ?: if (effectivePlayerDark) Color.White else Color(coverPalette.neutral.tone(10))
     val baseSecondaryInk = oklabAmbient?.secondaryInk ?: if (effectivePlayerDark) Color.White.copy(alpha = .85f) else Color(coverPalette.neutral.tone(32)).copy(alpha = .88f)
     val surfaceStyle = PlayerSurfaceStyle(
         isDark = effectivePlayerDark,
-        activeInk = activeExpressive?.activeInk ?: activeOneUi?.text ?: baseActiveInk,
-        secondaryInk = activeExpressive?.secondaryInk ?: activeOneUi?.subText ?: baseSecondaryInk,
+        activeInk = activeExpressive?.activeInk ?: baseActiveInk,
+        secondaryInk = activeExpressive?.secondaryInk ?: baseSecondaryInk,
         glowAccent = oklabAmbient?.glowAccent,
     )
     val shareActive = lyricShareTransition?.active == true
@@ -797,7 +789,7 @@ internal fun PlayerHost(model: AuraViewModel, backdrop: Backdrop, miniVisible: B
         }
         val playerBaseColor = resolvePlayerBaseColor(
             appearance.theme, appearance.materialBackground, coverPalette, effectivePlayerDark,
-            activeExpressive, activeOneUi, oklabAmbient?.surface,
+            activeExpressive, oklabAmbient?.surface,
         )
         val settledFullScreenState = remember(morphProgress, open, playerSwipeGesturing, backExiting, settlingSwipe, expansion, miniDrag) {
             derivedStateOf {
@@ -1066,7 +1058,6 @@ internal fun PlayerHost(model: AuraViewModel, backdrop: Backdrop, miniVisible: B
                             Offset.Zero
                         },
                         expressive = activeExpressive,
-                        oneUi = activeOneUi,
                         modifier = backgroundModifier,
                         visible = backgroundVisible,
                         prepare = prepareBackground && foreground && miniVisible,
@@ -1099,7 +1090,6 @@ internal fun PlayerHost(model: AuraViewModel, backdrop: Backdrop, miniVisible: B
                         lyricsOpen = lyricsOpen, queueBlend = queueBlend.value, backdrop = playerBackdrop, menuTint = resolvedMenuTint,
                         coverPalette = coverPalette,
                         expressive = activeExpressive,
-                        oneUi = activeOneUi,
                         onLyricMenuExpanded = { lyricMenuOpen = it },
                         miuixBackdrop = miuixBackdrop, onMore = onMoreActions,
                         spatialCoverRequested = spatialCoverRequested,
@@ -1236,48 +1226,18 @@ internal fun PlayerHost(model: AuraViewModel, backdrop: Backdrop, miniVisible: B
             }
         }
     }
-    if (activeOneUi != null) {
-        val oneSheetPalette = if (colorStyle.isOklab) {
-            val tones = remember(coverSeed, activeOneUi.dark, colorStyle.palette) {
-                OklabThemeEngine.generateScheme(coverSeed, activeOneUi.dark, colorStyle.palette).toOneUiMonetTones()
-            }
-            remember(context, activeOneUi.dark, tones) {
-                dev.pascal.oneuikit.OneUiPalette(context = context, forceDark = activeOneUi.dark, useMonet = true, overrideTones = tones)
-            }
-        } else {
-            rememberOneUiPalette(isDark = activeOneUi.dark, useMonet = true, customSeed = coverSeed)
+    CompositionLocalProvider(LocalDialogBackdrop provides playerBackdrop) {
+        PlayerActionsSheet(model, actionsOpen, playerBackdrop, lyricSizeInMoreSheet = appearance.lyricSizeInMoreSheet,
+            singAndTranslationInMoreSheet = appearance.singAndTranslationInMoreSheet,
+            onAddToPlaylist = { actionsOpen = false; playlistPickerOpen = true },
+            onAudioOutput = { actionsOpen = false; audioOutputOpen = true },
+            dismiss = { actionsOpen = false }, openPage = openPage, closePlayer = { onOpenChange(false) },
+            onBusy = { actionsBusy = it }, expressive = activeExpressive)
+        if (playlistPickerOpen) model.current?.let { song ->
+            SongPlaylistPicker(model, song, show = true, backdrop = playerBackdrop,
+                dismiss = { playlistPickerOpen = false }, onDismissFinished = { playlistPickerOpen = false })
         }
-        CompositionLocalProvider(
-            LocalDialogBackdrop provides playerBackdrop,
-            LocalAppUiStyle provides AppUiStyle.ONE,
-            LocalAuraOneUiPalette provides oneSheetPalette,
-        ) {
-            PlayerActionsSheet(model, actionsOpen, playerBackdrop, lyricSizeInMoreSheet = appearance.lyricSizeInMoreSheet,
-                singAndTranslationInMoreSheet = appearance.singAndTranslationInMoreSheet,
-                onAddToPlaylist = { actionsOpen = false; playlistPickerOpen = true },
-                onAudioOutput = { actionsOpen = false; audioOutputOpen = true },
-                dismiss = { actionsOpen = false }, openPage = openPage, closePlayer = { onOpenChange(false) },
-                onBusy = { actionsBusy = it }, expressive = activeExpressive)
-            if (playlistPickerOpen) model.current?.let { song ->
-                SongPlaylistPicker(model, song, show = true, backdrop = playerBackdrop,
-                    dismiss = { playlistPickerOpen = false }, onDismissFinished = { playlistPickerOpen = false })
-            }
-            if (audioOutputOpen) AudioOutputSheet(show = true, backdrop = playerBackdrop, dismiss = { audioOutputOpen = false })
-        }
-    } else {
-        CompositionLocalProvider(LocalDialogBackdrop provides playerBackdrop) {
-            PlayerActionsSheet(model, actionsOpen, playerBackdrop, lyricSizeInMoreSheet = appearance.lyricSizeInMoreSheet,
-                singAndTranslationInMoreSheet = appearance.singAndTranslationInMoreSheet,
-                onAddToPlaylist = { actionsOpen = false; playlistPickerOpen = true },
-                onAudioOutput = { actionsOpen = false; audioOutputOpen = true },
-                dismiss = { actionsOpen = false }, openPage = openPage, closePlayer = { onOpenChange(false) },
-                onBusy = { actionsBusy = it }, expressive = activeExpressive)
-            if (playlistPickerOpen) model.current?.let { song ->
-                SongPlaylistPicker(model, song, show = true, backdrop = playerBackdrop,
-                    dismiss = { playlistPickerOpen = false }, onDismissFinished = { playlistPickerOpen = false })
-            }
-            if (audioOutputOpen) AudioOutputSheet(show = true, backdrop = playerBackdrop, dismiss = { audioOutputOpen = false })
-        }
+        if (audioOutputOpen) AudioOutputSheet(show = true, backdrop = playerBackdrop, dismiss = { audioOutputOpen = false })
     }
 }
 
@@ -1317,7 +1277,6 @@ private fun FullPlayer(model: AuraViewModel, progress: Float, expansion: State<F
                        prepareStage: Boolean = false,
                        onQueue: () -> Unit, openSharePage: (Int, Rect?, Rect?) -> Unit,
                        expressive: PlayerExpressiveColors? = null,
-                       oneUi: PlayerOneUiColors? = null,
                        coverflowForced: Boolean = false,
                        onCoverLongPress: () -> Unit = {},
                        onCoverflowExit: () -> Unit = {},
@@ -1336,8 +1295,8 @@ private fun FullPlayer(model: AuraViewModel, progress: Float, expansion: State<F
     val activity = context as? android.app.Activity
     val isMultiWindow = activity?.isInMultiWindowMode == true
     val surfaceStyle = LocalPlayerSurfaceStyle.current
-    val activeInk = expressive?.activeInk ?: oneUi?.text ?: surfaceStyle.activeInk
-    val secondaryInk = expressive?.secondaryInk ?: oneUi?.subText ?: surfaceStyle.secondaryInk
+    val activeInk = expressive?.activeInk ?: surfaceStyle.activeInk
+    val secondaryInk = expressive?.secondaryInk ?: surfaceStyle.secondaryInk
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
     val p = progress.coerceIn(0f, 1f)
@@ -1587,7 +1546,6 @@ private fun FullPlayer(model: AuraViewModel, progress: Float, expansion: State<F
             activeInk = activeInk,
             secondaryInk = secondaryInk,
             expressive = expressive,
-            oneUi = oneUi,
             coverPalette = coverPalette,
             forcedCoverflow = coverflowForced,
             sharedClick = { if (expansion.value < .5f) onExpand() else if (queueOpen) onQueue() else onLyrics() },
@@ -1642,7 +1600,6 @@ private fun FullPlayer(model: AuraViewModel, progress: Float, expansion: State<F
                 appearance = appearance,
                 coverPalette = coverPalette,
                 expressive = expressive,
-                oneUi = oneUi,
                 active = active,
                 mixVisual = mixVisual,
                 spatialCoverState = spatialCoverState,
@@ -1662,7 +1619,6 @@ private fun FullPlayer(model: AuraViewModel, progress: Float, expansion: State<F
                 appearance = appearance,
                 coverPalette = coverPalette,
                 expressive = expressive,
-                oneUi = oneUi,
                 backdrop = backdrop,
                 miuixBackdrop = miuixBackdrop,
                 menuTint = menuTint,
@@ -1694,7 +1650,6 @@ private fun FullPlayer(model: AuraViewModel, progress: Float, expansion: State<F
                 appearance = appearance,
                 coverPalette = coverPalette,
                 expressive = expressive,
-                oneUi = oneUi,
                 backdrop = backdrop,
                 active = active,
                 lyricsOpen = lyricsOpen,
@@ -1729,7 +1684,6 @@ private fun FullPlayer(model: AuraViewModel, progress: Float, expansion: State<F
                 song = song,
                 appearance = appearance,
                 expressive = expressive,
-                oneUi = oneUi,
                 miuixBackdrop = miuixBackdrop,
                 menuTint = menuTint,
                 miniColor = miniColor,
@@ -1874,7 +1828,6 @@ private fun rememberFullPlayerMetrics(
     activeInk: Color,
     secondaryInk: Color,
     expressive: PlayerExpressiveColors?,
-    oneUi: PlayerOneUiColors?,
     coverPalette: CorePalettes,
     forcedCoverflow: Boolean = false,
     sharedClick: () -> Unit,
@@ -2051,7 +2004,6 @@ private fun rememberFullPlayerMetrics(
     val miniAlpha = (1f - abs(miniSwipe) / fullWidthPx.coerceAtLeast(1f) * .35f).coerceIn(.55f, 1f)
     val baseCoverRadius = when {
         expressive != null -> 28.dp
-        oneUi != null -> OneUiCardRadius
         else -> 24.dp
     }
     val spatialCoverAllowed = shouldShowSpatialCoverButton(
@@ -2240,7 +2192,6 @@ private fun FullPlayerArtworkLayer(
     appearance: NowPlayingConfig,
     coverPalette: CorePalettes,
     expressive: PlayerExpressiveColors?,
-    oneUi: PlayerOneUiColors?,
     active: Boolean,
     mixVisual: btm.m.auraplayer.auramix.AuraMixVisualTransition?,
     spatialCoverState: SpatialCoverResolveState,
@@ -2356,7 +2307,6 @@ private fun FullPlayerArtworkLayer(
             val isLightPlayer = !LocalPlayerSurfaceStyle.current.isDark
             val scrimTone = when {
                 expressive != null -> expressive.surface
-                oneUi != null -> oneUi.background
                 else -> Color(coverPalette.secondary.tone(if (isLightPlayer) 94 else 14))
             }
             if (landscapeGeom != null) {
@@ -2523,7 +2473,6 @@ private fun FullPlayerCoverThemeStageLayer(
     appearance: NowPlayingConfig,
     coverPalette: CorePalettes,
     expressive: PlayerExpressiveColors?,
-    oneUi: PlayerOneUiColors?,
     backdrop: Backdrop,
     miuixBackdrop: top.yukonga.miuix.kmp.blur.Backdrop,
     menuTint: Color,
@@ -2576,7 +2525,6 @@ private fun FullPlayerCoverThemeStageLayer(
         appearance = appearance,
         coverPalette = coverPalette,
         expressive = expressive,
-        oneUi = oneUi,
         backdrop = backdrop,
         miuixBackdrop = miuixBackdrop,
         menuTint = menuTint,
@@ -2626,7 +2574,6 @@ private fun FullPlayerChromeAndLyricsLayer(
     appearance: NowPlayingConfig,
     coverPalette: CorePalettes,
     expressive: PlayerExpressiveColors?,
-    oneUi: PlayerOneUiColors?,
     backdrop: Backdrop,
     active: Boolean,
     lyricsOpen: Boolean,
@@ -2686,7 +2633,6 @@ private fun FullPlayerChromeAndLyricsLayer(
             val pillHeight = if (m.landscape || isMultiWindow) 4.5.dp else 6.dp
             when {
                 expressive != null -> Box(Modifier.width(48.dp).height(4.5.dp).clip(RoundedCornerShape(50)).background(expressive.dragHandleColor))
-                oneUi != null -> Box(Modifier.width(48.dp).height(4.5.dp).clip(RoundedCornerShape(50)).background(oneUi.track))
                 else -> {
                     val handleAlpha = if (LocalPlayerSurfaceStyle.current.isDark) .36f else .24f
                     Box(Modifier.width(pillWidth).height(pillHeight).clip(RoundedCornerShape(50)).background(m.activeInk.copy(alpha = handleAlpha)))
@@ -2715,7 +2661,6 @@ private fun FullPlayerChromeAndLyricsLayer(
                 backdrop = backdrop,
                 horizontalPadding = if (landscapeGeom != null) 4.dp else queueInnerHorizontalPad,
                 expressive = expressive,
-                oneUi = oneUi,
                 modifier = queueMod
                     .graphicsLayer {
                         this.alpha = m.alpha * m.p * queueBlend * (1f - 0.38f * aodProgress)
@@ -2750,7 +2695,6 @@ private fun FullPlayerChromeAndLyricsLayer(
                         appearance = appearance,
                         coverPalette = coverPalette,
                         expressive = expressive,
-                        oneUi = oneUi,
                         backdrop = backdrop,
                         active = active,
                         queueOpen = queueOpen,
@@ -2767,7 +2711,6 @@ private fun FullPlayerChromeAndLyricsLayer(
                     PlayerTransportSection(
                         model = model,
                         expressive = expressive,
-                        oneUi = oneUi,
                         scale = lScale.coerceIn(0.80f, 1.0f),
                         rowHeight = (74.dp * lScale).coerceIn(54.dp, 82.dp),
                         modifier = Modifier.graphicsLayer { this.alpha = playerChromeWaveAlpha(m.e, .06f) },
@@ -2776,7 +2719,6 @@ private fun FullPlayerChromeAndLyricsLayer(
                     if (appearance.showVolume) {
                         PlayerVolumeSection(
                             expressive = expressive,
-                            oneUi = oneUi,
                             height = (38.dp * lScale).coerceIn(30.dp, 42.dp),
                             modifier = Modifier.graphicsLayer { this.alpha = playerChromeWaveAlpha(m.e, .12f) },
                         )
@@ -2787,7 +2729,6 @@ private fun FullPlayerChromeAndLyricsLayer(
                         lyricsOpen = lyricsOpen,
                         queueOpen = queueOpen,
                         expressive = expressive,
-                        oneUi = oneUi,
                         rowHeight = (46.dp * lScale).coerceIn(36.dp, 50.dp),
                         bottomTouch = (44.dp * lScale).coerceIn(34.dp, 48.dp),
                         bottomIcon = (28.dp * lScale).coerceIn(22.dp, 31.dp),
@@ -2822,7 +2763,6 @@ private fun FullPlayerChromeAndLyricsLayer(
                         appearance = appearance,
                         coverPalette = coverPalette,
                         expressive = expressive,
-                        oneUi = oneUi,
                         backdrop = backdrop,
                         active = active,
                         queueOpen = queueOpen,
@@ -2839,7 +2779,6 @@ private fun FullPlayerChromeAndLyricsLayer(
                     PlayerTransportSection(
                         model = model,
                         expressive = expressive,
-                        oneUi = oneUi,
                         scale = if (tabletControls != null) .84f else clScale.coerceIn(0.72f, 0.88f),
                         rowHeight = if (tabletControls != null) TabletPlayerTransportHeight else (58.dp * clScale).coerceIn(46.dp, 64.dp),
                         modifier = Modifier.graphicsLayer { this.alpha = playerChromeWaveAlpha(m.e, .06f) },
@@ -2848,7 +2787,6 @@ private fun FullPlayerChromeAndLyricsLayer(
                         if (tabletControls == null) Spacer(Modifier.weight(0.6f))
                         PlayerVolumeSection(
                             expressive = expressive,
-                            oneUi = oneUi,
                             height = if (tabletControls != null) TabletPlayerVolumeHeight else (32.dp * clScale).coerceIn(26.dp, 36.dp),
                             modifier = Modifier.graphicsLayer { this.alpha = playerChromeWaveAlpha(m.e, .12f) },
                         )
@@ -2860,7 +2798,6 @@ private fun FullPlayerChromeAndLyricsLayer(
                         lyricsOpen = lyricsOpen,
                         queueOpen = queueOpen,
                         expressive = expressive,
-                        oneUi = oneUi,
                         rowHeight = if (tabletControls != null) TabletPlayerActionsHeight else (42.dp * clScale).coerceIn(34.dp, 46.dp),
                         bottomTouch = if (tabletControls != null) 44.dp else (40.dp * clScale).coerceIn(32.dp, 44.dp),
                         bottomIcon = if (tabletControls != null) 28.dp else (26.dp * clScale).coerceIn(20.dp, 29.dp),
@@ -2902,7 +2839,6 @@ private fun FullPlayerChromeAndLyricsLayer(
                         appearance = appearance,
                         coverPalette = coverPalette,
                         expressive = expressive,
-                        oneUi = oneUi,
                         backdrop = backdrop,
                         active = active,
                         queueOpen = queueOpen,
@@ -2919,7 +2855,6 @@ private fun FullPlayerChromeAndLyricsLayer(
                     PlayerTransportSection(
                         model = model,
                         expressive = expressive,
-                        oneUi = oneUi,
                         scale = m.portraitControlsScale,
                         rowHeight = m.controlSize(64.dp * m.portraitControlsScale, 100.dp * m.compactScale),
                         modifier = Modifier.graphicsLayer { this.alpha = playerChromeWaveAlpha(m.e, .06f) },
@@ -2928,7 +2863,6 @@ private fun FullPlayerChromeAndLyricsLayer(
                     if (appearance.showVolume) {
                         PlayerVolumeSection(
                             expressive = expressive,
-                            oneUi = oneUi,
                             height = m.controlSize(32.dp * m.portraitControlsScale, 44.dp * m.compactScale),
                             modifier = Modifier.graphicsLayer { this.alpha = playerChromeWaveAlpha(m.e, .12f) },
                         )
@@ -2939,7 +2873,6 @@ private fun FullPlayerChromeAndLyricsLayer(
                         lyricsOpen = lyricsOpen,
                         queueOpen = queueOpen,
                         expressive = expressive,
-                        oneUi = oneUi,
                         rowHeight = m.controlSize(44.dp * m.portraitControlsScale, 56.dp * m.compactScale),
                         bottomTouch = m.controlSize(40.dp * m.portraitControlsScale, 48.dp * m.compactScale),
                         bottomIcon = m.controlSize(27.dp * m.portraitControlsScale, 32.dp * m.compactScale),
@@ -3185,7 +3118,6 @@ private fun FullPlayerMetadataAndActionsLayer(
     song: btm.m.auraplayer.data.Song,
     appearance: NowPlayingConfig,
     expressive: PlayerExpressiveColors?,
-    oneUi: PlayerOneUiColors?,
     miuixBackdrop: top.yukonga.miuix.kmp.blur.Backdrop,
     menuTint: Color,
     miniColor: Color,
@@ -3216,7 +3148,6 @@ private fun FullPlayerMetadataAndActionsLayer(
             showCardContainer = false,
             glowProgress = appearance.glowProgress,
             hasExpressive = expressive != null,
-            hasOneUi = oneUi != null,
             playing = model.playbackRequested,
         )
     } else {
@@ -3271,7 +3202,7 @@ private fun FullPlayerMetadataAndActionsLayer(
     } else {
         0.dp
     }
-    val baseArtistColor = oneUi?.subText ?: expressive?.secondaryInk ?: m.secondaryInk
+    val baseArtistColor = expressive?.secondaryInk ?: m.secondaryInk
     val artistColor = if (m.lyricChromeBlend > 0f) lerp(baseArtistColor, m.lyricSubInk, m.lyricChromeBlend) else baseArtistColor
     val mixProgress = mixVisual?.progress?.coerceIn(0f, 1f)
     val mixFromAlpha = mixProgress?.let { (1f - it).coerceIn(0f, 1f) } ?: 0f
@@ -3557,7 +3488,6 @@ private fun FullPlayerMetadataAndActionsLayer(
                 active = spatialCoverRequested,
                 generating = cubeGenerating,
                 expressive = expressive,
-                oneUi = oneUi,
                 miuixBackdrop = miuixBackdrop,
                 menuTint = menuTint,
                 inkColor = m.activeInk,
@@ -3581,7 +3511,6 @@ private fun FullPlayerMetadataAndActionsLayer(
         if (moreVisible) {
             PlayerMoreActionButton(
                 expressive = expressive,
-                oneUi = oneUi,
                 miuixBackdrop = miuixBackdrop,
                 menuTint = menuTint,
                 enabled = metaInteractive && moreVisible,
@@ -3662,7 +3591,6 @@ private fun PlayerProgressSliderHost(
     appearance: NowPlayingConfig,
     coverPalette: CorePalettes,
     expressive: PlayerExpressiveColors?,
-    oneUi: PlayerOneUiColors?,
     active: Boolean,
     queueOpen: Boolean,
     controlsVisibility: Float,
@@ -3698,14 +3626,12 @@ private fun PlayerProgressSliderHost(
                 buffered = bufferedFraction,
             )
             appearance.glowProgress != GlowProgressStyle.OFF -> {
-                val isLightGlowSurface = (expressive?.dark == false) || (oneUi?.dark == false) ||
-                    (!surfaceStyle.isDark && expressive == null && oneUi == null)
-                val glowAccent = oneUi?.accentDeep
-                    ?: expressive?.primary
+                val isLightGlowSurface = (expressive?.dark == false) ||
+                    (!surfaceStyle.isDark && expressive == null)
+                val glowAccent = expressive?.primary
                     ?: surfaceStyle.glowAccent
                     ?: vibrantCoverGlowColor(coverPalette, isLightSurface = isLightGlowSurface)
                 val glowTrack = when {
-                    oneUi != null -> oneUi.track.copy(alpha = if (oneUi.dark) .75f else .85f)
                     expressive != null -> expressive.surfaceContainerHighest.copy(alpha = if (expressive.dark) .55f else .85f)
                     else -> surfaceStyle.activeInk.copy(alpha = if (isLightGlowSurface) .18f else .28f)
                 }
@@ -3733,17 +3659,6 @@ private fun PlayerProgressSliderHost(
                 label = tr("playback_progress", "播放进度"),
                 activeColor = expressive.primary,
                 trackColor = expressive.surfaceContainerHighest.copy(alpha = if (expressive.dark) .55f else .85f),
-                modifier = sliderMod,
-                onChange = onScrub,
-                onFinished = onFinish,
-                onCancelled = onCancel,
-                enabled = duration > 0 && !queueOpen,
-                buffered = bufferedFraction,
-            )
-            oneUi != null -> OneUiPlayerProgressSlider(
-                value = value,
-                label = tr("playback_progress", "播放进度"),
-                colors = oneUi,
                 modifier = sliderMod,
                 onChange = onScrub,
                 onFinished = onFinish,
@@ -3797,7 +3712,6 @@ internal fun PlayerProgressSection(
     appearance: NowPlayingConfig,
     coverPalette: CorePalettes,
     expressive: PlayerExpressiveColors?,
-    oneUi: PlayerOneUiColors?,
     backdrop: Backdrop,
     active: Boolean,
     queueOpen: Boolean,
@@ -3832,7 +3746,6 @@ internal fun PlayerProgressSection(
             appearance = appearance,
             coverPalette = coverPalette,
             expressive = expressive,
-            oneUi = oneUi,
             active = active,
             queueOpen = queueOpen,
             controlsVisibility = controlsVisibility,
@@ -3849,8 +3762,8 @@ internal fun PlayerProgressSection(
                 .fillMaxWidth()
                 .heightIn(min = maxOf(footerHeight, 24.dp)),
         ) {
-            val timeColor = expressive?.timeInk ?: oneUi?.subText ?: surfaceStyle.secondaryInk
-            val timeStyle = if (expressive != null || oneUi != null) {
+            val timeColor = expressive?.timeInk ?: surfaceStyle.secondaryInk
+            val timeStyle = if (expressive != null) {
                 androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
             } else {
                 androidx.compose.ui.text.TextStyle.Default
@@ -3877,15 +3790,13 @@ internal fun PlayerProgressSection(
             if (appearance.showAudioInfo && song.cloud) {
                 // Quality is display-only now. The old dropdown both refreshed
                 // and changed the stream; keep the badge but remove the trigger.
-                val badgeShape = RoundedCornerShape(if (expressive != null || oneUi != null) 50.dp else 8.dp)
+                val badgeShape = RoundedCornerShape(if (expressive != null) 50.dp else 8.dp)
                 val badgeBg = when {
                     expressive != null -> expressive.tertiaryContainer
-                    oneUi != null -> oneUi.cardAlt
                     else -> null
                 }
                 val badgeFg = when {
                     expressive != null -> expressive.onTertiaryContainer
-                    oneUi != null -> oneUi.accentDeep
                     else -> timeColor
                 }
                 Box(
@@ -3925,7 +3836,6 @@ internal fun PlayerProgressSection(
 private fun PlayerTransportSection(
     model: AuraViewModel,
     expressive: PlayerExpressiveColors?,
-    oneUi: PlayerOneUiColors?,
     scale: Float,
     rowHeight: Dp,
     modifier: Modifier = Modifier,
@@ -3966,31 +3876,6 @@ private fun PlayerTransportSection(
                 iconSize = 36.dp * scale * PlayerIconScale,
                 onClick = model::next,
             )
-        } else if (oneUi != null) {
-            OneUiPlayerTransportButton(
-                icon = R.drawable.ic_player_previous,
-                label = tr("previous_track", "上一首"),
-                colors = oneUi,
-                touchSize = 60.dp * scale,
-                iconSize = 34.dp * scale * PlayerIconScale,
-                onClick = model::previous,
-            )
-            OneUiPlayerPlayPauseButton(
-                playing = model.playbackRequested,
-                label = if (model.playbackRequested) tr("pause", "暂停") else tr("play", "播放"),
-                colors = oneUi,
-                touchSize = 76.dp * scale,
-                iconSize = 44.dp * scale * PlayerIconScale,
-                onClick = model::togglePlayback,
-            )
-            OneUiPlayerTransportButton(
-                icon = R.drawable.ic_player_next,
-                label = tr("next_track", "下一首"),
-                colors = oneUi,
-                touchSize = 60.dp * scale,
-                iconSize = 34.dp * scale * PlayerIconScale,
-                onClick = model::next,
-            )
         } else {
             val ink = LocalPlayerSurfaceStyle.current.activeInk
             PlayerButton(R.drawable.ic_player_previous, tr("previous_track", "上一首"), ink, 48.dp * scale, 76.dp * scale, model::previous)
@@ -4010,14 +3895,12 @@ private fun PlayerTransportSection(
 @Composable
 internal fun PlayerVolumeSection(
     expressive: PlayerExpressiveColors?,
-    oneUi: PlayerOneUiColors?,
     height: Dp,
     modifier: Modifier = Modifier,
 ) {
     val volMod = Modifier.then(modifier).fillMaxWidth().height(height)
     when {
         expressive != null -> MaterialExpressiveVolumeSlider(colors = expressive, modifier = volMod)
-        oneUi != null -> OneUiPlayerVolumeSlider(colors = oneUi, modifier = volMod)
         else -> VolumeControl(volMod)
     }
 }
@@ -4029,7 +3912,6 @@ private fun PlayerBottomActionsSection(
     lyricsOpen: Boolean,
     queueOpen: Boolean,
     expressive: PlayerExpressiveColors?,
-    oneUi: PlayerOneUiColors?,
     rowHeight: Dp,
     bottomTouch: Dp,
     bottomIcon: Dp,
@@ -4079,27 +3961,6 @@ private fun PlayerBottomActionsSection(
                     tr("play_queue", "播放队列"), queueOpen, expressive, bottomTouch, bottomIcon * PlayerIconScale, onClick = onQueue,
                 )
             }
-        } else if (oneUi != null) {
-            Box(Modifier.semantics { selected = lyricsOpen }) {
-                OneUiPlayerBottomButton(
-                    if (lyricsOpen) R.drawable.ic_player_lyrics_on else R.drawable.ic_player_lyrics,
-                    tr("lyrics", "歌词"), lyricsOpen, oneUi, bottomTouch, bottomIcon * PlayerIconScale, onClick = onLyrics,
-                )
-            }
-            OneUiPlayerBottomButton(
-                modeIcon, modeDescription, false, oneUi, bottomTouch, bottomIcon * PlayerIconScale, onClick = model::cyclePlaybackMode,
-            )
-            OneUiPlayerBottomButton(
-                if (favorite) R.drawable.ic_player_favorite_on else R.drawable.ic_player_favorite,
-                if (favorite) tr("unfavorite", "取消收藏") else tr("favorite", "收藏"),
-                favorite, oneUi, bottomTouch, bottomIcon * PlayerIconScale,
-            ) { model.toggleFavorite(song) }
-            Box(Modifier.semantics { selected = queueOpen }) {
-                OneUiPlayerBottomButton(
-                    if (queueOpen) R.drawable.ic_player_queue_on else R.drawable.ic_player_queue,
-                    tr("play_queue", "播放队列"), queueOpen, oneUi, bottomTouch, bottomIcon * PlayerIconScale, onClick = onQueue,
-                )
-            }
         } else {
             val ink = LocalPlayerSurfaceStyle.current.activeInk.copy(alpha = .9f)
             Box(Modifier.size(bottomTouch).semantics { selected = lyricsOpen }) {
@@ -4123,7 +3984,6 @@ private fun PlayerBottomActionsSection(
 @Composable
 private fun PlayerMoreActionButton(
     expressive: PlayerExpressiveColors?,
-    oneUi: PlayerOneUiColors?,
     miuixBackdrop: top.yukonga.miuix.kmp.blur.Backdrop,
     menuTint: Color,
     enabled: Boolean,
@@ -4135,14 +3995,6 @@ private fun PlayerMoreActionButton(
             expressive != null -> MaterialExpressiveMoreButton(
                 label = tr("more", "更多"),
                 colors = expressive,
-                buttonSize = CoverThemeHeaderVisualSize,
-                iconSize = 24.dp * PlayerIconScale * .92f,
-                enabled = enabled,
-                onClick = onMore,
-            )
-            oneUi != null -> OneUiPlayerMoreButton(
-                label = tr("more", "更多"),
-                colors = oneUi,
                 buttonSize = CoverThemeHeaderVisualSize,
                 iconSize = 24.dp * PlayerIconScale * .92f,
                 enabled = enabled,
@@ -4182,7 +4034,6 @@ private fun PlayerSpatialCubeButton(
     active: Boolean,
     generating: Boolean,
     expressive: PlayerExpressiveColors?,
-    oneUi: PlayerOneUiColors?,
     miuixBackdrop: top.yukonga.miuix.kmp.blur.Backdrop,
     menuTint: Color,
     inkColor: Color,
@@ -4203,16 +4054,12 @@ private fun PlayerSpatialCubeButton(
     val bgTint = when {
         expressive != null && active -> expressive.primaryContainer
         expressive != null -> expressive.surfaceContainerHigh
-        oneUi != null && active -> oneUi.chip
-        oneUi != null -> oneUi.cardAlt
         active -> inkColor.copy(alpha = if (isDarkSurface) 0.24f else 0.14f)
         else -> menuTint
     }
     val tintColor = when {
         expressive != null && active -> expressive.onPrimaryContainer
         expressive != null -> inkColor
-        oneUi != null && active -> oneUi.onChip
-        oneUi != null -> inkColor
         else -> inkColor
     }.copy(alpha = iconAlpha)
     val interactionSource = remember { MutableInteractionSource() }
@@ -4230,7 +4077,7 @@ private fun PlayerSpatialCubeButton(
             Modifier
                 .size(46.dp * .85f * .92f)
                 .then(
-                    if (expressive != null || oneUi != null) {
+                    if (expressive != null) {
                         Modifier.clip(CircleShape).background(bgTint)
                     } else {
                         Modifier.playerMenuMaterial(miuixBackdrop, bgTint, 50.dp).clip(CircleShape)
@@ -4801,17 +4648,14 @@ private fun QueueSwipeRow(
     rowModifier: Modifier = Modifier,
     reorderHandle: (Modifier) -> Modifier,
     expressive: PlayerExpressiveColors? = null,
-    oneUi: PlayerOneUiColors? = null,
 ) {
     val surfaceStyle = LocalPlayerSurfaceStyle.current
-    val ink = expressive?.activeInk ?: oneUi?.text ?: surfaceStyle.activeInk
+    val ink = expressive?.activeInk ?: surfaceStyle.activeInk
     val advancedMaterial = LocalAdvancedMaterialEnabled.current
     val rowShape = RoundedCornerShape(14.dp)
     val rowHighlight = when {
         expressive != null && dragging -> expressive.surfaceContainerHighest.copy(alpha = if (backdrop != null && advancedMaterial) .48f else .85f)
         expressive != null && current -> expressive.secondaryContainer.copy(alpha = if (backdrop != null && advancedMaterial) .55f else .85f)
-        oneUi != null && dragging -> oneUi.cardAlt.copy(alpha = if (backdrop != null && advancedMaterial) .52f else 1f)
-        oneUi != null && current -> oneUi.chip.copy(alpha = if (backdrop != null && advancedMaterial) .56f else 1f)
         dragging -> if (surfaceStyle.isDark) Color.White.copy(alpha = if (backdrop != null && advancedMaterial) .12f else .22f)
             else Color.White.copy(alpha = if (backdrop != null && advancedMaterial) .36f else .56f)
         current -> if (surfaceStyle.isDark) Color.White.copy(alpha = if (backdrop != null && advancedMaterial) .08f else .14f)
@@ -4820,7 +4664,6 @@ private fun QueueSwipeRow(
     }
     val rowTitleInk = when {
         expressive != null && current -> expressive.onSecondaryContainer
-        oneUi != null && current -> oneUi.onChip
         else -> ink
     }
     val rowBgModifier = if ((dragging || current) && backdrop != null && advancedMaterial) {
@@ -4899,7 +4742,6 @@ private fun PlayerQueue(
     backdrop: Backdrop? = null,
     horizontalPadding: Dp = 0.dp,
     expressive: PlayerExpressiveColors? = null,
-    oneUi: PlayerOneUiColors? = null,
 ) {
     val visibleQueue = remember(model.queue, model.queueIndex, model.playbackMode) {
         if (model.playbackMode == btm.m.auraplayer.ROAMING_PLAYBACK_MODE) {
@@ -5167,7 +5009,6 @@ private fun PlayerQueue(
                         }
                 },
                 expressive = expressive,
-                oneUi = oneUi,
             )
         }
     }

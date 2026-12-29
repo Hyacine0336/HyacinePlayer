@@ -18,8 +18,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import btm.m.auraplayer.data.ColorExtractionMode
 import btm.m.auraplayer.ui.player.PlayerExpressiveColors
-import btm.m.auraplayer.ui.player.PlayerOneUiColors
-import dev.pascal.oneuikit.MonetTones
+import btm.m.auraplayer.ui.MonetTones
 import top.yukonga.miuix.kmp.theme.Colors
 import kotlin.math.PI
 import kotlin.math.abs
@@ -769,22 +768,6 @@ internal fun OklabColorScheme.toOneUiMonetTones(): MonetTones = MonetTones(
     track = oneUiTrack.toArgb(),
     segmentTrack = oneUiSegmentTrack.toArgb(),
     segmentThumb = oneUiSegmentThumb.toArgb(),
-)
-
-internal fun OklabColorScheme.toPlayerOneUiColors(): PlayerOneUiColors = PlayerOneUiColors(
-    dark = dark,
-    background = oneUiBackground,
-    card = oneUiCard,
-    cardAlt = oneUiCardAlt,
-    text = oneUiText,
-    subText = oneUiSubText,
-    divider = oneUiDivider,
-    accent = oneUiAccent,
-    accentDeep = oneUiAccentDeep,
-    onAccent = oneUiOnAccent,
-    chip = oneUiChip,
-    onChip = oneUiOnChip,
-    track = oneUiTrack,
 )
 
 internal fun Colors.withOklabColors(s: OklabColorScheme): Colors = copy(

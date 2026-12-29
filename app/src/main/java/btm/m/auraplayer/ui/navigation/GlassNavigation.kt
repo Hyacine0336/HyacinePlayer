@@ -99,7 +99,6 @@ import androidx.compose.ui.util.fastRoundToInt
 import androidx.compose.ui.util.lerp
 import btm.m.auraplayer.ui.MaterialExpressiveNavigationBar
 import btm.m.auraplayer.ui.navigation.LabelMode
-import btm.m.auraplayer.ui.navigation.LocalCouiChromeBackdrop
 import btm.m.auraplayer.ui.navigation.NavigationStyle
 import btm.m.auraplayer.ui.navigation.NavigationScaleSettings
 import btm.m.auraplayer.ui.navigation.NavigationCornerSettings
@@ -244,7 +243,7 @@ internal fun CustomNavigation(
     val backdrop = requireNotNull(backdropOverride)
     val density = LocalDensity.current
     if (scale.widthFactor == 0f || scale.heightFactor == 0f) return@CompositionLocalProvider
-    if (style == NavigationStyle.MATERIAL || style == NavigationStyle.ONE) {
+    if (style == NavigationStyle.MATERIAL) {
         Box(Modifier.fillMaxSize()) {
             if (concealHostBottomBar) {
                 HostBottomBarConcealment(backdrop, hostIsDarkTheme, density)
@@ -255,29 +254,16 @@ internal fun CustomNavigation(
                 .navigationBarsPadding()
                 .padding(bottom = 8.dp * 0.82f)
                 .height(72.dp * 0.82f * scale.heightFactor)
-            if (style == NavigationStyle.ONE) {
-                btm.m.auraplayer.ui.OneUiNavigationBar(
-                    tabs = tabs,
-                    selectedIndex = selectedIndex,
-                    showIcons = effectiveMode != LabelMode.TEXT_ONLY,
-                    showLabels = effectiveMode != LabelMode.ICON_ONLY,
-                    isDarkTheme = hostIsDarkTheme,
-                    tabImageVector = tabImageVector,
-                    tabIconContent = tabIconContent,
-                    modifier = navModifier,
-                )
-            } else {
-                MaterialExpressiveNavigationBar(
-                    tabs = tabs,
-                    selectedIndex = selectedIndex,
-                    showIcons = effectiveMode != LabelMode.TEXT_ONLY,
-                    showLabels = effectiveMode != LabelMode.ICON_ONLY,
-                    isDarkTheme = hostIsDarkTheme,
-                    tabImageVector = tabImageVector,
-                    tabIconContent = tabIconContent,
-                    modifier = navModifier,
-                )
-            }
+            MaterialExpressiveNavigationBar(
+                tabs = tabs,
+                selectedIndex = selectedIndex,
+                showIcons = effectiveMode != LabelMode.TEXT_ONLY,
+                showLabels = effectiveMode != LabelMode.ICON_ONLY,
+                isDarkTheme = hostIsDarkTheme,
+                tabImageVector = tabImageVector,
+                tabIconContent = tabIconContent,
+                modifier = navModifier,
+            )
         }
         return@CompositionLocalProvider
     }
@@ -560,10 +546,10 @@ private fun TrailingActionButton(
         } else {
             Color(0xFFECE6F0)
         }
-        NavigationStyle.ONE -> if (isDarkTheme) {
-            Color(0xFF1B1B1B)
+        else -> if (isDarkTheme) {
+            Color(0xFF1E1E1E).copy(alpha = 0.84f)
         } else {
-            Color(0xFFFFFFFF)
+            Color(0xFFF7F7F7).copy(alpha = 0.88f)
         }
     }
     val actionInteractionSource = remember { MutableInteractionSource() }
@@ -980,7 +966,7 @@ private fun HyperFloatingNavigationBar(
         )
     }
     // ColorOS 样式：胶囊换成 COUI 材质与按压动效，尺寸和位置不动。
-    val couiChrome = LocalCouiChromeBackdrop.current != null && android.os.Build.VERSION.SDK_INT >= 34
+    val couiChrome = false
     val touchInteractionSource = remember { MutableInteractionSource() }
     val touchPressed by touchInteractionSource.collectIsPressedAsState()
     val touchProgress by animateFloatAsState(
@@ -1067,10 +1053,8 @@ private fun HyperFloatingNavigationBar(
                     ambientColor = if (softBackdropShadow) Color.Black.copy(alpha = 0.1f) else shadowColor,
                     spotColor = if (softBackdropShadow) Color.Black.copy(alpha = 0.1f) else shadowColor,
                 ))
-                .then(Modifier.couiChromeSurface(capsule, isDarkTheme, interactive = true))
                 .then(
-                    if (couiChrome) Modifier
-                    else if (advancedMaterial && softGlass) {
+                    if (advancedMaterial && softGlass) {
                         Modifier.softGlassSurface(
                             backdrop = backdrop,
                             shape = capsule,

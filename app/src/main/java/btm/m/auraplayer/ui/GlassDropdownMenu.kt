@@ -257,63 +257,6 @@ fun GlassDropdownMenu(
                     },
                 )
             }
-            AppUiStyle.ONE -> {
-                val palette = rememberActiveOneUiPalette()
-                val alpha = if (available) 1f else .42f
-                val chevronRotation by animateFloatAsState(
-                    targetValue = if (expanded.value) 180f else 0f,
-                    animationSpec = tween(180),
-                    label = "oneDropdownChevron",
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 58.dp)
-                        .clickable(enabled = available, role = Role.DropdownList) {
-                            if (available) expanded.value = !expanded.value
-                        }
-                        .padding(horizontal = 20.dp, vertical = 14.dp)
-                        .graphicsLayer { this.alpha = alpha },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            text = title,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = Color(palette.text),
-                        )
-                        if (!showValueOnEnd && selectedSummary != null) {
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = selectedSummary,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = Color(palette.accentDeep),
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    if (showValueOnEnd && selectedSummary != null) {
-                        Text(
-                            text = selectedSummary,
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = Color(palette.accentDeep),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                    }
-                    Image(
-                        imageVector = MaterialExpandMoreIcon,
-                        contentDescription = null,
-                        modifier = Modifier
-                            .size(18.dp)
-                            .graphicsLayer { rotationZ = chevronRotation },
-                        colorFilter = ColorFilter.tint(Color(palette.subText)),
-                    )
-                }
-            }
             AppUiStyle.HYPER -> {
                 BasicComponent(
                     modifier = Modifier.fillMaxWidth(),
@@ -398,18 +341,6 @@ fun GlassIconDropdownMenu(
 
 @Composable
 internal fun glassDropdownColors(): DropdownColors {
-    if (LocalAppUiStyle.current == AppUiStyle.ONE) {
-        val palette = rememberActiveOneUiPalette()
-        return DropdownDefaults.dropdownColors(
-            contentColor = Color(palette.text),
-            summaryColor = Color(palette.subText),
-            containerColor = Color.Transparent,
-            selectedContentColor = Color(palette.accentDeep),
-            selectedSummaryColor = Color(palette.accentDeep),
-            selectedContainerColor = Color.Transparent,
-            selectedIndicatorColor = Color(palette.accentDeep),
-        )
-    }
     return DropdownDefaults.dropdownColors(
         containerColor = Color.Transparent,
         selectedContainerColor = Color.Transparent,

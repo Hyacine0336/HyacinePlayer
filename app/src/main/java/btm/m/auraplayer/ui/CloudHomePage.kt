@@ -646,13 +646,11 @@ private fun ListeningReportCapsuleButton(
             customTheme.cardContainer
         }
         LocalAppUiStyle.current == AppUiStyle.MATERIAL -> rememberActiveExpressiveScheme().secondaryContainer
-        LocalAppUiStyle.current == AppUiStyle.ONE -> Color(rememberActiveOneUiPalette().chip)
         else -> accent.copy(alpha = if (dark) 0.18f else 0.12f)
     }
     val pillFg = when {
         customTheme != null -> customTheme.accent
         LocalAppUiStyle.current == AppUiStyle.MATERIAL -> rememberActiveExpressiveScheme().onSecondaryContainer
-        LocalAppUiStyle.current == AppUiStyle.ONE -> Color(rememberActiveOneUiPalette().onChip)
         else -> accent
     }
     Row(
@@ -688,19 +686,6 @@ private fun CloudHomeHeader(
     trailing: (@Composable () -> Unit)? = null,
     onClick: () -> Unit = {},
 ) {
-    if (LocalAppUiStyle.current == AppUiStyle.ONE) {
-        val palette = rememberActiveOneUiPalette()
-        Row(
-            Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp).clip(RoundedCornerShape(14.dp)).clickable(enabled = arrow, onClick = onClick).padding(vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(title, Modifier.weight(1f), color = Color(palette.text), fontSize = 19.sp, fontWeight = FontWeight.Bold)
-            trailing?.invoke()
-            if (arrow) Image(MiuixIcons.Symbol.ChevronForward.toImageVector(), null, Modifier.size(20.dp), colorFilter = ColorFilter.tint(accentOverride ?: Color(palette.accentDeep)))
-        }
-        return
-    }
     if (LocalAppUiStyle.current == AppUiStyle.MATERIAL) {
         val scheme = rememberActiveExpressiveScheme()
         Row(

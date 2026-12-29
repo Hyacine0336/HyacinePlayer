@@ -454,7 +454,7 @@ private fun BatchQualityOptionRow(
     position: SheetItemPosition,
     onClick: () -> Unit,
 ) {
-    if (expressive != null || LocalAppUiStyle.current == AppUiStyle.ONE) {
+    if (expressive != null) {
         SheetActionRow(
             icon = MiuixIcons.Symbol.Download.toImageVector(),
             title = title,

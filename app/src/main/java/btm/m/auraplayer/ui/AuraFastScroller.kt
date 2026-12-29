@@ -93,20 +93,6 @@ private data class FastScrollerPalette(
 
 @Composable
 private fun rememberFastScrollerPalette(): FastScrollerPalette = when (LocalAppUiStyle.current) {
-    AppUiStyle.ONE -> {
-        val palette = rememberActiveOneUiPalette()
-        FastScrollerPalette(
-            accent = Color(palette.accentDeep),
-            onAccent = Color(palette.onAccent),
-            thumbIdle = Color(palette.subText).copy(alpha = 0.44f),
-            trackRail = Color(palette.subText).copy(alpha = 0.14f),
-            trackTick = Color(palette.subText).copy(alpha = 0.34f),
-            bubbleSurface = Color(palette.card),
-            bubbleBorder = Color(palette.divider).copy(alpha = 0.65f),
-            bubbleTitle = Color(palette.text),
-            bubbleSubtitle = Color(palette.subText),
-        )
-    }
     AppUiStyle.MATERIAL -> {
         val scheme = rememberActiveExpressiveScheme()
         FastScrollerPalette(

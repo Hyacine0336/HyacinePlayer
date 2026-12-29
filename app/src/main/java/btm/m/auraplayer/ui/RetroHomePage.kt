@@ -216,9 +216,7 @@ internal fun HomePage(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     val uiStyle = LocalAppUiStyle.current
                     val scheme = if (uiStyle == AppUiStyle.MATERIAL) rememberActiveExpressiveScheme() else null
-                    val onePalette = if (uiStyle == AppUiStyle.ONE) rememberActiveOneUiPalette() else null
                     val tileCorner = when (uiStyle) {
-                        AppUiStyle.ONE -> 26.dp
                         AppUiStyle.MATERIAL -> 22.dp
                         AppUiStyle.HYPER -> 16.dp
                     }
@@ -228,13 +226,11 @@ internal fun HomePage(
                         } else {
                             activeHomeTheme.cardContainer
                         }
-                        uiStyle == AppUiStyle.ONE -> Color(onePalette!!.chip)
                         uiStyle == AppUiStyle.MATERIAL -> scheme!!.primaryContainer
                         else -> MiuixTheme.colorScheme.primary.copy(alpha = .12f)
                     }
                     val tileFg = when {
                         activeHomeTheme != null -> activeHomeTheme.accent
-                        uiStyle == AppUiStyle.ONE -> Color(onePalette!!.onChip)
                         uiStyle == AppUiStyle.MATERIAL -> scheme!!.onPrimaryContainer
                         else -> MiuixTheme.colorScheme.primary
                     }
@@ -1253,35 +1249,6 @@ private fun HomeAction(
         }
         return
     }
-    if (LocalAppUiStyle.current == AppUiStyle.ONE) {
-        val palette = rememberActiveOneUiPalette()
-        Row(
-            modifier = modifier
-                .heightIn(min = 58.dp)
-                .clip(RoundedCornerShape(24.dp))
-                .background(Color(palette.card))
-                .clickable(onClick = onClick)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(Color(palette.chip)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Image(icon, null, Modifier.size(20.dp), colorFilter = ColorFilter.tint(Color(palette.onChip)))
-            }
-            Text(
-                text = title,
-                color = Color(palette.text),
-                fontSize = 14.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = 10.dp),
-            )
-        }
-        return
-    }
     if (LocalAppUiStyle.current == AppUiStyle.MATERIAL) {
         val scheme = rememberActiveExpressiveScheme()
         Row(
@@ -1349,17 +1316,6 @@ private fun LazyListScope.homeCollections(
 
 @Composable
 private fun HomeSectionHeader(title: String, onClick: () -> Unit) {
-    if (LocalAppUiStyle.current == AppUiStyle.ONE) {
-        val palette = rememberActiveOneUiPalette()
-        Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(vertical = 14.dp, horizontal = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(title, Modifier.weight(1f), color = Color(palette.text), fontSize = 19.sp, fontWeight = FontWeight.Bold)
-            Image(MiuixIcons.Symbol.ChevronForward.toImageVector(), null, Modifier.size(20.dp), colorFilter = ColorFilter.tint(Color(palette.accentDeep)))
-        }
-        return
-    }
     if (LocalAppUiStyle.current == AppUiStyle.MATERIAL) {
         val scheme = rememberActiveExpressiveScheme()
         Row(

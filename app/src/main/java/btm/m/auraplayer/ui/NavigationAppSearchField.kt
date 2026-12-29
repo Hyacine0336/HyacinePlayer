@@ -65,16 +65,14 @@ internal fun NavigationAppSearchField(
     val backdrop = surfaceBackdrop ?: LocalToolbarBackdrop.current
     val uiStyle = LocalAppUiStyle.current
     val advancedMaterial = LocalAdvancedMaterialEnabled.current
-    // Search keeps one material family even when the rest of the app uses Material/One UI.
+    // Search keeps one material family even when the rest of the app uses Material.
     val solidSurface = !advancedMaterial || !isRuntimeShaderSupported()
     val colorStyle = LocalAppInterfaceStyle.current == AppInterfaceStyle.COLOR
     val shape = remember { Capsule(RoundedCornerStyle.Continuous) }
     val surface = MiuixTheme.colorScheme.surfaceContainer
     val light = surface.luminance() > .5f
     val glassAvailable = !solidSurface && backdrop != null
-    val tint = if (uiStyle == AppUiStyle.ONE) {
-        Color(rememberActiveOneUiPalette().cardAlt)
-    } else if (uiStyle == AppUiStyle.MATERIAL) {
+    val tint = if (uiStyle == AppUiStyle.MATERIAL) {
         MiuixTheme.colorScheme.surfaceContainerHigh
     } else if (!advancedMaterial) {
         if (light) Color(0xFFF5F5F5) else Color(0xFF242424)

@@ -228,14 +228,12 @@ internal fun Modifier.playerDockGlassSurface(
     menuTint: Color,
     activeInk: Color,
     expressive: PlayerExpressiveColors?,
-    oneUi: PlayerOneUiColors?,
     lensWidth: Dp = 24.dp,
     lensEdge: Dp = 38.dp,
     blurRadius: Dp = 10.dp,
 ): Modifier {
     val isLightDock = menuTint.luminance() >= 0.5f
     val dockSurfaceTint = when {
-        oneUi != null -> oneUi.card.copy(alpha = 0.68f)
         expressive != null -> expressive.surfaceContainer.copy(alpha = 0.68f)
         else -> menuTint.copy(alpha = if (isLightDock) 0.52f else 0.26f)
     }
@@ -252,7 +250,7 @@ internal fun Modifier.playerDockGlassSurface(
             onDrawSurface = { drawRect(dockSurfaceTint) },
         )
     } else {
-        val solidTint = oneUi?.card ?: expressive?.surfaceContainer ?: menuTint
+        val solidTint = expressive?.surfaceContainer ?: menuTint
         this
             .playerMenuMaterial(miuixBackdrop, solidTint, cornerRadius)
             .border(0.75.dp, activeInk.copy(alpha = 0.12f), shape)
@@ -273,7 +271,6 @@ internal fun PlayerQueueCounterBadge(
     miuixBackdrop: top.yukonga.miuix.kmp.blur.Backdrop,
     menuTint: Color,
     expressive: PlayerExpressiveColors?,
-    oneUi: PlayerOneUiColors?,
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
 ) {
@@ -283,15 +280,10 @@ internal fun PlayerQueueCounterBadge(
         expressive != null -> Modifier
             .clip(pillShape)
             .background(expressive.secondaryContainer)
-        oneUi != null -> Modifier
-            .clip(pillShape)
-            .background(oneUi.cardAlt)
-            .border(0.75.dp, oneUi.divider, pillShape)
         else -> Modifier.playerMenuMaterial(miuixBackdrop, menuTint, 50.dp)
     }
     val textColor = when {
         expressive != null -> expressive.onSecondaryContainer
-        oneUi != null -> oneUi.text
         else -> if (menuTint.luminance() >= 0.5f) Color(0xFF1A1A1E) else Color.White
     }
     val badgeClickModifier = if (onClick != null) {
@@ -399,7 +391,6 @@ internal fun PlayerTrackMetadataBlock(
 internal fun PlayerTransportRow(
     model: AuraViewModel,
     expressive: PlayerExpressiveColors?,
-    oneUi: PlayerOneUiColors?,
     activeInk: Color,
     scale: Float,
     spacing: Dp,
@@ -444,32 +435,6 @@ internal fun PlayerTransportRow(
                     onClick = model::next,
                 )
             }
-            oneUi != null -> {
-                OneUiPlayerTransportButton(
-                    icon = R.drawable.ic_player_previous,
-                    label = tr("previous_track", "上一首"),
-                    colors = oneUi,
-                    touchSize = 50.dp * scale,
-                    iconSize = 30.dp * scale * PlayerIconScale,
-                    onClick = model::previous,
-                )
-                OneUiPlayerPlayPauseButton(
-                    playing = model.playbackRequested,
-                    label = if (model.playbackRequested) tr("pause", "暂停") else tr("play", "播放"),
-                    colors = oneUi,
-                    touchSize = 60.dp * scale,
-                    iconSize = 38.dp * scale * PlayerIconScale,
-                    onClick = model::togglePlayback,
-                )
-                OneUiPlayerTransportButton(
-                    icon = R.drawable.ic_player_next,
-                    label = tr("next_track", "下一首"),
-                    colors = oneUi,
-                    touchSize = 50.dp * scale,
-                    iconSize = 30.dp * scale * PlayerIconScale,
-                    onClick = model::next,
-                )
-            }
             else -> {
                 PlayerButton(
                     icon = R.drawable.ic_player_previous,
@@ -507,7 +472,6 @@ internal fun PlayerActionRow(
     lyricsOpen: Boolean,
     queueOpen: Boolean,
     expressive: PlayerExpressiveColors?,
-    oneUi: PlayerOneUiColors?,
     activeInk: Color,
     bottomTouch: Dp,
     bottomIcon: Dp,
@@ -583,48 +547,6 @@ internal fun PlayerActionRow(
                     )
                 }
             }
-            oneUi != null -> {
-                Box(Modifier.semantics { selected = lyricsOpen }) {
-                    OneUiPlayerBottomButton(
-                        icon = if (lyricsOpen) R.drawable.ic_player_lyrics_on else R.drawable.ic_player_lyrics,
-                        label = tr("lyrics", "歌词"),
-                        selected = lyricsOpen,
-                        colors = oneUi,
-                        touchSize = bottomTouch,
-                        iconSize = bottomIcon * PlayerIconScale,
-                        onClick = onLyrics,
-                    )
-                }
-                OneUiPlayerBottomButton(
-                    icon = modeIcon,
-                    label = modeDescription,
-                    selected = false,
-                    colors = oneUi,
-                    touchSize = bottomTouch,
-                    iconSize = bottomIcon * PlayerIconScale,
-                    onClick = model::cyclePlaybackMode,
-                )
-                OneUiPlayerBottomButton(
-                    icon = if (favorite) R.drawable.ic_player_favorite_on else R.drawable.ic_player_favorite,
-                    label = if (favorite) tr("unfavorite", "取消收藏") else tr("favorite", "收藏"),
-                    selected = favorite,
-                    colors = oneUi,
-                    touchSize = bottomTouch,
-                    iconSize = bottomIcon * PlayerIconScale,
-                    onClick = { model.toggleFavorite(song) },
-                )
-                Box(Modifier.semantics { selected = queueOpen }) {
-                    OneUiPlayerBottomButton(
-                        icon = if (queueOpen) R.drawable.ic_player_queue_on else R.drawable.ic_player_queue,
-                        label = tr("play_queue", "播放队列"),
-                        selected = queueOpen,
-                        colors = oneUi,
-                        touchSize = bottomTouch,
-                        iconSize = bottomIcon * PlayerIconScale,
-                        onClick = onQueue,
-                    )
-                }
-            }
             else -> {
                 Box(Modifier.size(bottomTouch).semantics { selected = lyricsOpen }) {
                     PlayerButton(
@@ -694,7 +616,6 @@ internal fun resolveCoverThemeDockLayout(
     showCardContainer: Boolean,
     glowProgress: GlowProgressStyle,
     hasExpressive: Boolean,
-    hasOneUi: Boolean,
     playing: Boolean,
 ): CoverThemeDockLayout {
     val sliderHeight = when (glowProgress) {
@@ -707,10 +628,10 @@ internal fun resolveCoverThemeDockLayout(
     if (!isLandscape) {
         val tScale = if (dockCompact) 0.86f else 0.94f
         val tSpacing = 12.dp
-        val tWidth = when {
-            hasExpressive -> (if (playing) 182.dp else 166.dp) * tScale + tSpacing * 2
-            hasOneUi -> 160.dp * tScale + tSpacing * 2
-            else -> 166.dp * tScale + tSpacing * 2
+        val tWidth = if (hasExpressive) {
+            (if (playing) 182.dp else 166.dp) * tScale + tSpacing * 2
+        } else {
+            166.dp * tScale + tSpacing * 2
         }
         val actionH = if (dockCompact) 42.dp else 46.dp
         return CoverThemeDockLayout(
@@ -744,16 +665,12 @@ internal fun resolveCoverThemeDockLayout(
 
     val tScale = if (dockCompact) 0.78f else 0.88f
     val tSpacing = if (dockCompact) 6.dp else 10.dp
-    val tWidth = when {
-        hasExpressive -> (if (playing) 182.dp else 166.dp) * tScale + tSpacing * 2
-        hasOneUi -> 160.dp * tScale + tSpacing * 2
-        else -> 166.dp * tScale + tSpacing * 2
+    val tWidth = if (hasExpressive) {
+        (if (playing) 182.dp else 166.dp) * tScale + tSpacing * 2
+    } else {
+        166.dp * tScale + tSpacing * 2
     }
-    val tHeight = when {
-        hasExpressive -> 58.dp * tScale
-        hasOneUi -> 60.dp * tScale
-        else -> 62.dp * tScale
-    }
+    val tHeight = if (hasExpressive) 58.dp * tScale else 62.dp * tScale
     val bottomTouch = if (dockCompact) 38.dp else 44.dp
     return CoverThemeDockLayout(
         horizontalPad = when {
@@ -791,7 +708,6 @@ internal data class CoverThemeStageParams(
     val appearance: NowPlayingConfig,
     val coverPalette: CorePalettes,
     val expressive: PlayerExpressiveColors?,
-    val oneUi: PlayerOneUiColors?,
     val backdrop: Backdrop,
     val miuixBackdrop: top.yukonga.miuix.kmp.blur.Backdrop,
     val menuTint: Color,
@@ -842,7 +758,6 @@ internal fun PlayerCoverThemeControlDock(
     val appearance = params.appearance
     val coverPalette = params.coverPalette
     val expressive = params.expressive
-    val oneUi = params.oneUi
     val backdrop = params.backdrop
     val miuixBackdrop = params.miuixBackdrop
     val menuTint = params.menuTint
@@ -869,7 +784,6 @@ internal fun PlayerCoverThemeControlDock(
                 menuTint = menuTint,
                 activeInk = activeInk,
                 expressive = expressive,
-                oneUi = oneUi,
             )
             .clip(dockShape)
     } else {
@@ -882,7 +796,6 @@ internal fun PlayerCoverThemeControlDock(
         showCardContainer = showCardContainer,
         glowProgress = appearance.glowProgress,
         hasExpressive = expressive != null,
-        hasOneUi = oneUi != null,
         playing = model.playbackRequested,
     )
 
@@ -913,7 +826,6 @@ internal fun PlayerCoverThemeControlDock(
                 appearance = appearance,
                 coverPalette = coverPalette,
                 expressive = expressive,
-                oneUi = oneUi,
                 backdrop = backdrop,
                 active = active && interactive,
                 queueOpen = queueOpen,
@@ -927,7 +839,6 @@ internal fun PlayerCoverThemeControlDock(
             PlayerTransportRow(
                 model = model,
                 expressive = expressive,
-                oneUi = oneUi,
                 activeInk = activeInk,
                 scale = layout.transportScale,
                 spacing = layout.transportSpacing,
@@ -939,7 +850,6 @@ internal fun PlayerCoverThemeControlDock(
             if (includeVolume) {
                 PlayerVolumeSection(
                     expressive = expressive,
-                    oneUi = oneUi,
                     height = layout.volumeHeight,
                 )
             }
@@ -949,7 +859,6 @@ internal fun PlayerCoverThemeControlDock(
                 lyricsOpen = lyricsOpen,
                 queueOpen = queueOpen,
                 expressive = expressive,
-                oneUi = oneUi,
                 activeInk = activeInk,
                 bottomTouch = layout.bottomTouch,
                 bottomIcon = layout.bottomIcon,
@@ -982,7 +891,6 @@ internal fun PlayerCoverThemeControlDock(
                 appearance = appearance,
                 coverPalette = coverPalette,
                 expressive = expressive,
-                oneUi = oneUi,
                 backdrop = backdrop,
                 active = active && interactive,
                 queueOpen = queueOpen,
@@ -999,7 +907,6 @@ internal fun PlayerCoverThemeControlDock(
                 lyricsOpen = lyricsOpen,
                 queueOpen = queueOpen,
                 expressive = expressive,
-                oneUi = oneUi,
                 activeInk = activeInk,
                 bottomTouch = layout.bottomTouch,
                 bottomIcon = layout.bottomIcon,
@@ -1032,7 +939,6 @@ internal fun PlayerCoverThemeControlDock(
             PlayerTransportRow(
                 model = model,
                 expressive = expressive,
-                oneUi = oneUi,
                 activeInk = activeInk,
                 scale = layout.transportScale,
                 spacing = layout.transportSpacing,
@@ -1051,7 +957,6 @@ internal fun PlayerCoverflowStage(
     val appearance = params.appearance
     val coverPalette = params.coverPalette
     val expressive = params.expressive
-    val oneUi = params.oneUi
     val backdrop = params.backdrop
     val miuixBackdrop = params.miuixBackdrop
     val menuTint = params.menuTint
@@ -1177,8 +1082,8 @@ internal fun PlayerCoverflowStage(
             }
     }
 
-    val glowColor = remember(coverPalette, expressive, oneUi) {
-        oneUi?.accent ?: expressive?.primary ?: vibrantCoverGlowColor(coverPalette)
+    val glowColor = remember(coverPalette, expressive) {
+        expressive?.primary ?: vibrantCoverGlowColor(coverPalette)
     }
     val cornerRadius = (metrics.cardSize * 0.088f).coerceIn(16.dp, 26.dp)
     val cardShape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
@@ -1200,7 +1105,6 @@ internal fun PlayerCoverflowStage(
             miuixBackdrop = miuixBackdrop,
             menuTint = menuTint,
             expressive = expressive,
-            oneUi = oneUi,
             onClick = params.onCoverflowExit,
             modifier = Modifier
                 .align(Alignment.TopStart)

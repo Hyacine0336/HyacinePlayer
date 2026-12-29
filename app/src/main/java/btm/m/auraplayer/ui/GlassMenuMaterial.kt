@@ -40,19 +40,13 @@ internal fun Modifier.glassMenuSurface(backdrop: Backdrop?, shape: Shape): Modif
             .background(container, shape)
             .border(BorderStroke(0.5.dp, scheme.outlineVariant.copy(alpha = if (scheme.dark) .28f else .18f)), shape)
     }
-    val isOne = uiStyle == AppUiStyle.ONE
-    val onePalette = if (isOne) rememberActiveOneUiPalette() else null
     val surface = MiuixTheme.colorScheme.surfaceContainer
-    val light = if (onePalette != null) !onePalette.dark else surface.luminance() > .5f
-    val tint = if (onePalette != null) {
-        Color(onePalette.card).copy(alpha = .82f)
-    } else {
-        (if (light) Color(0xFFF8F8F8) else surface).copy(alpha = .80f)
-    }
-    val blurRadius = if (isOne) 14.dp else 4.dp
-    val lensHeight = if (isOne) 8.dp else 10.dp
-    val lensAmount = if (isOne) 4.dp else 28.dp
-    val chromatic = !isOne
+    val light = surface.luminance() > .5f
+    val tint = (if (light) Color(0xFFF8F8F8) else surface).copy(alpha = .80f)
+    val blurRadius = 4.dp
+    val lensHeight = 10.dp
+    val lensAmount = 28.dp
+    val chromatic = true
     val highlightAlpha = .70f
     val advancedMaterial = LocalAdvancedMaterialEnabled.current && top.yukonga.miuix.kmp.material.isRuntimeShaderSupported()
     if (!advancedMaterial) {

@@ -152,9 +152,6 @@ fun RearPlayerScreen(
     val expressiveColors = if (resolvedAppearance.theme == PlayerTheme.MATERIAL) {
         rememberPlayerExpressiveColors(seed, effectiveDark, useOklab = colorStyle.isOklab, paletteIndex = colorStyle.palette)
     } else null
-    val oneUiColors = if (resolvedAppearance.theme == PlayerTheme.ONE) {
-        rememberPlayerOneUiColors(seed, effectiveDark, useOklab = colorStyle.isOklab, paletteIndex = colorStyle.palette)
-    } else null
     val oklabAmbient = remember(colorStyle, seed, effectiveDark) {
         if (colorStyle.isOklab) btm.m.auraplayer.ui.OklabThemeEngine.generatePlayerAmbient(seed, effectiveDark, colorStyle.palette) else null
     }
@@ -199,7 +196,6 @@ fun RearPlayerScreen(
     val baseInk = when {
         isAodMode -> Color.White
         resolvedAppearance.theme == PlayerTheme.MATERIAL && expressiveColors != null -> expressiveColors.onSurface
-        resolvedAppearance.theme == PlayerTheme.ONE && oneUiColors != null -> oneUiColors.text
         oklabAmbient != null -> oklabAmbient.activeInk
         isLightPalette -> Color(palette.neutral.tone(10))
         else -> Color.White
@@ -207,7 +203,6 @@ fun RearPlayerScreen(
     val baseSubInk = when {
         isAodMode -> Color.White.copy(alpha = 0.72f)
         resolvedAppearance.theme == PlayerTheme.MATERIAL && expressiveColors != null -> expressiveColors.onSurfaceVariant
-        resolvedAppearance.theme == PlayerTheme.ONE && oneUiColors != null -> oneUiColors.subText
         oklabAmbient != null -> oklabAmbient.secondaryInk
         isLightPalette -> Color(palette.neutral.tone(32)).copy(alpha = 0.86f)
         else -> Color.White.copy(alpha = 0.72f)
@@ -231,7 +226,6 @@ fun RearPlayerScreen(
     }
     val exitUiStyle = when (resolvedAppearance.theme) {
         PlayerTheme.MATERIAL -> AppUiStyle.MATERIAL
-        PlayerTheme.ONE -> AppUiStyle.ONE
         else -> AppUiStyle.HYPER
     }
 
@@ -262,7 +256,6 @@ fun RearPlayerScreen(
                         playing = model.playing,
                         visible = bgAlpha > 0.005f,
                         expressive = expressiveColors,
-                        oneUi = oneUiColors,
                         isDark = effectiveDark,
                         useOklab = colorStyle.isOklab,
                         oklabPaletteIndex = colorStyle.palette,
@@ -417,25 +410,6 @@ fun RearPlayerScreen(
                                 onCancelled = { scrubbing = false },
                             )
                         }
-                        resolvedAppearance.theme == PlayerTheme.ONE && oneUiColors != null -> {
-                            OneUiPlayerProgressSlider(
-                                value = progressFraction,
-                                label = tr("seek_position", "播放进度"),
-                                colors = oneUiColors,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(sliderHeight),
-                                onChange = {
-                                    scrubbing = true
-                                    scrubFraction = it
-                                },
-                                onFinished = {
-                                    model.seekTo((scrubFraction * safeDuration).toLong())
-                                    scrubbing = false
-                                },
-                                onCancelled = { scrubbing = false },
-                            )
-                        }
                         else -> {
                             RearPillSlider(
                                 value = progressFraction,
@@ -518,38 +492,6 @@ fun RearPlayerScreen(
                                         contentColor = expressiveColors.iconInk,
                                         width = touchSize,
                                         height = touchSize,
-                                        iconSize = iconSize,
-                                        onClick = model::next,
-                                    )
-                                }
-                            }
-                            resolvedAppearance.theme == PlayerTheme.ONE && oneUiColors != null -> {
-                                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                                    OneUiPlayerTransportButton(
-                                        icon = R.drawable.ic_player_previous,
-                                        label = tr("previous_track", "上一首"),
-                                        colors = oneUiColors,
-                                        touchSize = touchSize,
-                                        iconSize = iconSize,
-                                        onClick = model::previous,
-                                    )
-                                }
-                                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                                    OneUiPlayerPlayPauseButton(
-                                        playing = activePlaying,
-                                        label = tr("play_pause", "播放/暂停"),
-                                        colors = oneUiColors,
-                                        touchSize = touchSize + 2.dp,
-                                        iconSize = iconSize + 3.dp,
-                                        onClick = model::togglePlayback,
-                                    )
-                                }
-                                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                                    OneUiPlayerTransportButton(
-                                        icon = R.drawable.ic_player_next,
-                                        label = tr("next_track", "下一首"),
-                                        colors = oneUiColors,
-                                        touchSize = touchSize,
                                         iconSize = iconSize,
                                         onClick = model::next,
                                     )
@@ -639,41 +581,6 @@ fun RearPlayerScreen(
                                         label = modeLabel,
                                         selected = false,
                                         colors = expressiveColors,
-                                        touchSize = auxTouchSize,
-                                        iconSize = auxIconSize,
-                                        onClick = model::cyclePlaybackMode,
-                                    )
-                                }
-                            }
-                            resolvedAppearance.theme == PlayerTheme.ONE && oneUiColors != null -> {
-                                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                                    OneUiPlayerBottomButton(
-                                        icon = lyricsIcon,
-                                        label = lyricsLabel,
-                                        selected = rearLyricsMode,
-                                        colors = oneUiColors,
-                                        touchSize = auxTouchSize,
-                                        iconSize = auxIconSize,
-                                        onClick = { rearLyricsMode = !rearLyricsMode },
-                                    )
-                                }
-                                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                                    OneUiPlayerBottomButton(
-                                        icon = favIcon,
-                                        label = favLabel,
-                                        selected = favorite,
-                                        colors = oneUiColors,
-                                        touchSize = auxTouchSize,
-                                        iconSize = auxIconSize,
-                                        onClick = { model.toggleFavorite(song) },
-                                    )
-                                }
-                                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                                    OneUiPlayerBottomButton(
-                                        icon = modeIcon,
-                                        label = modeLabel,
-                                        selected = false,
-                                        colors = oneUiColors,
                                         touchSize = auxTouchSize,
                                         iconSize = auxIconSize,
                                         onClick = model::cyclePlaybackMode,

@@ -121,12 +121,8 @@ dependencies {
     implementation("top.yukonga.miuix.kmp:miuix-blur-android:$miuixVersion")
     implementation("top.yukonga.miuix.kmp:miuix-material-android:$miuixVersion")
     implementation("top.yukonga.miuix.kmp:miuix-glass-android:$miuixVersion")
-    implementation("io.github.itoseo:coui:17.0.0")
     implementation("io.github.kyant0:backdrop:2.0.0")
     implementation("com.github.HaoZai000.SoftGlass:softglass:0.1.7")
-    implementation("io.github.feice11:mochi-compose:0.3.0") {
-        exclude(group = "io.github.kyant0", module = "backdrop")
-    }
     implementation("io.github.kyant0:shapes:1.2.0")
     implementation("org.jetbrains.compose.ui:ui:1.13.0-rc01")
     implementation("org.jetbrains.compose.foundation:foundation:1.13.0-rc01")

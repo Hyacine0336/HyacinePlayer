@@ -85,10 +85,9 @@ internal fun PlayerActionsSheet(
     val titleColors = BasicComponentColors(foreground, foreground.copy(alpha = .35f))
     val summaryColors = BasicComponentColors(foreground.copy(alpha = .68f), foreground.copy(alpha = .3f))
     @Composable fun leading(icon: ImageVector) { Image(icon, null, Modifier.padding(end = 14.dp).size(24.dp), colorFilter = ColorFilter.tint(foreground)) }
-    val isOneUi = effectiveExpressive == null && LocalAppUiStyle.current == AppUiStyle.ONE
     @Composable fun action(icon: ImageVector, title: String, summary: String? = null, enabled: Boolean = true,
                             position: SheetItemPosition = SheetItemPosition.SINGLE, click: () -> Unit) {
-        if (effectiveExpressive != null || isOneUi) {
+        if (effectiveExpressive != null) {
             SheetActionRow(icon, title, summary, enabled, expressive = effectiveExpressive, position = position, onClick = click)
         } else {
             ArrowPreference(title, summary = summary, titleColor = titleColors, summaryColor = summaryColors,
@@ -96,10 +95,10 @@ internal fun PlayerActionsSheet(
         }
     }
     @Composable fun divider() {
-        when {
-            isOneUi -> HorizontalDivider(Modifier.padding(horizontal = 20.dp, vertical = 5.dp), thickness = 0.75.dp, color = Color(rememberActiveOneUiPalette().divider))
-            effectiveExpressive == null -> HorizontalDivider(Modifier.padding(horizontal = 20.dp, vertical = 5.dp), color = foreground.copy(alpha = .13f))
-            else -> Spacer(Modifier.height(10.dp))
+        if (effectiveExpressive == null) {
+            HorizontalDivider(Modifier.padding(horizontal = 20.dp, vertical = 5.dp), color = foreground.copy(alpha = .13f))
+        } else {
+            Spacer(Modifier.height(10.dp))
         }
     }
     val sheetModifier = if (effectiveExpressive != null) {

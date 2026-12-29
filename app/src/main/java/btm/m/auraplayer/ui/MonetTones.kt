@@ -2,7 +2,7 @@
  * Derived from OneUI_Kit (https://github.com/...) - MIT License
  * Copyright (c) 2026 The One UI Kit Authors
  */
-package dev.pascal.oneuikit
+package btm.m.auraplayer.ui
 
 import android.content.Context
 import kotlin.math.atan2
@@ -11,17 +11,6 @@ import kotlin.math.hypot
 import kotlin.math.pow
 import kotlin.math.sin
 
-/**
- * One UI 语义色生成。
- *
- * 强调色取自 `Settings.Secure` 中 `theme_customization_overlay_packages` 的
- * `android.theme.customization.accent_color`，该值与系统设置中开关、滑杆的颜色一致。
- *
- * 中性表面色不读取 `system_neutral*` 色位。三星中性色的编号方向与 AOSP 相反
- * （`neutral1_10` 接近白色），按 AOSP 惯例取色会得到整体偏白的表面。本类改为使用
- * 种子色色相与显式 CIELAB 明度生成表面色，明度参数依据系统设置的实测值标定。
- * 生成规则参见 `docs/palette.md`。
- */
 class MonetTones(
     val background: Int,
     val card: Int,
@@ -30,7 +19,6 @@ class MonetTones(
     val subText: Int,
     val divider: Int,
     val accent: Int,
-    /** 强调色深调，用于浅色模式下的文字与实心按钮，保证与白色文字的对比度。 */
     val accentDeep: Int,
     val onAccent: Int,
     val chip: Int,
@@ -40,22 +28,12 @@ class MonetTones(
     val segmentThumb: Int,
 ) {
     companion object {
-
-        /** 非三星设备（Android 12 及以上）的取色入口：AOSP Monet 强调色。 */
         private fun aospSeed(context: Context): Int {
             val id = context.resources.getIdentifier("system_accent1_500", "color", "android")
             if (id == 0) return 0
             return runCatching { context.getColor(id) }.getOrDefault(0)
         }
 
-        /**
-         * 读取种子色。取值优先级：
-         * 1. 三星调色板的 `accent_color`；
-         * 2. AOSP Monet 的 `system_accent1_500`；
-         * 3. 0，表示取色链路全部失败，由调用方使用固定配色。
-         *
-         * 解析异常统一进入回落链，不抛出异常。
-         */
         fun seedOf(context: Context): Int {
             val raw = rawSetting(context) ?: return aospSeed(context)
             val hex = runCatching {
@@ -73,7 +51,6 @@ class MonetTones(
             }.getOrDefault(aospSeed(context))
         }
 
-        /** 返回原始 JSON 字符串；其中 `_applied_timestamp` 可用于判断调色板是否变更。 */
         fun rawSetting(context: Context): String? = runCatching {
             android.provider.Settings.Secure.getString(
                 context.contentResolver,
@@ -86,8 +63,6 @@ class MonetTones(
         private fun blue(c: Int): Int = c and 0xFF
         private fun rgb(r: Int, g: Int, b: Int): Int =
             (0xFF shl 24) or ((r and 0xFF) shl 16) or ((g and 0xFF) shl 8) or (b and 0xFF)
-
-        // CIELAB 色空间转换
 
         private fun toLinear(v: Int): Double {
             val s = v / 255.0
@@ -107,7 +82,6 @@ class MonetTones(
             return if (t3 > 0.008856) t3 else (t - 16.0 / 116.0) / 7.787
         }
 
-        /** 种子色的 LAB 色相角（弧度），用于生成带少量色调的中性色。 */
         private fun hueOf(color: Int): Double {
             val r = toLinear(red(color))
             val g = toLinear(green(color))
@@ -120,7 +94,6 @@ class MonetTones(
             return atan2(bb, a)
         }
 
-        /** 种子色的彩度 C*，用于判断其是否适合直接作为强调色。 */
         private fun chromaOf(color: Int): Double {
             val r = toLinear(red(color))
             val g = toLinear(green(color))
@@ -133,7 +106,6 @@ class MonetTones(
             return hypot(a, bb)
         }
 
-        /** 将 LAB 分量转换为不透明 ARGB 颜色。 */
         private fun labToColor(l: Double, a: Double, b: Double): Int {
             val fy = (l + 16.0) / 116.0
             val fx = fy + a / 500.0
@@ -151,14 +123,12 @@ class MonetTones(
             )
         }
 
-        /** 以指定明度与彩度沿种子色相生成颜色；彩度较低时得到带少量色调的中性色。 */
         private fun tone(seed: Int, lightness: Double, chroma: Double): Int {
             val h = hueOf(seed)
             val c = chroma.coerceAtLeast(0.0)
             return labToColor(lightness, c * cos(h), c * sin(h))
         }
 
-        /** 按 [ratio] 混合两个颜色；仅作为通用工具，不参与语义色板生成。 */
         fun mix(base: Int, over: Int, ratio: Float): Int {
             val f = ratio.coerceIn(0f, 1f)
             fun channel(a: Int, b: Int) = (a + (b - a) * f).toInt().coerceIn(0, 255)
@@ -169,19 +139,14 @@ class MonetTones(
             )
         }
 
-        /** 按 Rec.709 权值计算相对亮度，取值区间 0 至 1。 */
         fun luma(color: Int): Double =
             0.2126 * red(color) / 255.0 +
                 0.7152 * green(color) / 255.0 +
                 0.0722 * blue(color) / 255.0
 
-        /**
-         * 依据显式传入的种子色生成指定深浅模式的 One UI 语义色板。
-         */
         fun fromSeed(seed: Int, dark: Boolean): MonetTones {
             val seedChroma = chromaOf(seed)
             return if (dark) {
-                // 深色模式：页面底接近纯黑（系统实测 #010101），卡片提升至 L*12 并保留少量色调
                 val card = tone(seed, 12.0, 3.0)
                 val accentDeep = if (luma(seed) < 0.45) {
                     tone(seed, 72.0, seedChroma.coerceAtMost(28.0))
@@ -205,7 +170,6 @@ class MonetTones(
                     segmentThumb = tone(seed, 29.0, 2.6),
                 )
             } else {
-                // 浅色模式：实测页面底 #F4F0EF、卡片 #FCFCFC、开启态开关 #D2A07B（种子原值）
                 val accentDeep = tone(seed, 40.0, seedChroma.coerceIn(14.0, 22.0))
                 MonetTones(
                     background = tone(seed, 95.6, 1.4),
@@ -226,11 +190,6 @@ class MonetTones(
             }
         }
 
-        /**
-         * 依据当前系统种子色生成指定深浅模式的语义色板。
-         *
-         * @return 语义色集合；取色链路全部失败时返回 `null`，由调用方使用固定配色。
-         */
         fun from(context: Context, dark: Boolean): MonetTones? {
             val seed = seedOf(context)
             if (seed == 0) return null

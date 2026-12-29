@@ -82,7 +82,6 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.size.Precision
 import coil3.toBitmap
-import com.itos.coui.search.CouiSearchBarDefaults
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
@@ -139,6 +138,15 @@ private val AuraMyTabIcon: ImageVector by lazy {
 // Slightly tighter than the mini player's 13.dp artwork corners.
 internal val ListArtworkCornerRadius = 11.dp
 internal val LocalFastScrolling = compositionLocalOf { false }
+
+private object PlaylistSearchBarDefaults {
+    val height = 52.dp
+    val horizontalMargin = 16.dp
+    val surfaceHeight = 40.dp
+    val iconSize = 20.dp
+    val cancelGap = 12.dp
+    val cancelPadding = 12.dp
+}
 
 @Composable
 fun Artwork(
@@ -408,65 +416,6 @@ fun SongRow(
     }
 
     when (LocalAppUiStyle.current) {
-        AppUiStyle.ONE -> {
-            val palette = rememberActiveOneUiPalette()
-            val targetBg = when {
-                selectionMode && selected -> Color(palette.chip).copy(alpha = 0.86f)
-                isCurrent -> Color(palette.chip).copy(alpha = 0.72f)
-                else -> Color.Transparent
-            }
-            val rowBg by animateColorAsState(targetBg, tween(180), label = "oneRowBg")
-            val titleColor = if (isCurrent) Color(palette.accentDeep) else Color(palette.text)
-            val subColor = Color(palette.subText)
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = outerVerticalPadding)
-                    .then(rowPressModifier)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(rowBg)
-                    .then(rowInteractionModifier)
-                    .padding(vertical = 7.dp, horizontal = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                SelectionLeading()
-                RowArtwork()
-                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                    Text(
-                        song.title.ifBlank { tr("unknown_title", "未命名歌曲") },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        fontSize = 15.5.sp,
-                        fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
-                        color = titleColor,
-                    )
-                    Row(
-                        modifier = Modifier.padding(top = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        if (showVip) SongVipBadge(Color(palette.accentDeep))
-                        Text(
-                            "${song.artist} · ${song.album}",
-                            fontSize = 13.sp,
-                            color = subColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(durationText(song.duration), fontSize = 12.sp, color = subColor)
-                    TrailingActions(
-                        buttonSize = 40.dp,
-                        iconSize = 20.dp,
-                        moreTint = if (isCurrent) Color(palette.accentDeep) else subColor,
-                        dragTint = subColor,
-                    )
-                }
-            }
-            return
-        }
         AppUiStyle.MATERIAL -> {
             val scheme = rememberActiveExpressiveScheme()
             val targetBg = when {
@@ -759,41 +708,7 @@ fun SongsPage(
                 tr("playback_lists", "播放列表") to 2,
                 tr("lyric_bookmarks", "歌词收藏夹") to 3,
             )
-            if (LocalAppUiStyle.current == AppUiStyle.ONE) {
-                val palette = rememberActiveOneUiPalette()
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    categoryItems.chunked(2).forEach { rowItems ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            rowItems.forEach { (label, target) ->
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(22.dp))
-                                        .background(Color(palette.card))
-                                        .clickable { onOpenSecondary(target) }
-                                        .padding(horizontal = 10.dp, vertical = 14.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = label,
-                                        color = Color(palette.accentDeep),
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            } else if (LocalAppUiStyle.current == AppUiStyle.MATERIAL) {
+            if (LocalAppUiStyle.current == AppUiStyle.MATERIAL) {
                 val scheme = rememberActiveExpressiveScheme()
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
@@ -951,84 +866,6 @@ internal fun PlaylistHeaderSearchBar(
     onSearch: () -> Unit,
     placeholder: String = tr("playlist_search_hint", "搜索歌单内歌曲、歌手或专辑"),
 ) {
-    if (LocalAppUiStyle.current == AppUiStyle.ONE) {
-        val palette = rememberActiveOneUiPalette()
-        val focusManager = LocalFocusManager.current
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = LocalAuraLayout.current.pageMargin)
-                .padding(top = 4.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
-                    .clip(CircleShape)
-                    .background(Color(palette.cardAlt), CircleShape)
-                    .clickable { if (!expanded) onExpandedChange(true) }
-                    .padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    MiuixIcons.Symbol.Search.toImageVector(),
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                    tint = Color(palette.subText),
-                )
-                Spacer(Modifier.width(12.dp))
-                BasicTextField(
-                    value = query,
-                    onValueChange = {
-                        if (!expanded) onExpandedChange(true)
-                        onQueryChange(it)
-                    },
-                    singleLine = true,
-                    textStyle = MiuixTheme.textStyles.body1.copy(color = Color(palette.text)),
-                    cursorBrush = SolidColor(Color(palette.accentDeep)),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = {
-                        focusManager.clearFocus()
-                        onSearch()
-                    }),
-                    modifier = Modifier.weight(1f),
-                    decorationBox = { inner ->
-                        Box(contentAlignment = Alignment.CenterStart) {
-                            if (query.isEmpty()) {
-                                Text(
-                                    placeholder,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    style = MiuixTheme.textStyles.body1,
-                                    color = Color(palette.subText),
-                                )
-                            }
-                            inner()
-                        }
-                    },
-                )
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(32.dp)) {
-                        Icon(MiuixIcons.Symbol.Close1.toImageVector(), tr("clear", "清空"), Modifier.size(18.dp), tint = Color(palette.subText))
-                    }
-                }
-            }
-            if (expanded || query.isNotEmpty()) {
-                OneUiButton(
-                    onClick = {
-                        focusManager.clearFocus()
-                        onQueryChange("")
-                        onExpandedChange(false)
-                    },
-                ) {
-                    Text(tr("cancel", "取消"), fontSize = 13.5.sp)
-                }
-            }
-        }
-        return
-    }
     if (LocalAppUiStyle.current == AppUiStyle.MATERIAL) {
         val scheme = rememberActiveExpressiveScheme()
         val focusManager = LocalFocusManager.current
@@ -1123,14 +960,14 @@ internal fun PlaylistHeaderSearchBar(
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = 2.dp, bottom = 8.dp)
-            .height(CouiSearchBarDefaults.height)
-            .padding(horizontal = CouiSearchBarDefaults.horizontalMargin),
+            .height(PlaylistSearchBarDefaults.height)
+            .padding(horizontal = PlaylistSearchBarDefaults.horizontalMargin),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
             modifier = Modifier
                 .weight(1f)
-                .height(CouiSearchBarDefaults.surfaceHeight)
+                .height(PlaylistSearchBarDefaults.surfaceHeight)
                 .clip(shape)
                 .playlistHeaderSearchSurface(shape)
                 .then(highlight.gestureModifier)
@@ -1146,7 +983,7 @@ internal fun PlaylistHeaderSearchBar(
             Icon(
                 imageVector = MiuixIcons.Symbol.Search.toImageVector(),
                 contentDescription = null,
-                modifier = Modifier.size(CouiSearchBarDefaults.iconSize),
+                modifier = Modifier.size(PlaylistSearchBarDefaults.iconSize),
                 tint = scheme.onSurfaceVariantSummary,
             )
             Spacer(Modifier.width(8.dp))
@@ -1205,10 +1042,10 @@ internal fun PlaylistHeaderSearchBar(
             exit = fadeOut(tween(180)) + shrinkHorizontally(shrinkTowards = Alignment.End),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Spacer(Modifier.width(CouiSearchBarDefaults.cancelGap))
+                Spacer(Modifier.width(PlaylistSearchBarDefaults.cancelGap))
                 Box(
                     modifier = Modifier
-                        .height(CouiSearchBarDefaults.surfaceHeight)
+                        .height(PlaylistSearchBarDefaults.surfaceHeight)
                         .clip(shape)
                         .playlistHeaderSearchSurface(shape)
                         .clickable {
@@ -1217,7 +1054,7 @@ internal fun PlaylistHeaderSearchBar(
                             onQueryChange("")
                             onExpandedChange(false)
                         }
-                        .padding(horizontal = CouiSearchBarDefaults.cancelPadding),
+                        .padding(horizontal = PlaylistSearchBarDefaults.cancelPadding),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -2152,7 +1989,6 @@ internal fun CollectionPage(
             )
             val slotWidthDp = with(density) { activeSlotWidthPx.toDp() }
             val rowCorner = when (LocalAppUiStyle.current) {
-                AppUiStyle.ONE -> 16.dp
                 AppUiStyle.MATERIAL -> 18.dp
                 AppUiStyle.HYPER -> 12.dp
             }

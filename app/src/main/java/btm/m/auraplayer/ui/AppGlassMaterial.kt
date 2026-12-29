@@ -90,10 +90,7 @@ internal fun AppGlassMaterial.label(): String = when (this) {
 
 @Composable
 @ReadOnlyComposable
-internal fun usesMochiGlass(followAppGlassMaterial: Boolean = true): Boolean =
-    (!followAppGlassMaterial || LocalAppGlassMaterial.current == AppGlassMaterial.GLASS) &&
-        LocalLiquidGlassVersion.current == LiquidGlassVersion.V27 &&
-        LocalAdvancedMaterialEnabled.current && isRuntimeShaderSupported()
+internal fun usesMochiGlass(@Suppress("UNUSED_PARAMETER") followAppGlassMaterial: Boolean = true): Boolean = false
 
 /** Reuse the content recording and its coordinates, with MIUIX owning the material render. */
 private class MiuixBackdropSource(private val source: Backdrop) : MiuixBackdrop {
@@ -311,7 +308,7 @@ internal fun Modifier.drawAppGlassPlainBackdrop(
         return softGlassSurface(backdrop, shape(), highlight = false, shadow = null, onDrawSurface = onDrawSurface)
     }
     if (!usesHyperGlass()) {
-        if (usesMochiGlass()) return mochiGlassBackdrop(backdrop, shape(), onDrawSurface = onDrawSurface)
+        // Mochi removed; fall through to standard backdrop.
         return drawPlainBackdrop(backdrop = backdrop, shape = shape, effects = effects, onDrawSurface = onDrawSurface)
     }
     val outline = shape()

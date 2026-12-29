@@ -54,8 +54,6 @@ import btm.m.auraplayer.data.SearchSettingsConfig
 import btm.m.auraplayer.ui.navigation.InteractiveHighlight
 import btm.m.auraplayer.ui.navigation.DampedDragAnimation
 import btm.m.auraplayer.ui.navigation.NavigationMaterial
-import btm.m.auraplayer.ui.navigation.LocalCouiChromeBackdrop
-import btm.m.auraplayer.ui.navigation.couiChromeSurface
 import btm.m.auraplayer.ui.navigation.NavigationStyle
 import btm.m.auraplayer.ui.navigation.HyperOsGlassSearchButton
 import com.kyant.backdrop.Backdrop
@@ -831,21 +829,6 @@ internal fun SearchRoundButton(
     }
     val chromeStyle = resolveBottomBarChromeUiStyle(navigationStyle)
     val branchDark = MiuixTheme.colorScheme.surface.luminance() < .5f
-    if (!forceSoftSurface && !useSearchMaterial && iconRes == null && chromeStyle == AppUiStyle.ONE) {
-        SearchActionShadowHost(size, branchDark, modifier, drawShadow) { buttonModifier ->
-            OneUiSearchButton(
-                size = size,
-                primary = primary,
-                closeProgress = closeProgress,
-                icon = icon,
-                modifier = buttonModifier,
-                enabled = enabled,
-                motionAlpha = motionAlpha,
-                onClick = onClick,
-            )
-        }
-        return
-    }
     if (!forceSoftSurface && !useSearchMaterial && iconRes == null && chromeStyle == AppUiStyle.MATERIAL) {
         SearchActionShadowHost(size, branchDark, modifier, drawShadow) { buttonModifier ->
             MaterialExpressiveSearchButton(
@@ -895,16 +878,13 @@ internal fun SearchRoundButton(
         else -> (if (dark) Color.Black else Color(0xFFF5F5F5))
             .copy(alpha = if (harmony) { if (dark) .36f else .48f } else { if (dark) .30f else .42f })
     }
-    val couiChrome = LocalCouiChromeBackdrop.current != null && android.os.Build.VERSION.SDK_INT >= 34
     val surfaceTransform: GraphicsLayerScope.() -> Unit = {
         scaleX = drag.scaleX
         scaleY = drag.scaleY
         translationX = drag.value * 5.dp.toPx()
     }
     @Composable
-    fun buttonSurface(glassBackdrop: Backdrop): Modifier = if (couiChrome) {
-        Modifier.couiChromeSurface(CircleShape, dark, interactive = true)
-    } else if (forceSoftSurface && LocalAdvancedMaterialEnabled.current && isRuntimeShaderSupported()) {
+    fun buttonSurface(glassBackdrop: Backdrop): Modifier = if (forceSoftSurface && LocalAdvancedMaterialEnabled.current && isRuntimeShaderSupported()) {
         Modifier.graphicsLayer(surfaceTransform).searchGlass(
             backdrop, CircleShape,
             if (primary) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.surfaceContainer,
@@ -1077,24 +1057,6 @@ private fun SearchGlassCard(
         return
     }
     val useUiStyle = !LocalAdvancedMaterialEnabled.current && !usesHyperGlass() && !usesSoftGlass()
-    if (useUiStyle && (navigationStyle == "one" || LocalAppUiStyle.current == AppUiStyle.ONE)) {
-        val palette = rememberActiveOneUiPalette()
-        val oneShape = RoundedCornerShape(OneUiCardRadius)
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(if (smoothCard) Modifier else Modifier.materialSurfaceShadow(
-                    oneShape,
-                    SearchMaterialTokens.shadow(SearchMaterialTokens.Card, dark),
-                    material.shadowScale(),
-                ))
-                .border(BorderStroke(0.75.dp, Color(palette.divider)), oneShape),
-            cornerRadius = OneUiCardRadius,
-            colors = CardDefaults.defaultColors(color = Color(palette.card)),
-            content = content,
-        )
-        return
-    }
     if (useUiStyle && (navigationStyle == "material" || LocalAppUiStyle.current == AppUiStyle.MATERIAL)) {
         val scheme = rememberActiveExpressiveScheme()
         val m3Shape = RoundedCornerShape(24.dp)

@@ -31,7 +31,7 @@ import com.materialkolor.palettes.CorePalettes
 import com.materialkolor.quantize.QuantizerCelebi
 import com.materialkolor.scheme.SchemeExpressive
 import com.materialkolor.score.Score
-import dev.pascal.oneuikit.MonetTones
+import btm.m.auraplayer.ui.MonetTones
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.max

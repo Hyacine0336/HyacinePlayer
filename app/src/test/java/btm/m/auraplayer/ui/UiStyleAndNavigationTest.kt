@@ -7,8 +7,7 @@ import btm.m.auraplayer.data.BottomNavigationTab
 import btm.m.auraplayer.data.UiScalePreset
 import btm.m.auraplayer.ui.navigation.NavigationMaterialSettings
 import btm.m.auraplayer.ui.navigation.NavigationStyle
-import dev.pascal.oneuikit.MonetTones
-import dev.pascal.oneuikit.OneUiWidgets
+import btm.m.auraplayer.ui.MonetTones
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -39,7 +38,7 @@ class UiStyleAndNavigationTest {
     fun uiStyleNormalizationAcceptsHyperMaterialAndOne() {
         assertEquals("hyper", AuraSettings.normalizeUiStyle("hyper"))
         assertEquals("material", AuraSettings.normalizeUiStyle("material"))
-        assertEquals("one", AuraSettings.normalizeUiStyle("one"))
+        assertEquals("hyper", AuraSettings.normalizeUiStyle("one"))
         assertEquals("hyper", AuraSettings.normalizeUiStyle("unknown"))
         assertEquals("hyper", AuraSettings.normalizeUiStyle(null))
     }
@@ -107,10 +106,6 @@ class UiStyleAndNavigationTest {
         assertTrue(MonetTones.luma(dark.background) < 0.05)
         assertTrue(MonetTones.luma(dark.card) > MonetTones.luma(dark.background))
         assertTrue(MonetTones.luma(dark.text) > 0.85)
-
-        assertEquals(1, OneUiWidgets.stepFor(10))
-        assertEquals(2, OneUiWidgets.stepFor(20))
-        assertEquals(5, OneUiWidgets.stepFor(100))
     }
 
     @Test
@@ -126,7 +121,7 @@ class UiStyleAndNavigationTest {
         assertEquals(AppUiStyle.HYPER, resolveBottomBarChromeUiStyle("harmony_os_floating"))
         assertEquals(AppUiStyle.HYPER, resolveBottomBarChromeUiStyle("liquid_glass"))
         assertEquals(AppUiStyle.MATERIAL, resolveBottomBarChromeUiStyle("material"))
-        assertEquals(AppUiStyle.ONE, resolveBottomBarChromeUiStyle("one"))
+        assertEquals(AppUiStyle.HYPER, resolveBottomBarChromeUiStyle("one"))
     }
 
     @Test

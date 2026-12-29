@@ -87,18 +87,11 @@ import btm.m.auraplayer.ui.player.SongActionsSheet
 import btm.m.auraplayer.ui.player.LyricShareRoute
 import btm.m.auraplayer.ui.player.LyricShareTransitionState
 import btm.m.auraplayer.ui.player.LocalLyricShareTransition
-import com.itos.coui.search.CouiSearchBarDefaults
-import com.itos.coui.search.SearchBar
-import com.itos.coui.search.rememberCouiSearchBarState
-import com.itos.coui.theme.CouiColorScheme
 import kotlinx.coroutines.launch
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.pointer.PointerEventPass
-import com.itos.coui.backdrop.rememberCouiBackdrop
-import com.itos.coui.backdrop.couiBackdrop
-import com.itos.coui.theme.CouiTheme
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.CancellationException
@@ -310,31 +303,6 @@ private fun SourceSwitchSpinner() {
             )
         }
     }
-}
-
-@Composable
-internal fun ProvideAuraCouiTheme(monet: Boolean, content: @Composable () -> Unit) {
-    val scheme = MiuixTheme.colorScheme
-    val dark = scheme.surface.luminance() < .5f
-    val couiColors = remember(scheme, dark) {
-        CouiColorScheme(
-            accent = scheme.primary,
-            onAccent = scheme.onPrimary,
-            surface = scheme.surface,
-            container = scheme.surfaceContainer,
-            onSurface = scheme.onSurface,
-            onSurfaceVariant = scheme.onSurfaceVariantSummary,
-            outlineVariant = scheme.outline,
-            background = scheme.background,
-            card = scheme.surfaceContainer,
-        )
-    }
-    CouiTheme(
-        darkTheme = dark,
-        colorScheme = couiColors,
-        materialTint = if (monet) scheme.surface else Color.Transparent,
-        content = content,
-    )
 }
 
 /** HyperChanger Shell ownership: retained page stack, delayed pop, per-page gesture owner. */
@@ -696,12 +664,7 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
     ) {
         rememberMiuixLayerBackdrop { drawRect(surface); drawContent() }
     } else null
-    // ColorOS 底栏要自己采样正文；只有选中该样式且系统支持时才建录制层。
-    val couiBackdrop = if (settings.navigation == NavigationStyle.COUI.preferenceValue &&
-        android.os.Build.VERSION.SDK_INT >= 34
-    ) {
-        rememberCouiBackdrop { drawRect(surface); drawContent() }
-    } else null
+    // Legacy ColorOS backdrop removed.
     val topEntry = seamless.entries[pages.lastIndex]
     val revealingBase = page == null || closingIndex == 0
     // A completed nested back gesture can outlive the page that owned it until the
@@ -803,7 +766,6 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
         LocalSeamlessAnimationActive provides seamless.animationActive,
         LocalPlayerOverlayActive provides playerOverlayActive,
         LocalHomeCovered provides homeCovered,
-        LocalCouiChromeBackdrop provides couiBackdrop,
         LocalRailContentInset provides if (railChrome) railWidth - 4.dp else 0.dp,
         LocalSettingsHighlight provides settingsHighlight,
         LocalLyricShareTransition provides lyricShareTransition,
@@ -854,7 +816,6 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                     Modifier.fillMaxSize().layerBackdrop(backdrop)
                         .then(if (navigationBackdrop != null) Modifier.miuixLayerBackdrop(navigationBackdrop) else Modifier)
                         .then(if (usesMochiGlass()) Modifier.graphicsLayer() else Modifier)
-                        .then(if (couiBackdrop != null) Modifier.couiBackdrop(couiBackdrop) else Modifier)
                 }
                 // Search samples the page after the fullscreen blur. Shell controls keep their original source.
                 // 播放器完全覆盖后直接短路页面栈绘制，不再遍历首页列表/横幅/背景层。

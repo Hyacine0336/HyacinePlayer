@@ -81,10 +81,9 @@ internal fun SongActionsSheet(model: AuraViewModel, request: SongActionRequest, 
         animationSpec = AuraMotion.standard(),
         label = "favoriteScale",
     )
-    val isOneUi = expressive == null && LocalAppUiStyle.current == AppUiStyle.ONE
     @Composable fun action(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, summary: String? = null,
                             enabled: Boolean = true, position: SheetItemPosition = SheetItemPosition.SINGLE, onClick: () -> Unit) {
-        if (expressive != null || isOneUi) {
+        if (expressive != null) {
             SheetActionRow(icon, title, summary, enabled, expressive = expressive, position = position, onClick = onClick)
         } else {
             ArrowPreference(title, summary = summary,
@@ -95,10 +94,10 @@ internal fun SongActionsSheet(model: AuraViewModel, request: SongActionRequest, 
         }
     }
     @Composable fun divider() {
-        when {
-            isOneUi -> HorizontalDivider(Modifier.padding(horizontal = 20.dp, vertical = 4.dp), thickness = 0.75.dp, color = androidx.compose.ui.graphics.Color(rememberActiveOneUiPalette().divider))
-            expressive == null -> HorizontalDivider(Modifier.padding(horizontal = 20.dp, vertical = 4.dp), color = foreground.copy(alpha = .14f))
-            else -> Spacer(Modifier.height(10.dp))
+        if (expressive == null) {
+            HorizontalDivider(Modifier.padding(horizontal = 20.dp, vertical = 4.dp), color = foreground.copy(alpha = .14f))
+        } else {
+            Spacer(Modifier.height(10.dp))
         }
     }
     val sheetModifier = if (expressive != null) {

@@ -98,15 +98,6 @@ internal fun SoftGlassHeaderTabs(
                 )
                 return
             }
-            AppUiStyle.ONE -> {
-                OneUiSegmentedTabs(
-                    tabs = tabs,
-                    selected = selected,
-                    scrollable = scrollable,
-                    onSelected = onSelected,
-                )
-                return
-            }
             AppUiStyle.HYPER -> Unit
         }
     }

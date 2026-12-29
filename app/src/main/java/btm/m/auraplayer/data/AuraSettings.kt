@@ -1115,7 +1115,6 @@ class AuraSettings(context: Context) {
         @JvmStatic
         fun normalizeUiStyle(raw: String?): String = when (raw) {
             "material" -> "material"
-            "one" -> "one"
             else -> "hyper"
         }
     }

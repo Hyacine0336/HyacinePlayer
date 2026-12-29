@@ -334,7 +334,6 @@ internal fun PlayerTiledStage(
     val appearance = params.appearance
     val coverPalette = params.coverPalette
     val expressive = params.expressive
-    val oneUi = params.oneUi
     val backdrop = params.backdrop
     val miuixBackdrop = params.miuixBackdrop
     val menuTint = params.menuTint
@@ -502,8 +501,8 @@ internal fun PlayerTiledStage(
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
     }
 
-    val glowColor = remember(coverPalette, expressive, oneUi) {
-        oneUi?.accent ?: expressive?.primary ?: vibrantCoverGlowColor(coverPalette)
+    val glowColor = remember(coverPalette, expressive) {
+        expressive?.primary ?: vibrantCoverGlowColor(coverPalette)
     }
     val anchoredBoostAnim = remember { Animatable(1f) }
     val candBoostAnim = remember { Animatable(0f) }
@@ -598,8 +597,8 @@ internal fun PlayerTiledStage(
         }
     }
     val captureBackdrop = advancedMaterial && dockChromeVisible && wallSettled
-    val scrimTone = oneUi?.background ?: expressive?.surface ?: Color(coverPalette.secondary.tone(22))
-    val coverMixAccent = expressive?.primaryContainer ?: oneUi?.card ?: Color(coverPalette.primary.tone(32))
+    val scrimTone = expressive?.surface ?: Color(coverPalette.secondary.tone(22))
+    val coverMixAccent = expressive?.primaryContainer ?: Color(coverPalette.primary.tone(32))
     val coverMixTint = remember(scrimTone, coverMixAccent) { lerp(scrimTone, coverMixAccent, 0.42f) }
     val wallBackdropBase = remember(coverMixTint) { coverMixTint.copy(alpha = 0.92f) }
     val wallBackdrop = rememberMiuixLayerBackdrop {
@@ -1153,7 +1152,7 @@ internal fun PlayerTiledStage(
             ]
         }
         val pillShape = RoundedCornerShape(50)
-        val pillTint = oneUi?.card ?: expressive?.surfaceContainer ?: menuTint
+        val pillTint = expressive?.surfaceContainer ?: menuTint
         val pillSurfaceMod = Modifier
             .background(pillTint.copy(alpha = 0.84f), pillShape)
             .border(0.75.dp, activeInk.copy(alpha = 0.18f), pillShape)
@@ -1189,7 +1188,6 @@ internal fun PlayerTiledStage(
             miuixBackdrop = miuixBackdrop,
             menuTint = menuTint,
             expressive = expressive,
-            oneUi = oneUi,
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .padding(start = leftInset + 20.dp, top = topInset + params.headerTopPadding)

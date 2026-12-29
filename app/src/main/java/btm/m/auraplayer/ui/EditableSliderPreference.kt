@@ -102,50 +102,6 @@ internal fun EditableSliderPreference(
                 )
             }
         }
-        AppUiStyle.ONE -> {
-            val palette = rememberActiveOneUiPalette()
-            val alpha = if (enabled) 1f else .42f
-            Column(
-                modifier = modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    if (!title.isNullOrBlank()) {
-                        Text(
-                            text = title,
-                            color = androidx.compose.ui.graphics.Color(palette.text).copy(alpha = alpha),
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.weight(1f),
-                        )
-                    } else {
-                        Spacer(Modifier.weight(1f))
-                    }
-                    if (!valueText.isNullOrBlank()) {
-                        Text(
-                            text = valueText,
-                            color = androidx.compose.ui.graphics.Color(palette.accentDeep).copy(alpha = alpha),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .clickable(enabled = enabled && editable) { showValueDialog = true }
-                                .padding(horizontal = 8.dp, vertical = 2.dp),
-                        )
-                    }
-                }
-                OneUiSlider(
-                    value = sliderValue,
-                    onValueChange = { position -> onValueChange(mapSliderPosition(position)) },
-                    onValueChangeFinished = onValueChangeFinished,
-                    valueRange = if (center == null) valueRange else 0f..1f,
-                    steps = if (center == null) steps else 0,
-                    enabled = enabled,
-                )
-            }
-        }
         AppUiStyle.HYPER -> {
             top.yukonga.miuix.kmp.preference.SliderPreference(
                 value = sliderValue,

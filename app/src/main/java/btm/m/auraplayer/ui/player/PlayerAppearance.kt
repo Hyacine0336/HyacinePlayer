@@ -90,11 +90,9 @@ internal fun resolvePlayerBaseColor(
     palette: CorePalettes,
     isDark: Boolean,
     expressive: PlayerExpressiveColors?,
-    oneUi: PlayerOneUiColors?,
     ambientSurface: Color?,
 ): Color = when {
     theme == PlayerTheme.MATERIAL && materialBackground == MaterialPlayerBackground.MATERIAL && expressive != null -> expressive.surface
-    theme == PlayerTheme.ONE && oneUi != null -> oneUi.background
     ambientSurface != null -> ambientSurface
     else -> Color(palette.secondary.tone(if (isDark) 14 else 93))
 }
@@ -110,7 +108,6 @@ internal fun PlayerThemeBackground(
     queueBlend: Float = 0f,
     spatialTilt: Offset = Offset.Zero,
     expressive: PlayerExpressiveColors? = null,
-    oneUi: PlayerOneUiColors? = null,
     modifier: Modifier = Modifier,
     visible: Boolean = true,
     prepare: Boolean = false,
@@ -268,8 +265,7 @@ internal fun PlayerThemeBackground(
         ) {
         Crossfade(config.theme to config.materialBackground, animationSpec = if (visible) tween(380) else snap(), label = "playerTheme") { (theme, materialBg) ->
             val materialMode = theme == PlayerTheme.MATERIAL
-            val oneUiMode = theme == PlayerTheme.ONE && oneUi != null
-            val baseColor = resolvePlayerBaseColor(theme, materialBg, palette, isDark, expressive, oneUi, oklabAmbient?.surface)
+            val baseColor = resolvePlayerBaseColor(theme, materialBg, palette, isDark, expressive, oklabAmbient?.surface)
             val showAurora = advancedMaterial && (theme == PlayerTheme.AURORA ||
                 theme == PlayerTheme.AURORA_BLUR ||
                 (materialMode && (materialBg == MaterialPlayerBackground.AURORA || materialBg == MaterialPlayerBackground.AURORA_BLUR)))
@@ -291,9 +287,6 @@ internal fun PlayerThemeBackground(
             ) {
                 if (advancedMaterial && materialMode && materialBg == MaterialPlayerBackground.MATERIAL && expressive != null) {
                     MaterialExpressiveSurfaceWash(expressive, { phase }, washStrength = 1f - materialMix * .92f, Modifier.fillMaxSize())
-                }
-                if (advancedMaterial && oneUiMode) {
-                    OneUiSurfaceWash(oneUi, Modifier.fillMaxSize())
                 }
                 if (showAurora) {
                     PlayerAmbientBackground(
@@ -471,33 +464,6 @@ private fun MaterialExpressiveSurfaceWash(colors: PlayerExpressiveColors, phase:
             ),
             radius = size.width * .68f,
             center = midCenter,
-        )
-    }
-}
-
-@Composable
-private fun OneUiSurfaceWash(colors: PlayerOneUiColors, modifier: Modifier = Modifier) {
-    Canvas(modifier) {
-        drawRect(colors.background)
-        val topCenter = Offset(size.width * .50f, size.height * .26f)
-        val bottomCenter = Offset(size.width * .52f, size.height * .82f)
-        drawCircle(
-            brush = androidx.compose.ui.graphics.Brush.radialGradient(
-                listOf(colors.accent.copy(alpha = if (colors.dark) .18f else .12f), Color.Transparent),
-                center = topCenter,
-                radius = size.width * .92f,
-            ),
-            radius = size.width * .92f,
-            center = topCenter,
-        )
-        drawCircle(
-            brush = androidx.compose.ui.graphics.Brush.radialGradient(
-                listOf(colors.chip.copy(alpha = if (colors.dark) .22f else .16f), Color.Transparent),
-                center = bottomCenter,
-                radius = size.width * .86f,
-            ),
-            radius = size.width * .86f,
-            center = bottomCenter,
         )
     }
 }
@@ -689,12 +655,11 @@ internal fun rememberCatalogPlayerThemeTokens(
     val seed = rememberPlayerArtworkColorSeed(artwork, useOklab)
     val effectiveDark = if (forceHeroSurface) true else config.resolveDarkTheme(fallbackDarkSurface)
     val expressive = rememberPlayerExpressiveColors(seed, isDark = effectiveDark, useOklab = useOklab, paletteIndex = colorStyle.palette)
-    val oneUi = rememberPlayerOneUiColors(seed, isDark = effectiveDark, useOklab = useOklab, paletteIndex = colorStyle.palette)
     val oklabAmbient = remember(useOklab, seed, effectiveDark, colorStyle.palette) {
         if (useOklab) btm.m.auraplayer.ui.OklabThemeEngine.generatePlayerAmbient(seed, effectiveDark, colorStyle.palette) else null
     }
     val mixFraction = (config.materialColorMix / 100f).coerceIn(0f, 1f)
-    return remember(palette, config.theme, config.materialBackground, mixFraction, effectiveDark, forceHeroSurface, expressive, oneUi, oklabAmbient) {
+    return remember(palette, config.theme, config.materialBackground, mixFraction, effectiveDark, forceHeroSurface, expressive, oklabAmbient) {
         when {
             config.theme == PlayerTheme.MATERIAL -> CatalogPlayerThemeTokens(
                 dark = effectiveDark,
@@ -705,16 +670,6 @@ internal fun rememberCatalogPlayerThemeTokens(
                 onAccent = expressive.onPrimary,
                 cardFill = expressive.surfaceContainerHigh.copy(alpha = if (effectiveDark) .58f else .74f),
                 heroMixTint = lerp(expressive.primaryContainer, expressive.surface, mixFraction * .65f),
-            )
-            config.theme == PlayerTheme.ONE -> CatalogPlayerThemeTokens(
-                dark = effectiveDark,
-                surface = oneUi.background,
-                foreground = oneUi.text,
-                muted = oneUi.subText,
-                accent = oneUi.accent,
-                onAccent = oneUi.onAccent,
-                cardFill = oneUi.card.copy(alpha = if (effectiveDark) .66f else .80f),
-                heroMixTint = lerp(oneUi.chip, oneUi.background, .35f),
             )
             oklabAmbient != null -> CatalogPlayerThemeTokens(
                 dark = effectiveDark,
@@ -776,7 +731,6 @@ internal fun CatalogNowPlayingBackground(
         return
     }
     val expressive = rememberPlayerExpressiveColors(seed, isDark = tokens.dark, useOklab = useOklab, paletteIndex = colorStyle.palette)
-    val oneUi = rememberPlayerOneUiColors(seed, isDark = tokens.dark, useOklab = useOklab, paletteIndex = colorStyle.palette)
     val resolvedConfig = remember(config) {
         config.copy(lyricTheme = LyricTheme.BLUR, weather = PlayerWeather.NONE)
     }
@@ -788,7 +742,6 @@ internal fun CatalogNowPlayingBackground(
             compactProgress = 0f,
             animate = true,
             expressive = if (resolvedConfig.theme == PlayerTheme.MATERIAL) expressive else null,
-            oneUi = if (resolvedConfig.theme == PlayerTheme.ONE) oneUi else null,
             isDark = tokens.dark,
             useOklab = useOklab,
             oklabPaletteIndex = colorStyle.palette,

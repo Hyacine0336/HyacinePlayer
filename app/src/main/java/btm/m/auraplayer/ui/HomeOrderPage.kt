@@ -199,7 +199,6 @@ internal fun HomeOrderPage(
     val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
     val hideIconColor = if (dark) Color(0xFFFF5252) else Color(0xFFE53935)
     val cardRadius = when (LocalAppUiStyle.current) {
-        AppUiStyle.ONE -> OneUiCardRadius
         AppUiStyle.MATERIAL -> 22.dp
         AppUiStyle.HYPER -> 22.5.dp
     }

@@ -37,9 +37,7 @@ import btm.m.auraplayer.ui.miuixHyperGlassSurface
 import btm.m.auraplayer.ui.materialOptics
 import btm.m.auraplayer.ui.withMaterialShadow
 import btm.m.auraplayer.ui.drawLiquidGlassBackdrop
-import btm.m.auraplayer.ui.navigation.LocalCouiChromeBackdrop
 import btm.m.auraplayer.ui.navigation.NavigationStyle
-import btm.m.auraplayer.ui.navigation.couiChromeSurface
 import btm.m.auraplayer.ui.navigation.withNavigationHighlight
 import btm.m.auraplayer.ui.softGlassSurface
 import com.kyant.backdrop.Backdrop
@@ -143,12 +141,6 @@ internal fun Modifier.miniPlayerMaterial(
         val base = settledBaseColor?.let { lerp(container, it, progress) } ?: container
         return background(base.copy(alpha = 0.88f), shape)
     }
-    if (style == NavigationStyle.COUI.preferenceValue && android.os.Build.VERSION.SDK_INT >= 34 &&
-        LocalCouiChromeBackdrop.current != null
-    ) {
-        // ColorOS 样式：迷你播放器与底栏共用同一套采样玻璃 + 按压/聚光，尺寸和位置不动。
-        return couiChromeSurface(shape, dark, interactive = false)
-    }
     val navigation = NavigationStyle.fromPreference(style)
     fun morphColor(miniColor: Color): Color = settledBaseColor?.let { lerp(miniColor, it, progress) } ?: miniColor
     if (style == NavigationStyle.SOFT_GLASS.preferenceValue) {
@@ -205,21 +197,6 @@ internal fun Modifier.miniPlayerMaterial(
             )
             .background(morphColor(container), shape)
             .border(BorderStroke(1.dp, expressive.outlineVariant.copy(alpha = (if (dark) .32f else .5f) * fade)), shape)
-    }
-    if (chromeStyle == btm.m.auraplayer.ui.AppUiStyle.ONE) {
-        val onePalette = btm.m.auraplayer.ui.rememberActiveOneUiPalette()
-        val fade = (1f - expansion).coerceIn(0f, 1f)
-        val container = Color(onePalette.card)
-        return this
-            .shadow(
-                elevation = (6 * fade).dp,
-                shape = shape,
-                clip = false,
-                ambientColor = Color.Black.copy(alpha = (if (dark) .48f else .14f) * fade),
-                spotColor = Color.Black.copy(alpha = (if (dark) .48f else .14f) * fade),
-            )
-            .background(morphColor(container), shape)
-            .border(BorderStroke(0.75.dp, Color(onePalette.divider).copy(alpha = fade)), shape)
     }
     if (!LocalAdvancedMaterialEnabled.current || !isRuntimeShaderSupported()) {
         val fade = (1f - expansion).coerceIn(0f, 1f)

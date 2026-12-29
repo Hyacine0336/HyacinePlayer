@@ -195,7 +195,6 @@ private fun CloudHomeChartCard(
             customTheme.cardContainer
         }
         LocalAppUiStyle.current == AppUiStyle.MATERIAL -> rememberActiveExpressiveScheme().surfaceContainerLow
-        LocalAppUiStyle.current == AppUiStyle.ONE -> Color(rememberActiveOneUiPalette().card)
         else -> MiuixTheme.colorScheme.surfaceContainer
     }
     val tintedSurface = if (customTheme != null) {
@@ -476,12 +475,10 @@ private fun CloudChartGroupHeader(
     val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
     val pillBg = when (LocalAppUiStyle.current) {
         AppUiStyle.MATERIAL -> rememberActiveExpressiveScheme().secondaryContainer
-        AppUiStyle.ONE -> Color(rememberActiveOneUiPalette().chip)
         else -> MiuixTheme.colorScheme.primary.copy(alpha = if (dark) 0.18f else 0.11f)
     }
     val pillFg = when (LocalAppUiStyle.current) {
         AppUiStyle.MATERIAL -> rememberActiveExpressiveScheme().onSecondaryContainer
-        AppUiStyle.ONE -> Color(rememberActiveOneUiPalette().onChip)
         else -> MiuixTheme.colorScheme.primary
     }
     Row(
@@ -526,7 +523,6 @@ private fun CloudChartFeaturedCard(
     val accentColor = Color(chart.accentHex)
     val baseSurface = when (LocalAppUiStyle.current) {
         AppUiStyle.MATERIAL -> rememberActiveExpressiveScheme().surfaceContainerLow
-        AppUiStyle.ONE -> Color(rememberActiveOneUiPalette().card)
         else -> MiuixTheme.colorScheme.surfaceContainer
     }
     val cardColor = lerp(baseSurface, accentColor, if (dark) 0.09f else 0.05f)
@@ -693,7 +689,6 @@ private fun CloudChartGridCard(
     val accentColor = Color(chart.accentHex)
     val baseSurface = when (LocalAppUiStyle.current) {
         AppUiStyle.MATERIAL -> rememberActiveExpressiveScheme().surfaceContainerLow
-        AppUiStyle.ONE -> Color(rememberActiveOneUiPalette().card)
         else -> MiuixTheme.colorScheme.surfaceContainer
     }
     val cardColor = lerp(baseSurface, accentColor, if (dark) 0.06f else 0.035f)

@@ -123,44 +123,6 @@ internal fun presetSummary(p: DspPreset): String = when (p.id) {
     SeamlessCard(Modifier.fillMaxWidth(), cornerRadius = 22.5.dp, insideMargin = PaddingValues(0.dp), content = content)
 
 @Composable private fun PresetRow(p: DspPreset, selected: Boolean, select: () -> Unit) {
-    if (LocalAppUiStyle.current == AppUiStyle.ONE) {
-        val palette = rememberActiveOneUiPalette()
-        val rowBg = if (selected) androidx.compose.ui.graphics.Color(palette.chip).copy(alpha = 0.65f) else androidx.compose.ui.graphics.Color.Transparent
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(rowBg)
-                .clickable(onClick = select)
-                .padding(horizontal = 20.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    presetName(p),
-                    color = androidx.compose.ui.graphics.Color(if (selected) palette.accentDeep else palette.text),
-                    fontSize = 15.5.sp,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                )
-                val summary = presetSummary(p)
-                if (summary.isNotBlank()) {
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        summary,
-                        color = androidx.compose.ui.graphics.Color(palette.subText),
-                        fontSize = 13.sp,
-                    )
-                }
-            }
-            if (selected) {
-                Spacer(Modifier.width(12.dp))
-                Canvas(Modifier.size(16.dp)) {
-                    val path = Path().apply { moveTo(size.width * .17f, size.height * .5f); lineTo(size.width * .4f, size.height * .73f); lineTo(size.width * .85f, size.height * .24f) }
-                    drawPath(path, androidx.compose.ui.graphics.Color(palette.accentDeep), style = Stroke(2.2.dp.toPx(), cap = StrokeCap.Round))
-                }
-            }
-        }
-        return
-    }
     if (LocalAppUiStyle.current == AppUiStyle.MATERIAL) {
         val scheme = rememberActiveExpressiveScheme()
         val rowMod = if (selected) {

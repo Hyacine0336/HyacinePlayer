@@ -147,7 +147,6 @@ class RearPlayerActivity : ComponentActivity() {
             val dark = baseDark || rearConfig.amoledBlack
             val uiStyle = when (settings.uiStyle) {
                 "material" -> AppUiStyle.MATERIAL
-                "one" -> AppUiStyle.ONE
                 else -> AppUiStyle.HYPER
             }
             MiuixTheme(colors = if (dark) darkColorScheme() else lightColorScheme()) {

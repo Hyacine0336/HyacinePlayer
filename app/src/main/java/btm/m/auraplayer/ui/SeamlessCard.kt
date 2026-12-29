@@ -54,10 +54,8 @@ internal fun SeamlessCard(
     val geometry = remember { SeamlessCardGeometry() }
     val uiStyle = LocalAppUiStyle.current
     val materialUi = uiStyle == AppUiStyle.MATERIAL
-    val oneUi = uiStyle == AppUiStyle.ONE
     val isDefaultRadius = cornerRadius == CardDefaults.CornerRadius || cornerRadius == 22.5.dp
     val effectiveCornerRadius = when {
-        oneUi && isDefaultRadius -> OneUiCardRadius
         materialUi && isDefaultRadius -> 22.dp
         else -> cornerRadius
     }
@@ -73,15 +71,6 @@ internal fun SeamlessCard(
             MaterialExpressiveSegmentedColumn(
                 modifier = tracked,
                 containerColor = colors.color,
-                content = content,
-            )
-        } else if (oneUi && insideMargin == PaddingValues(0.dp) &&
-            onClick == null && onLongPress == null && pressFeedbackType == PressFeedbackType.None &&
-            !showIndication && !holdDownState) {
-            OneUiCardColumn(
-                modifier = tracked,
-                containerColor = colors.color,
-                cornerRadius = effectiveCornerRadius,
                 content = content,
             )
         } else if (onClick == null && onLongPress == null && pressFeedbackType == PressFeedbackType.None &&

@@ -27,10 +27,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import btm.m.auraplayer.ui.navigation.*
-import com.itos.coui.backdrop.CouiBackdrop
-import com.itos.coui.backdrop.ProvideCouiBackdrop
-import com.itos.coui.backdrop.couiBackdrop
-import com.itos.coui.backdrop.rememberCouiBackdrop
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.BackdropEffectScope
 import com.kyant.backdrop.backdrops.LayerBackdrop
@@ -52,7 +48,6 @@ import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.abs
-internal val LocalAuraCouiBackdrop = staticCompositionLocalOf<CouiBackdrop?> { null }
 internal val LocalRailContentInset = staticCompositionLocalOf { 0.dp }
 
 @Composable
@@ -70,7 +65,6 @@ internal fun AppPage(
     pageBackground: (@Composable BoxScope.() -> Unit)? = null,
     useLegacyTopBarBackdrop: Boolean = pageBackground != null,
     topBarTint: ComposeColor? = null,
-    recordCouiBackdrop: Boolean = false,
     rasterizeBackdropContent: Boolean = false,
     header: @Composable () -> Unit = {},
     overlay: @Composable BoxScope.() -> Unit = {},
@@ -85,7 +79,6 @@ internal fun AppPage(
     val scroll = MiuixScrollBehavior()
     val railInset = LocalRailContentInset.current
     val uiStyle = LocalAppUiStyle.current
-    val isOne = uiStyle == AppUiStyle.ONE
     val liteChrome = LocalSeamlessLiteChrome.current
     // 导航页标题显示方式：收缩=只保留单行小标题；正常=大标题滚动收起；隐藏=不显示标题文字。
     val titleHidden = titleMode == btm.m.auraplayer.data.NavigationTitleMode.HIDDEN
@@ -93,15 +86,9 @@ internal fun AppPage(
         (titleMode == btm.m.auraplayer.data.NavigationTitleMode.COLLAPSED && title.isNotBlank())
     val largeTitleVisible = showLargeTitle && !titleHidden &&
         titleMode != btm.m.auraplayer.data.NavigationTitleMode.COLLAPSED && title.isNotBlank()
-    val onePalette = if (isOne) rememberActiveOneUiPalette() else null
     val surface = MiuixTheme.colorScheme.surface
-    val resolvedSurface = if (isOne && onePalette != null) ComposeColor(onePalette.background) else surface
-    val materialTint = topBarTint ?: resolvedSurface
+    val materialTint = topBarTint ?: surface
     val backdrop = rememberLayerBackdrop { drawRect(materialTint); drawContent() }
-    val couiBackdrop = if (recordCouiBackdrop) rememberCouiBackdrop {
-        drawRect(materialTint)
-        drawContent()
-    } else null
     val progressiveRecording = if (!rasterizeBackdropContent) rememberMiuixLayerBackdrop {
         drawRect(materialTint)
         drawContent()
@@ -145,17 +132,14 @@ internal fun AppPage(
     val recordProgressiveBackdrop by remember(canRecordProgressiveBackdrop, toolbarCollapseState) {
         derivedStateOf { canRecordProgressiveBackdrop && toolbarCollapseState.value > 0f }
     }
-    val provideScope: @Composable (@Composable () -> Unit) -> Unit = { inner ->
-        if (couiBackdrop != null) ProvideCouiBackdrop(couiBackdrop, inner) else inner()
-    }
+    val provideScope: @Composable (@Composable () -> Unit) -> Unit = { inner -> inner() }
     CompositionLocalProvider(
         LocalToolbarBackdrop provides if (liteChrome) null else backdrop,
         LocalToolbarCollapsed provides toolbarCollapse,
         LocalDialogBackdrop provides backdrop,
-        LocalAuraCouiBackdrop provides if (liteChrome) null else couiBackdrop,
     ) {
     provideScope {
-    Box(Modifier.fillMaxSize().background(resolvedSurface)) {
+    Box(Modifier.fillMaxSize().background(surface)) {
     if (useLegacyTopBarBackdrop) pageBackground?.let {
         Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) { it() }
     }
@@ -215,8 +199,8 @@ internal fun AppPage(
                         backdrop = if (liteChrome || !usesLargeTitleCollapse) null else progressiveBackdrop,
                         collapsedFraction = topBarMaterialProgress,
                         tint = materialTint,
-                        progressiveBlurRadius = if (isOne) ONE_PROGRESSIVE_TOP_BAR_BLUR_RADIUS else PROGRESSIVE_TOP_BAR_BLUR_RADIUS,
-                        legacyBlurRadius = if (isOne) ONE_LEGACY_PROGRESSIVE_TOP_BAR_BLUR else LEGACY_PROGRESSIVE_TOP_BAR_BLUR,
+                        progressiveBlurRadius = PROGRESSIVE_TOP_BAR_BLUR_RADIUS,
+                        legacyBlurRadius = LEGACY_PROGRESSIVE_TOP_BAR_BLUR,
                         legacyBackdrop = if (useLegacyTopBarBackdrop) pageBackground?.let { backdrop } else null,
                     ) { hiddenTopBarContent() }
                 }
@@ -333,8 +317,8 @@ internal fun AppPage(
                 backdrop = if (liteChrome || !usesLargeTitleCollapse) null else progressiveBackdrop,
                 collapsedFraction = topBarMaterialProgress,
                 tint = materialTint,
-                progressiveBlurRadius = if (isOne) ONE_PROGRESSIVE_TOP_BAR_BLUR_RADIUS else PROGRESSIVE_TOP_BAR_BLUR_RADIUS,
-                legacyBlurRadius = if (isOne) ONE_LEGACY_PROGRESSIVE_TOP_BAR_BLUR else LEGACY_PROGRESSIVE_TOP_BAR_BLUR,
+                progressiveBlurRadius = PROGRESSIVE_TOP_BAR_BLUR_RADIUS,
+                legacyBlurRadius = LEGACY_PROGRESSIVE_TOP_BAR_BLUR,
                 legacyBackdrop = if (useLegacyTopBarBackdrop) pageBackground?.let { backdrop } else null,
             ) {
                 Column(Modifier.fillMaxWidth().padding(start = railInset)) {
@@ -395,7 +379,7 @@ internal fun AppPage(
                                         Text(
                                             text = title,
                                             style = MiuixTheme.textStyles.title3,
-                                            color = if (isOne && onePalette != null) ComposeColor(onePalette.text) else ComposeColor.Unspecified,
+                                            color = ComposeColor.Unspecified,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -416,7 +400,7 @@ internal fun AppPage(
         val baseContentModifier = if (liteChrome) Modifier.fillMaxSize() else Modifier.fillMaxSize().then(
             if (useLegacyTopBarBackdrop && pageBackground != null) Modifier else Modifier.layerBackdrop(backdrop)
         )
-        val contentModifier = if (!liteChrome && couiBackdrop != null) baseContentModifier.couiBackdrop(couiBackdrop) else baseContentModifier
+        val contentModifier = baseContentModifier
         val backdropModifier = if (!liteChrome && recordProgressiveBackdrop && progressiveRecording != null) contentModifier.miuixLayerBackdrop(progressiveRecording)
             else contentModifier
         Box(
@@ -568,9 +552,7 @@ private fun ProgressiveTopBarBackground(
 }
 
 private const val PROGRESSIVE_TOP_BAR_BLUR_RADIUS = 2.2f
-private const val ONE_PROGRESSIVE_TOP_BAR_BLUR_RADIUS = 5f
 private val LEGACY_PROGRESSIVE_TOP_BAR_BLUR = 5.dp
-private val ONE_LEGACY_PROGRESSIVE_TOP_BAR_BLUR = 8.dp
 private const val PROGRESSIVE_TOP_BAR_BLUR_FADE_START = 0.48f
 private const val PROGRESSIVE_TOP_BAR_OVERLAY_ALPHA = 0.92f
 private const val PROGRESSIVE_TOP_BAR_MINIMUM_CONTENT_HEIGHT = 56f
@@ -579,7 +561,6 @@ internal const val SOLID_TOP_BAR_HEIGHT_FACTOR = PROGRESSIVE_TOP_BAR_HEIGHT_FACT
 private const val TOP_BAR_MATERIAL_HEIGHT_FACTOR = 1.4926275f
 private const val TOOLBAR_GLASS_SURFACE_ALPHA = .80f
 internal val TOOLBAR_GLASS_BLUR_RADIUS = 1.dp
-private val ONE_TOOLBAR_GLASS_BLUR_RADIUS = 6.dp
 private val TOOLBAR_GLASS_LENS_HEIGHT = 16.dp
 private val TOOLBAR_GLASS_LENS_AMOUNT = 32.dp
 
@@ -664,9 +645,7 @@ internal fun GlassToolbarIconButton(
     onClick: () -> Unit,
 ) {
     val uiStyle = LocalAppUiStyle.current
-    val isOne = uiStyle == AppUiStyle.ONE
-    val onePalette = if (isOne) rememberActiveOneUiPalette() else null
-    val iconColor = if (isOne && onePalette != null) ComposeColor(onePalette.text) else MiuixTheme.colorScheme.onSurface
+    val iconColor = MiuixTheme.colorScheme.onSurface
     if (uiStyle == AppUiStyle.MATERIAL) {
         MaterialExpressiveIconButton(
             icon = icon,
@@ -681,14 +660,14 @@ internal fun GlassToolbarIconButton(
         return
     }
     val glassAlpha by animateFloatAsState(collapsedFraction, tween(180), label = "toolbarButtonGlassAlpha")
-    val glassSurface = if (isOne && onePalette != null) ComposeColor(onePalette.background) else MiuixTheme.colorScheme.surface
+    val glassSurface = MiuixTheme.colorScheme.surface
     InteractiveToolbarGlass(
         modifier = modifier.padding(containerPadding).size(buttonSize),
         backdrop = backdrop,
         tint = glassSurface.copy(alpha = surfaceAlpha.coerceIn(0f, 1f)),
         glassAlpha = glassAlpha,
-        blurRadius = if (isOne) ONE_TOOLBAR_GLASS_BLUR_RADIUS else TOOLBAR_GLASS_BLUR_RADIUS,
-        refractionScale = if (isOne) 0f else 1f,
+        blurRadius = TOOLBAR_GLASS_BLUR_RADIUS,
+        refractionScale = 1f,
         onClick = onClick,
     ) {
         Image(icon, description,

@@ -210,16 +210,8 @@ fun WindowDialog(
         )
         val uiStyle = LocalAppUiStyle.current
         val materialUi = uiStyle == AppUiStyle.MATERIAL
-        val oneUi = uiStyle == AppUiStyle.ONE
         val expressiveScheme = if (materialUi) rememberActiveExpressiveScheme() else null
-        val onePalette = if (oneUi) rememberActiveOneUiPalette() else null
-        val dialogShape = RoundedCornerShape(
-            when {
-                oneUi -> 26.dp
-                materialUi -> 28.dp
-                else -> 40.dp
-            }
-        )
+        val dialogShape = RoundedCornerShape(if (materialUi) 28.dp else 40.dp)
         val contentAlignment = if (isLargeScreen || materialUi) Alignment.Center else Alignment.BottomCenter
         val imeBottomSafetyOffsetPx = if (imeInsets.getBottom(density) > 0) {
             windowSize.height * imeBottomSafetyFraction.coerceIn(0f, 1f)
@@ -278,11 +270,6 @@ fun WindowDialog(
                             .shadow(16.dp, dialogShape, clip = false)
                             .clip(dialogShape)
                             .background(expressiveScheme.surfaceContainerHigh, dialogShape)
-                    } else if (oneUi && onePalette != null) {
-                        Modifier
-                            .shadow(14.dp, dialogShape, clip = false)
-                            .clip(dialogShape)
-                            .background(Color(onePalette.card), dialogShape)
                     } else {
                         val advancedMaterial = LocalAdvancedMaterialEnabled.current
                         val mochi = activeBackdrop != null && usesMochiGlass()
@@ -376,18 +363,6 @@ fun GlassDialogButton(
         AppUiStyle.MATERIAL -> {
             val isPrimary = colors == ButtonDefaults.buttonColorsPrimary()
             MaterialExpressiveButton(
-                onClick = onClick,
-                modifier = modifier,
-                enabled = enabled,
-                primary = isPrimary,
-                colors = if (isPrimary || colors == ButtonDefaults.buttonColors()) null else colors,
-                content = content,
-            )
-            return
-        }
-        AppUiStyle.ONE -> {
-            val isPrimary = colors == ButtonDefaults.buttonColorsPrimary()
-            OneUiButton(
                 onClick = onClick,
                 modifier = modifier,
                 enabled = enabled,

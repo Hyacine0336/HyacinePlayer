@@ -555,8 +555,8 @@ fun ThemePage(model: AuraViewModel, padding: PaddingValues) {
     WheelLazyColumn(pageContentModifier(), state = listState, contentPadding = padding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Group(tr("theme", "主题")) {
-                val styleOptions = listOf(tr("style_hyper", "Hyper"), tr("style_material", "Material"), tr("style_one", "One"))
-                val styleValues = listOf("hyper", "material", "one")
+                val styleOptions = listOf(tr("style_hyper", "HyperOS"), tr("style_material", "Material"))
+                val styleValues = listOf("hyper", "material")
                 SettingsHighlightItem("theme_interface_style") {
                     GlassDropdownPreference(tr("interface_style", "界面风格"), styleOptions,
                         styleValues.indexOf(value.uiStyle).coerceAtLeast(0), backdrop = LocalToolbarBackdrop.current) { index ->

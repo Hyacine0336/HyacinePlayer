@@ -176,7 +176,6 @@ internal fun TagOnlineSearchSheet(
 
     val cardBg = when {
         expressive != null -> expressive.surfaceContainer
-        LocalAppUiStyle.current == AppUiStyle.ONE -> Color(rememberActiveOneUiPalette().card)
         else -> if (dark) Color(0xFF28282C).copy(alpha = .78f) else Color.White.copy(alpha = .84f)
     }
     val secondaryInk = expressive?.secondaryInk ?: foreground.copy(alpha = .68f)
@@ -875,11 +874,6 @@ private fun Modifier.onlineSearchSheetMaterial(backdrop: Backdrop?, dark: Boolea
     if (usesSoftGlass()) {
         val fill = if (dark) Color(0xFF1D1D20) else Color(0xFFF6F6F8)
         return softGlassSurface(backdrop, shape, fill = fill, thick = true, dark = dark)
-    }
-    if (LocalAppUiStyle.current == AppUiStyle.ONE) {
-        val palette = rememberActiveOneUiPalette()
-        val oneShape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
-        return clip(oneShape).background(Color(palette.card), oneShape)
     }
     val solidSurface = if (dark) Color(0xFF1D1D20) else Color(0xFFF6F6F8)
     val tint = solidSurface.copy(alpha = if (dark) .88f else .90f)
