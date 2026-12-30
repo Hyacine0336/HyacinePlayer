@@ -2,7 +2,6 @@
 package btm.m.auraplayer.ui
 
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.TweenSpec
 import androidx.compose.animation.core.spring
@@ -53,34 +52,35 @@ internal object AuraMotion {
     fun <T> quickFadeOut(durationMs: Int = QuickFadeOutMs): TweenSpec<T> =
         tween(durationMillis = durationMs, easing = EmphasizedAccelerate)
 
-    const val StandardDamping = 0.86f
-    const val StandardStiffness = 300f
-    const val SettleDamping = 0.86f
-    const val SettleStiffness = 420f
-    const val SnappyDamping = 0.84f
-    const val SnappyStiffness = 420f
-    const val SheetDamping = 0.82f
-    const val SheetStiffness = 460f
-    const val TabSlideDamping = 0.92f
-    const val TabSlideStiffness = 420f
-    const val PageSlideDamping = 0.93f
-    const val PageSlideStiffness = 400f
-    const val ScalePopDamping = 0.88f
-    const val ScalePopStiffness = 400f
-    const val PressDamping = 0.84f
-    const val PressStiffness = 560f
+    const val StandardDamping = 0.78f
+    const val StandardStiffness = 320f
+    const val SettleDamping = 0.80f
+    const val SettleStiffness = 400f
+    const val SnappyDamping = 0.76f
+    const val SnappyStiffness = 440f
+    const val SheetDamping = 0.78f
+    const val SheetStiffness = 420f
+    const val TabSlideDamping = 0.84f
+    const val TabSlideStiffness = 390f
+    const val PageSlideDamping = 0.84f
+    const val PageSlideStiffness = 380f
+    const val ScalePopDamping = 0.74f
+    const val ScalePopStiffness = 360f
+    const val PressDamping = 0.74f
+    const val PressStiffness = 520f
     const val QuickFadeMs = 220
     const val QuickFadeOutMs = 150
 
     /** 一镜展开/收起/预测返回弹簧规格（借鉴 upstream-alives）。 */
-    const val SeamlessVisibilityThreshold = .0002f
+    const val SeamlessVisibilityThreshold = 0.0005f
+    const val SeamlessCloseVisibilityThreshold = 0.012f
     const val SeamlessRecoverVisibilityThreshold = .0005f
-    const val SeamlessOpenDamping = .88f
-    const val SeamlessOpenStiffness = 360f
-    const val SeamlessCloseDamping = .91f
-    const val SeamlessCloseStiffness = 420f
-    const val SeamlessRecoverDamping = .88f
-    const val SeamlessRecoverStiffness = 370f
+    const val SeamlessOpenDamping = 0.75f
+    const val SeamlessOpenStiffness = 340f
+    const val SeamlessCloseDamping = 0.90f
+    const val SeamlessCloseStiffness = 460f
+    const val SeamlessRecoverDamping = 0.78f
+    const val SeamlessRecoverStiffness = 360f
 
     fun seamlessOpen(speed: Float): SpringSpec<Float> = spring(
         dampingRatio = SeamlessOpenDamping,
@@ -91,7 +91,7 @@ internal object AuraMotion {
     fun seamlessClose(speed: Float): SpringSpec<Float> = spring(
         dampingRatio = SeamlessCloseDamping,
         stiffness = (SeamlessCloseStiffness * speed * speed).coerceIn(100f, 1800f),
-        visibilityThreshold = SeamlessVisibilityThreshold,
+        visibilityThreshold = SeamlessCloseVisibilityThreshold,
     )
 
     fun seamlessRecover(speed: Float): SpringSpec<Float> = spring(

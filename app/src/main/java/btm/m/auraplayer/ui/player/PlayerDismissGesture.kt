@@ -8,6 +8,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.unit.dp
 import kotlin.math.min
 
 /** Distance and velocity are expressed in dp so dismissal feels the same across densities. */
@@ -50,6 +51,7 @@ internal fun Modifier.playerHorizontalPageGesture(
             try {
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
+                    if (!lockedHorizontal && event.changes.count { it.pressed } >= 2) break
                     val change = event.changes.firstOrNull { it.id == down.id } ?: break
                     if (!change.pressed) break
                     val totalDx = change.position.x - down.position.x
@@ -82,6 +84,85 @@ internal fun Modifier.playerHorizontalPageGesture(
                         else -> anchor
                     }
                     endState(target, velocityPage)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 双指捏合封面进入播放列表（page = -1）。
+ * 在 PointerEventPass.Initial 监听双指距离变化，达到锁定阈值后消费全部按压事件，
+ * 避免触发单指点击、长按或横向翻页。
+ */
+@Composable
+internal fun Modifier.coverPinchToQueueGesture(
+    enabled: Boolean,
+    onScaleChange: (Float) -> Unit,
+    onCommitQueue: () -> Unit,
+    onCancel: () -> Unit,
+): Modifier {
+    val scaleCallback by rememberUpdatedState(onScaleChange)
+    val commitCallback by rememberUpdatedState(onCommitQueue)
+    val cancelCallback by rememberUpdatedState(onCancel)
+    return if (!enabled) this else pointerInput(enabled) {
+        val minInitialDistancePx = 24.dp.toPx()
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            var initialDistance: Float? = null
+            var pinchLocked = false
+            var committed = false
+            var cancelled = false
+            var lastZoom = 1f
+            try {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    val pressed = event.changes.filter { it.pressed }
+                    if (pressed.size >= 2) {
+                        val p1 = pressed[0]
+                        val p2 = pressed[1]
+                        val currentDistance = (p1.position - p2.position).getDistance()
+                        val startDistance = initialDistance
+                        if (startDistance == null) {
+                            if (currentDistance >= minInitialDistancePx) {
+                                initialDistance = currentDistance
+                                lastZoom = 1f
+                            }
+                        } else {
+                            val zoom = (currentDistance / startDistance).coerceIn(0.65f, 1.08f)
+                            lastZoom = zoom
+                            if (!pinchLocked && zoom < 0.95f) {
+                                pinchLocked = true
+                            }
+                            if (pinchLocked) {
+                                event.changes.forEach { it.consume() }
+                                if (zoom <= 0.78f) {
+                                    committed = true
+                                    commitCallback()
+                                    break
+                                }
+                                scaleCallback(zoom.coerceIn(0.76f, 1f))
+                            }
+                        }
+                    } else {
+                        if (pinchLocked && !committed) {
+                            if (lastZoom <= 0.88f) {
+                                committed = true
+                                commitCallback()
+                            } else {
+                                cancelled = true
+                                cancelCallback()
+                            }
+                            break
+                        }
+                        initialDistance = null
+                        lastZoom = 1f
+                        if (pressed.isEmpty()) break
+                    }
+                }
+            } finally {
+                if (pinchLocked && !committed && !cancelled) {
+                    cancelCallback()
                 }
             }
         }

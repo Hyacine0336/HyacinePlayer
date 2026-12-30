@@ -502,6 +502,8 @@ internal fun SeamlessPageFrame(
     val contentLayer = if (cacheActive || closingNow) rememberGraphicsLayer() else null
     val recordedLayer = remember(entry) { arrayOfNulls<GraphicsLayer>(1) }
     val recordedKey = remember(entry) { intArrayOf(-1) }
+    var closingSnapshotReady by remember(entry) { mutableStateOf(false) }
+    val closingPostQueued = remember(entry) { booleanArrayOf(false) }
     // 第一帧录制时 hero 封面往往还在异步解码，如果一直复用第一帧纹理，封面会直到落地
     // 才从占位图硬切成真图。封面/lib 材质变化时递增版本，让离屏层只补录一次。
     val contentRevision = remember(entry) { mutableIntStateOf(0) }
@@ -569,6 +571,9 @@ internal fun SeamlessPageFrame(
     }
     LaunchedEffect(entry.closing) {
         if (entry.closing) {
+            if (recordedLayer[0] === contentLayer && contentLayer != null) {
+                closingSnapshotReady = true
+            }
             btm.m.auraplayer.data.SeamlessAnimationBooster.boost(
                 view,
                 critical = true,
@@ -594,7 +599,7 @@ internal fun SeamlessPageFrame(
             val p = entry.progress.value.coerceIn(0f, 1f)
             val d = entry.dim.coerceIn(0f, .85f)
             if (d > .001f && p < .999f && !entry.closing && !entry.gesturing) {
-                val alpha = d * seamlessSmoothStep(0f, .18f, p)
+                val alpha = d * seamlessSmoothStep(0f, .20f, p) * (1f - seamlessSmoothStep(.75f, .98f, p))
                 if (alpha > .002f) drawRect(color = Color.Black.copy(alpha = alpha))
             }
         })
@@ -634,22 +639,23 @@ internal fun SeamlessPageFrame(
             .drawWithContent {
                 val rawP = entry.progress.value
                 val p = rawP.coerceIn(0f, 1f)
-                if (entry.closing && p < .004f) return@drawWithContent
+                if (entry.closing && p < .012f) return@drawWithContent
                 // 落地后的两帧保持画已录制纹理（见 settledReady），之后才回到实时绘制。
                 if (p >= .999f && settledReady.value) { drawContent(); return@drawWithContent }
                 val source = currentSourceRect()
                 // 弧线化容器展开：打开时横向略先于纵向舒展，收起时纵向略先收拢，
                 // 让角落按钮（如设置）和卡片展开更具呼吸感与空间轨迹。
-                val pX = if (!entry.closing) p.pow(0.90f) else p
-                val pY = if (!entry.closing) p else p.pow(0.92f)
+                val pX = if (!entry.closing) p.pow(0.86f) else p
+                val pY = if (!entry.closing) p.pow(1.03f) else p.pow(0.92f)
                 val rect = Rect(
                     mix(source.left, localFull.left, pX),
                     mix(source.top, localFull.top, pY),
                     mix(source.right, localFull.right, pX),
                     mix(source.bottom, localFull.bottom, pY),
                 )
-                // 弹簧飞行尾段的克制回弹（rect 保持在屏幕内不越界，内容微幅收拢）。
-                val elasticScale = if (!entry.closing && rawP > 1f) 1f + (rawP - 1f).coerceIn(0f, 0.008f) else 1f
+                // 弹簧飞行尾段的弹性回弹（rect 保持在屏幕内不越界，内容微幅舒展收拢）。
+                val overshoot = if (!entry.closing && rawP > 1f) (rawP - 1f).coerceIn(0f, 0.036f) else 0f
+                val elasticScale = 1f + overshoot * 0.90f
                 val minRadius = minCorner * (1f - p)
                 clipPath.seamlessMask(
                     rect,
@@ -717,13 +723,21 @@ internal fun SeamlessPageFrame(
                 if (entry.closing || clampedAlpha > .002f) {
                     // contentFull 切换 (0.90) 也会带上完整材质，需要重录一次，保证落地帧与尾段纹理一致。
                     val recordKey = contentRevision.intValue * 2 + if (contentFull) 1 else 0
-                    if (cachedLayer != null && (recordedLayer[0] !== cachedLayer || recordedKey[0] != recordKey)) {
-                        // 首次录制 + 封面/主题/材质变化后的单次补录；普通帧继续直接画已录制纹理。
+                    val needsRecord = cachedLayer != null && when {
+                        entry.closing -> recordedLayer[0] !== cachedLayer
+                        else -> recordedLayer[0] !== cachedLayer || recordedKey[0] != recordKey
+                    }
+                    if (needsRecord) {
+                        // 首次录制 + 封面/主题/材质变化后的单次补录；收起阶段已有纹理后绝不重录。
                         cachedLayer.alpha = 1f
                         runCatching {
                             cachedLayer.record { this@drawWithContent.drawContent() }
                             recordedLayer[0] = cachedLayer
                             recordedKey[0] = recordKey
+                            if (entry.closing && !closingPostQueued[0]) {
+                                closingPostQueued[0] = true
+                                entry.hostView?.post { closingSnapshotReady = true } ?: run { closingSnapshotReady = true }
+                            }
                         }
                     }
                     val layerReady = cachedLayer != null && recordedLayer[0] === cachedLayer
@@ -761,7 +775,11 @@ internal fun SeamlessPageFrame(
                 LocalSeamlessSettled provides entry.settled,
                 LocalSeamlessContentInvalidator provides invalidateContent,
                 LocalSeamlessHeroReady provides markHeroCoverReady,
-            ) { content() }
+            ) {
+                if (!(entry.closing && closingSnapshotReady && recordedLayer[0] === contentLayer)) {
+                    content()
+                }
+            }
         }
     }
 }

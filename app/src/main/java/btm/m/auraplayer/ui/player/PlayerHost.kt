@@ -490,7 +490,7 @@ internal fun PlayerHost(model: AuraViewModel, backdrop: Backdrop, miniVisible: B
             launch {
                 pageOffset.animateTo(
                     targetPage,
-                    spring(dampingRatio = 0.88f, stiffness = 380f, visibilityThreshold = .002f),
+                    spring(dampingRatio = 0.80f, stiffness = 360f, visibilityThreshold = .002f),
                 )
             }
             launch {
@@ -1102,20 +1102,20 @@ internal fun PlayerHost(model: AuraViewModel, backdrop: Backdrop, miniVisible: B
                                 launch {
                                     pageOffset.animateTo(
                                         safeTarget.toFloat(),
-                                        spring(dampingRatio = 0.88f, stiffness = 380f, visibilityThreshold = .002f),
+                                        spring(dampingRatio = 0.80f, stiffness = 360f, visibilityThreshold = .002f),
                                         initialVelocity = velocityPage.coerceIn(-6f, 6f),
                                     )
                                 }
                                 launch {
                                     lyricProgress.animateTo(
                                         if (safeTarget == 0) 0f else 1f,
-                                        spring(dampingRatio = 0.90f, stiffness = 420f, visibilityThreshold = .002f),
+                                        spring(dampingRatio = 0.82f, stiffness = 380f, visibilityThreshold = .002f),
                                     )
                                 }
                                 launch {
                                     queueBlend.animateTo(
                                         if (safeTarget == -1) 1f else 0f,
-                                        spring(dampingRatio = 0.90f, stiffness = 420f, visibilityThreshold = .002f),
+                                        spring(dampingRatio = 0.82f, stiffness = 380f, visibilityThreshold = .002f),
                                     )
                                 }
                             }
@@ -1316,7 +1316,10 @@ private fun FullPlayer(model: AuraViewModel, progress: Float, expansion: State<F
         return
     }
     val context = LocalContext.current
+    val view = LocalView.current
     val activity = context as? android.app.Activity
+    val coverPinchScale = remember { Animatable(1f) }
+    val pinchScope = rememberCoroutineScope()
     val isMultiWindow = activity?.isInMultiWindowMode == true
     val surfaceStyle = LocalPlayerSurfaceStyle.current
     val activeInk = expressive?.activeInk ?: surfaceStyle.activeInk
@@ -1507,97 +1510,7 @@ private fun FullPlayer(model: AuraViewModel, progress: Float, expansion: State<F
             tiledChromeVis.animateTo(target, tween(180))
         }
 
-        if (m.glassCardRect != null && chromeVisible) {
-            FullPlayerGlassCardLayer(
-                m = m,
-                glassCardRect = m.glassCardRect,
-                touchPoint = touchPoint,
-                touching = touching,
-                appearance = appearance,
-                backdrop = backdrop,
-                miuixBackdrop = miuixBackdrop,
-                menuTint = menuTint,
-                active = active,
-                model = model,
-            )
-        }
-
-        FullPlayerArtworkLayer(
-            m = m,
-            miniMetrics = miniMetrics,
-            song = song,
-            onCoverLongPress = onCoverLongPress,
-            appearance = appearance,
-            coverPalette = coverPalette,
-            expressive = expressive,
-            active = active,
-            mixVisual = mixVisual,
-            spatialCoverState = spatialCoverState,
-            motionVideoPath = motionVideoPath,
-            motionVideoAllowed = motionVideoAllowed && !lowPowerLyrics,
-            model = model,
-            lowPower = lowPowerLyrics,
-        )
-
-        if (m.coverflowActive && (stageVisible || prepareStage)) {
-            FullPlayerCoverThemeStageLayer(
-                m = m,
-                model = model,
-                song = song,
-                appearance = appearance,
-                coverPalette = coverPalette,
-                expressive = expressive,
-                backdrop = backdrop,
-                miuixBackdrop = miuixBackdrop,
-                menuTint = menuTint,
-                mixVisual = mixVisual,
-                spatialCoverState = spatialCoverState,
-                spatialTilt = spatialTilt,
-                motionVideoPath = motionVideoPath,
-                motionVideoAllowed = motionVideoAllowed && !lowPowerLyrics,
-                active = active,
-                stageVisible = stageVisible,
-                lyricsOpen = lyricsOpen,
-                queueOpen = queueOpen,
-                onLyrics = onLyrics,
-                onQueue = onQueue,
-                onQualityMenuExpanded = onQualityMenuExpandedCb,
-                onDragActiveChange = onDragActiveChangeCb,
-                onCoverLongPress = onCoverLongPress,
-                onCoverflowExit = onCoverflowExit,
-                headerBackVisible = headerBackVisible,
-            )
-        }
-
-        if (chromeVisible) {
-            FullPlayerChromeAndLyricsLayer(
-                m = m,
-                model = model,
-                song = song,
-                appearance = appearance,
-                coverPalette = coverPalette,
-                expressive = expressive,
-                backdrop = backdrop,
-                active = active,
-                lyricsOpen = lyricsOpen,
-                queueOpen = queueOpen,
-                queueBlend = queueBlend,
-                pageOffset = pageOffset,
-                onSelectPage = onSelectPage,
-                immersive = immersive,
-                lowPowerLyrics = lowPowerLyrics,
-                isMultiWindow = isMultiWindow,
-                tiledChromeAlpha = tiledChromeVis.value,
-                textHeight = textHeight,
-                spatialTilt = { if (appearance.spatialLyrics) spatialTilt.value else Offset.Zero },
-                shareTransition = shareTransition,
-                onClose = onClose,
-                onLyrics = onLyrics,
-                onQueue = onQueue,
-                onQualityMenuExpanded = { qualityMenuOpen = it },
-                openSharePage = openSharePage,
-            )
-        }
+        val pinchToQueueEnabled = active && !collapsed && !coverflowForced && m.landscapeGeom == null && !lyricsOpen && !queueOpen && !m.shareActive
 
         Box(
             Modifier
@@ -1615,28 +1528,129 @@ private fun FullPlayer(model: AuraViewModel, progress: Float, expansion: State<F
                     onEnd = onHorizontalSwipeEnd,
                 ),
         ) {
-        FullPlayerMetadataAndActionsLayer(
-            m = m,
-            miniMetrics = miniMetrics,
-            model = model,
-            song = song,
-            appearance = appearance,
-            expressive = expressive,
-            miuixBackdrop = miuixBackdrop,
-            menuTint = menuTint,
-            miniColor = miniColor,
-            mixVisual = mixVisual,
-            spatialCoverRequested = spatialCoverRequested,
-            spatialCoverState = spatialCoverState,
-            tiledChromeAlpha = tiledChromeVis.value,
-            tiledWallDragging = tiledWallDragging,
-            textHeight = textHeight,
-            onTextHeightChange = { textHeight = it },
-            queueBlend = queueBlend,
-            onToggleSpatialCover = onToggleSpatialCover,
-            onMore = onMore,
-            onLyricMenuExpanded = onLyricMenuExpanded,
-        )
+            if (m.glassCardRect != null && chromeVisible) {
+                FullPlayerGlassCardLayer(
+                    m = m,
+                    glassCardRect = m.glassCardRect,
+                    touchPoint = touchPoint,
+                    touching = touching,
+                    appearance = appearance,
+                    backdrop = backdrop,
+                    miuixBackdrop = miuixBackdrop,
+                    menuTint = menuTint,
+                    active = active,
+                    model = model,
+                )
+            }
+
+            FullPlayerArtworkLayer(
+                m = m,
+                miniMetrics = miniMetrics,
+                song = song,
+                onCoverLongPress = onCoverLongPress,
+                appearance = appearance,
+                coverPalette = coverPalette,
+                expressive = expressive,
+                active = active,
+                mixVisual = mixVisual,
+                spatialCoverState = spatialCoverState,
+                motionVideoPath = motionVideoPath,
+                motionVideoAllowed = motionVideoAllowed && !lowPowerLyrics,
+                model = model,
+                lowPower = lowPowerLyrics,
+                coverPinchScale = { coverPinchScale.value },
+                pinchToQueueEnabled = pinchToQueueEnabled,
+                onPinchScaleChange = { target -> pinchScope.launch { coverPinchScale.snapTo(target) } },
+                onPinchCommitQueue = {
+                    view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+                    onSelectPage(-1)
+                    pinchScope.launch { coverPinchScale.animateTo(1f, AuraMotion.snappy()) }
+                },
+                onPinchCancel = { pinchScope.launch { coverPinchScale.animateTo(1f, AuraMotion.snappy()) } },
+            )
+
+            if (m.coverflowActive && (stageVisible || prepareStage)) {
+                FullPlayerCoverThemeStageLayer(
+                    m = m,
+                    model = model,
+                    song = song,
+                    appearance = appearance,
+                    coverPalette = coverPalette,
+                    expressive = expressive,
+                    backdrop = backdrop,
+                    miuixBackdrop = miuixBackdrop,
+                    menuTint = menuTint,
+                    mixVisual = mixVisual,
+                    spatialCoverState = spatialCoverState,
+                    spatialTilt = spatialTilt,
+                    motionVideoPath = motionVideoPath,
+                    motionVideoAllowed = motionVideoAllowed && !lowPowerLyrics,
+                    active = active,
+                    stageVisible = stageVisible,
+                    lyricsOpen = lyricsOpen,
+                    queueOpen = queueOpen,
+                    onLyrics = onLyrics,
+                    onQueue = onQueue,
+                    onQualityMenuExpanded = onQualityMenuExpandedCb,
+                    onDragActiveChange = onDragActiveChangeCb,
+                    onCoverLongPress = onCoverLongPress,
+                    onCoverflowExit = onCoverflowExit,
+                    headerBackVisible = headerBackVisible,
+                )
+            }
+
+            if (chromeVisible) {
+                FullPlayerChromeAndLyricsLayer(
+                    m = m,
+                    model = model,
+                    song = song,
+                    appearance = appearance,
+                    coverPalette = coverPalette,
+                    expressive = expressive,
+                    backdrop = backdrop,
+                    active = active,
+                    lyricsOpen = lyricsOpen,
+                    queueOpen = queueOpen,
+                    queueBlend = queueBlend,
+                    pageOffset = pageOffset,
+                    onSelectPage = onSelectPage,
+                    immersive = immersive,
+                    lowPowerLyrics = lowPowerLyrics,
+                    isMultiWindow = isMultiWindow,
+                    tiledChromeAlpha = tiledChromeVis.value,
+                    textHeight = textHeight,
+                    spatialTilt = { if (appearance.spatialLyrics) spatialTilt.value else Offset.Zero },
+                    shareTransition = shareTransition,
+                    onClose = onClose,
+                    onLyrics = onLyrics,
+                    onQueue = onQueue,
+                    onQualityMenuExpanded = { qualityMenuOpen = it },
+                    openSharePage = openSharePage,
+                )
+            }
+
+            FullPlayerMetadataAndActionsLayer(
+                m = m,
+                miniMetrics = miniMetrics,
+                model = model,
+                song = song,
+                appearance = appearance,
+                expressive = expressive,
+                miuixBackdrop = miuixBackdrop,
+                menuTint = menuTint,
+                miniColor = miniColor,
+                mixVisual = mixVisual,
+                spatialCoverRequested = spatialCoverRequested,
+                spatialCoverState = spatialCoverState,
+                tiledChromeAlpha = tiledChromeVis.value,
+                tiledWallDragging = tiledWallDragging,
+                textHeight = textHeight,
+                onTextHeightChange = { textHeight = it },
+                queueBlend = queueBlend,
+                onToggleSpatialCover = onToggleSpatialCover,
+                onMore = onMore,
+                onLyricMenuExpanded = onLyricMenuExpanded,
+            )
         }
     }
 }
@@ -2116,6 +2130,11 @@ private fun FullPlayerArtworkLayer(
     motionVideoAllowed: Boolean,
     model: AuraViewModel,
     lowPower: Boolean = false,
+    coverPinchScale: () -> Float = { 1f },
+    pinchToQueueEnabled: Boolean = false,
+    onPinchScaleChange: (Float) -> Unit = {},
+    onPinchCommitQueue: () -> Unit = {},
+    onPinchCancel: () -> Unit = {},
 ) {
     val immGeom = m.immGeom
     val miniScale = miniMetrics.scale
@@ -2183,10 +2202,17 @@ private fun FullPlayerArtworkLayer(
             modifier = Modifier
                 .offset(immCurX, immCurY)
                 .size(immCurW, immCurH)
+                .coverPinchToQueueGesture(
+                    enabled = pinchToQueueEnabled,
+                    onScaleChange = onPinchScaleChange,
+                    onCommitQueue = onPinchCommitQueue,
+                    onCancel = onPinchCancel,
+                )
                 .graphicsLayer {
                     transformOrigin = TransformOrigin(0.5f, 0.5f)
-                    scaleX = pausedScale * miniArtScale.value
-                    scaleY = pausedScale * miniArtScale.value
+                    val pinchScale = coverPinchScale()
+                    scaleX = pausedScale * miniArtScale.value * pinchScale
+                    scaleY = pausedScale * miniArtScale.value * pinchScale
                     this.alpha = miniArtFade.value * (1f - m.coverflowReveal) * m.shareChromeAlpha
                 },
             radius = immCurTopStartRadius,
@@ -2329,11 +2355,18 @@ private fun FullPlayerArtworkLayer(
                     this.alpha = sharedCoverHold * (if (portraitFullscreenHidden) 1f - e * (1f - m.p) else 1f) *
                         m.coverflowSharedVis * m.shareChromeAlpha * miniArtFade.value
                 }
+                .coverPinchToQueueGesture(
+                    enabled = pinchToQueueEnabled,
+                    onScaleChange = onPinchScaleChange,
+                    onCommitQueue = onPinchCommitQueue,
+                    onCancel = onPinchCancel,
+                )
                 // 暂停缩小始终以封面中心为基准，不改变封面位置。
                 .graphicsLayer {
                     transformOrigin = TransformOrigin(0.5f, 0.5f)
-                    scaleX = pausedScale * miniArtScale.value
-                    scaleY = pausedScale * miniArtScale.value
+                    val pinchScale = coverPinchScale()
+                    scaleX = pausedScale * miniArtScale.value * pinchScale
+                    scaleY = pausedScale * miniArtScale.value * pinchScale
                 },
             radius = stageCoverHeroRadius,
             coverShapeProvider = sharedShapeProvider,
@@ -2537,7 +2570,7 @@ private fun FullPlayerChromeAndLyricsLayer(
                     .align(Alignment.TopCenter)
                     .offset(y = pillTop)
                     .graphicsLayer { this.alpha = handleAlpha * tiledChromeAlpha * m.alpha * 0.92f },
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 listOf(-1 to tr("queue", "播放列表"), 0 to tr("cover", "封面"), 1 to tr("lyrics", "歌词")).forEach { (idx, label) ->
@@ -2545,20 +2578,22 @@ private fun FullPlayerChromeAndLyricsLayer(
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
                             .clickable { onSelectPage(idx) }
-                            .padding(horizontal = 4.dp, vertical = 4.dp)
+                            .padding(horizontal = 5.dp, vertical = 5.dp)
                             .semantics { contentDescription = label },
                         contentAlignment = Alignment.Center,
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(width = 18.dp, height = 4.dp)
+                                .size(6.5.dp)
                                 .graphicsLayer {
                                     val po = pageOffset().coerceIn(-1f, 1f)
                                     val focus = (1f - abs(po - idx.toFloat())).coerceIn(0f, 1f)
-                                    scaleX = 0.35f + 0.65f * focus
+                                    val dotScale = 0.82f + 0.36f * focus
+                                    scaleX = dotScale
+                                    scaleY = dotScale
                                     this.alpha = 0.28f + 0.72f * focus
                                 }
-                                .clip(RoundedCornerShape(50))
+                                .clip(CircleShape)
                                 .background(m.activeInk),
                         )
                     }

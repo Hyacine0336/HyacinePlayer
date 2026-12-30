@@ -575,7 +575,8 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
         if (model.directory != null && "directory" !in pages) open("directory")
     }
     val dismissPage: () -> Unit = {
-        if (!closing && pages.isNotEmpty() && !tagEditorExitGuard.intercept(pages.lastOrNull())) {
+        if (closing) finishClosingPage()
+        if (pages.isNotEmpty() && !tagEditorExitGuard.intercept(pages.lastOrNull())) {
             val index = pages.lastIndex
             val leaving = pages.last()
             val entry = seamless.entries[index]
@@ -588,7 +589,7 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                 try {
                     if (entry != null) entry.close(if (entry.gesturing) entry.releaseVelocity else 0f,
                         if (entry.gesturing) entry.progress.value else null)
-                    else delay(207)
+                    else delay(150)
                     finishClosingPage(token)
                 } catch (e: CancellationException) {
                     throw e
@@ -603,7 +604,8 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
     // 需要先关掉整层页面栈再切到对应标签页，而不是只改被盖住的 selected。
     val selectRailTab: (Int) -> Unit = { tab ->
         selected.intValue = tab
-        if (pages.isNotEmpty() && !closing) {
+        if (closing) finishClosingPage()
+        if (pages.isNotEmpty()) {
             val leavingRoutes = pages.toList()
             seamless.entries.clear()
             pages.clear()
@@ -635,7 +637,8 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
     } else null
     // Legacy ColorOS backdrop removed.
     val topEntry = seamless.entries[pages.lastIndex]
-    val revealingBase = page == null || closingIndex == 0
+    val effectiveClosingIndex = if (closing) pages.lastIndex else -1
+    val revealingBase = page == null || effectiveClosingIndex == 0
     // A completed nested back gesture can outlive the page that owned it until the
     // stack-size effect resets backState. Never apply that gesture to the revealed page.
     val rootBackGesture = pages.size == 1 && backState.isSwiping && !closing &&
@@ -667,10 +670,11 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
             if (entry != null) entry.progress.value.coerceIn(0f, 1f) else fallbackSecondaryProgress
         }
     }
-    val chromeHidden = shouldHideBottomChrome(pages, closingIndex)
+    val chromeHidden = shouldHideBottomChrome(pages, effectiveClosingIndex)
     val materialChromeExit by animateFloatAsState(
         if (chromeHidden) 1f else 0f,
-        if (lyricShareTransition.active && chromeHidden) snap() else tween(280, easing = FastOutSlowInEasing),
+        if (lyricShareTransition.active && chromeHidden) snap()
+        else tween(240, easing = if (chromeHidden) AuraMotion.EmphasizedAccelerate else AuraMotion.EmphasizedDecelerate),
         label = "materialPreviewChromeExit",
     )
     // Static part of the home blur. Seamless and root-back progress are read inside the
@@ -685,7 +689,7 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
         animationSpec = if (!revealingBase && (rootBackGesture || (topEntry != null && pages.size == 1))) {
             snap()
         } else {
-            tween(252, easing = FastOutSlowInEasing)
+            tween(220, easing = if (revealingBase) AuraMotion.EmphasizedAccelerate else AuraMotion.EmphasizedDecelerate)
         },
         label = "baseBlur",
     )
@@ -793,7 +797,7 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                 // 一镜页展开/收起期间把首页整页冻结成一张快照，避免底下的首页每帧继续重绘列表/横幅。
                 val homeFreezeHolder = remember { SeamlessFreezeHolder() }
                 val homeFrozenState = remember(seamless) {
-                    derivedStateOf { pages.isNotEmpty() && seamless.animationActive.value }
+                    derivedStateOf { pages.isNotEmpty() && !closing && seamless.animationActive.value }
                 }
                 // 源页整页快照延后两帧再录：点击帧已经排满目标页的组合/布局/首帧绘制。
                 val homeFreezeArmed = remember { mutableStateOf(false) }
@@ -1129,7 +1133,7 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                         // 也要立刻按无 entry 处理，返回时才能走经典滑动+淡出退出动画。
                         val entry = seamless.entries[index]
                         val isTop = index == pages.lastIndex
-                        val revealing = isTop || closingIndex == index + 1
+                        val revealing = isTop || effectiveClosingIndex == index + 1
                         val coveredDynamic = !revealing && index == pages.lastIndex - 1 && (topEntry != null || backState.isSwiping)
                         val nestedSwipe = topEntry == null && !revealing &&
                             index == pages.lastIndex - 1 && backState.isSwiping
@@ -1138,19 +1142,23 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                         val seamlessLyricEntry = stackPage == "lyricShare" && lyricShareTransition.active
                         AnimatedVisibility(visibleState = visible,
                             enter = if (entry != null || seamlessLyricEntry) EnterTransition.None
-                            else scaleIn(AuraMotion.scalePopSpring(), initialScale = 0.94f) +
-                                slideInHorizontally(AuraMotion.pageSlideSpring()) { it / 12 } +
+                            else scaleIn(AuraMotion.scalePopSpring(), initialScale = 0.90f) +
+                                slideInHorizontally(AuraMotion.pageSlideSpring()) { it / 10 } +
                                 fadeIn(tween(190, easing = AuraMotion.EmphasizedDecelerate)),
                             exit = if (entry != null) ExitTransition.None
-                            else scaleOut(AuraMotion.pageSlideSpring(), targetScale = 0.95f) +
-                                slideOutHorizontally(AuraMotion.pageSlideSpring()) { exitDirection * it / 10 } +
-                                fadeOut(tween(150, easing = AuraMotion.EmphasizedAccelerate)),
+                            else scaleOut(tween(150, easing = AuraMotion.EmphasizedAccelerate), targetScale = 0.94f) +
+                                slideOutHorizontally(tween(150, easing = AuraMotion.EmphasizedAccelerate)) { exitDirection * it / 10 } +
+                                fadeOut(tween(145, easing = AuraMotion.EmphasizedAccelerate)),
                             modifier = Modifier.fillMaxSize()) {
                             // 保持被覆盖页面始终 100% 不透明且铺满全屏，绝不缩小/变透明露出前一级界面；
                             // 改用 Draw 阶段叠加柔和暗幕营造层次景深。
+                            val shouldDimCovered = !isTop && index == pages.lastIndex - 1 && !closing
                             val coveredDimAlpha by animateFloatAsState(
-                                targetValue = if (!isTop && index == pages.lastIndex - 1) 0.12f else 0f,
-                                animationSpec = AuraMotion.pageSlideSpring(),
+                                targetValue = if (shouldDimCovered) 0.07f else 0f,
+                                animationSpec = tween(
+                                    durationMillis = if (shouldDimCovered) 180 else 100,
+                                    easing = if (shouldDimCovered) AuraMotion.EmphasizedDecelerate else AuraMotion.EmphasizedAccelerate,
+                                ),
                                 label = "coveredPageDim",
                             )
                             Box(Modifier.fillMaxSize()
@@ -1171,7 +1179,7 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                                     tilt = settings.seamlessTilt,
                                     freezeWhenCovered = index < pages.lastIndex && topEntry != null,
                                 ) {
-                                    DetailPage(stackPage, model, if (isTop) dismissPage else ({}), open, isActive = isTop && closingIndex != index, onEnterOobe = onEnterOobe)
+                                    DetailPage(stackPage, model, if (isTop) dismissPage else ({}), open, isActive = isTop && effectiveClosingIndex != index, onEnterOobe = onEnterOobe)
                                 }
                             }
                         }
@@ -1188,7 +1196,8 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                 },
                     searchVisible, { searchProgress }, secondaryProgress,
                     {
-                        if (searchAnchor.width > 0f && searchReturnDepth == null && !closing) {
+                        if (searchAnchor.width > 0f && searchReturnDepth == null) {
+                            if (closing) finishClosingPage()
                             searchStateHolder.removeState("homeSearch")
                             searchRestored = false
                             model.onSearchOpened()
@@ -1254,7 +1263,8 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                             onMiniAnchor = { railMiniRect = it },
                             onOpenPlayer = { playerOpen = true },
                             onSearch = {
-                                if (searchAnchor.width > 0f && searchReturnDepth == null && !closing) {
+                                if (searchAnchor.width > 0f && searchReturnDepth == null) {
+                                    if (closing) finishClosingPage()
                                     searchStateHolder.removeState("homeSearch")
                                     searchRestored = false
                                     model.onSearchOpened()
