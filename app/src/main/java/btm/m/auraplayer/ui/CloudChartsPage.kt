@@ -116,6 +116,7 @@ internal fun CloudHomeChartsRow(
     contentPadding: PaddingValues = PaddingValues(0.dp),
     bannerTheme: HomeBannerTheme? = null,
     isBlurBg: Boolean = false,
+    cardWidth: Dp? = null,
 ) {
     LazyRow(
         contentPadding = contentPadding,
@@ -126,6 +127,7 @@ internal fun CloudHomeChartsRow(
                 chart = chart,
                 bannerTheme = bannerTheme,
                 isBlurBg = isBlurBg,
+                cardWidth = cardWidth,
             )
         }
     }
@@ -136,6 +138,7 @@ private fun CloudHomeChartCard(
     chart: CloudChartCard,
     bannerTheme: HomeBannerTheme? = null,
     isBlurBg: Boolean = false,
+    cardWidth: Dp? = null,
 ) {
     val title = chart.title
     val frequency = chartFrequencyText(chart.updateFrequency)
@@ -165,67 +168,120 @@ private fun CloudHomeChartCard(
     val playFg = customTheme?.onAccent ?: if (playBg.luminance() > 0.56f) Color.Black else Color.White
     val summaryColor = customTheme?.mutedInk ?: MiuixTheme.colorScheme.onSurfaceVariantSummary
     val rankMuted = summaryColor.copy(alpha = 0.72f)
+    val compact = cardWidth != null && cardWidth < 220.dp
 
     val seamlessSource = rememberSeamlessCardSource(
         cornerRadius = 22.dp,
         containerColor = tintedSurface,
     )
     SeamlessCard(
-        modifier = Modifier.width(264.dp).then(seamlessSource?.modifier ?: Modifier),
+        modifier = Modifier.width(cardWidth ?: 264.dp).then(seamlessSource?.modifier ?: Modifier),
         cornerRadius = 22.dp,
-        insideMargin = PaddingValues(13.dp),
+        insideMargin = PaddingValues(if (compact) 12.dp else 13.dp),
         colors = CardDefaults.defaultColors(color = tintedSurface),
         showIndication = true,
         onClick = { seamlessSource.runClick(chart.open) },
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(11.dp),
-        ) {
-            CloudChartArtwork(
-                chart = chart,
-                title = title,
-                artworkUri = chart.artwork,
-                modifier = Modifier.size(56.dp),
-                cornerRadius = 14.dp,
-                showEditorialOverlay = false,
-            )
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(
-                    text = title,
-                    color = MiuixTheme.colorScheme.onSurface,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+        if (compact) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                CloudChartArtwork(
+                    chart = chart,
+                    title = title,
+                    artworkUri = chart.artwork,
+                    modifier = Modifier.size(44.dp),
+                    cornerRadius = 11.dp,
+                    showEditorialOverlay = false,
                 )
-                if (frequency.isNotBlank()) {
-                    Text(
-                        text = frequency,
-                        color = summaryColor,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                Box(
+                    modifier = Modifier
+                        .width(36.dp)
+                        .height(28.dp)
+                        .clip(CircleShape)
+                        .background(playBg)
+                        .clickable(onClick = chart.play),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Image(
+                        painter = painterResource(R.drawable.ic_player_play),
+                        contentDescription = tr("play", "播放"),
+                        modifier = Modifier.size(11.dp),
+                        colorFilter = ColorFilter.tint(playFg),
                     )
                 }
             }
-            Box(
-                modifier = Modifier
-                    .width(42.dp)
-                    .height(30.dp)
-                    .clip(CircleShape)
-                    .background(playBg)
-                    .clickable(onClick = chart.play),
-                contentAlignment = Alignment.Center,
-            ) {
-                Image(
-                    painter = painterResource(R.drawable.ic_player_play),
-                    contentDescription = tr("play", "播放"),
-                    modifier = Modifier.size(12.dp),
-                    colorFilter = ColorFilter.tint(playFg),
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = title,
+                color = MiuixTheme.colorScheme.onSurface,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (frequency.isNotBlank()) {
+                Text(
+                    text = frequency,
+                    color = summaryColor,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(11.dp),
+            ) {
+                CloudChartArtwork(
+                    chart = chart,
+                    title = title,
+                    artworkUri = chart.artwork,
+                    modifier = Modifier.size(56.dp),
+                    cornerRadius = 14.dp,
+                    showEditorialOverlay = false,
+                )
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        text = title,
+                        color = MiuixTheme.colorScheme.onSurface,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (frequency.isNotBlank()) {
+                        Text(
+                            text = frequency,
+                            color = summaryColor,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .width(42.dp)
+                        .height(30.dp)
+                        .clip(CircleShape)
+                        .background(playBg)
+                        .clickable(onClick = chart.play),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Image(
+                        painter = painterResource(R.drawable.ic_player_play),
+                        contentDescription = tr("play", "播放"),
+                        modifier = Modifier.size(12.dp),
+                        colorFilter = ColorFilter.tint(playFg),
+                    )
+                }
             }
         }
         Spacer(Modifier.height(11.dp))

@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
@@ -117,6 +118,12 @@ internal fun Modifier.softGlassSurface(
     }
     val shadowScale = navigationMaterial.shadowScale()
     val surfaceShadow = shadow?.invoke()
+    val softShadow = surfaceShadow?.let {
+        it.copy(
+            alpha = (it.alpha * 0.55f).coerceAtMost(0.18f),
+            radius = it.radius.coerceAtMost(10.dp),
+        )
+    }
     val tintAlpha = navigationMaterial.alpha(if (thick) .24f else if (dark) .18f else .22f)
     val baseSurface: DrawScope.() -> Unit = onDrawSurface ?: remember(fill, tintAlpha, alpha) {
         { drawRect(fill.copy(alpha = tintAlpha * alpha)) }
@@ -136,7 +143,8 @@ internal fun Modifier.softGlassSurface(
         }
     }
     return this
-        .materialSurfaceShadow(shape, surfaceShadow, shadowScale)
+        .materialSurfaceShadow(shape, softShadow, shadowScale)
+        .clip(shape)
         .materialOptics(
             shape = shape,
             material = navigationMaterial,

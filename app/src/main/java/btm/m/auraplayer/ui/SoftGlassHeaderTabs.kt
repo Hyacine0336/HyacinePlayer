@@ -163,7 +163,7 @@ internal fun SoftGlassHeaderTabs(
         val inset = pillInset ?: LocalAuraLayout.current.pageMargin
         val tabsWidth = ((maxWidth - inset * 2).coerceAtLeast(0.dp) * widthScale).coerceAtMost(maxWidth) * finalWidthScale
         BoxWithConstraints(Modifier.align(Alignment.Center).width(tabsWidth).padding(vertical = 8.dp)) {
-        val softShadow = if (forceSoft) {
+        val softShadow = if (forceSoft && !usesAliveGlass()) {
             Modifier.materialSurfaceShadow(
                 shape,
                 SearchMaterialTokens.shadow(SearchMaterialTokens.Filter, dark),
@@ -173,8 +173,8 @@ internal fun SoftGlassHeaderTabs(
         Box(
             Modifier.matchParentSize()
                 .then(softShadow)
-                .then(glass)
-                .clip(shape),
+                .clip(shape)
+                .then(glass),
         )
         Row(
             Modifier.fillMaxWidth().height(53.dp * 0.93f * 0.97f * 0.92f).padding(4.dp).then(if (scrollable) Modifier.horizontalScroll(rememberScrollState()) else Modifier),

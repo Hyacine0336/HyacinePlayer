@@ -550,17 +550,21 @@ private fun GlassPopupSurface(
         val scheme = rememberActiveExpressiveScheme()
         val m3Shape = RoundedCornerShape(24.dp)
         val container = if (scheme.dark) scheme.surfaceContainerHigh else scheme.surfaceContainerLow
-        Box(Modifier.onGloballyPositioned { onSizeChanged(it.size) }.padding(GlassMenuShadowPadding)) {
+        Box(
+            Modifier
+                .onGloballyPositioned { onSizeChanged(it.size) }
+                .graphicsLayer {
+                    val scale = .88f + .12f * fraction
+                    scaleX = scale
+                    scaleY = scale
+                    this.alpha = alpha
+                    transformOrigin = surfaceOrigin
+                }
+                .padding(GlassMenuShadowPadding),
+        ) {
             Box(
                 Modifier
                     .sizeIn(minWidth = 200.dp)
-                    .graphicsLayer {
-                        val scale = .88f + .12f * fraction
-                        scaleX = scale
-                        scaleY = scale
-                        this.alpha = alpha
-                        transformOrigin = surfaceOrigin
-                    }
                     .shadow(12.dp, m3Shape, clip = false)
                     .clip(m3Shape)
                     .background(container, m3Shape)
@@ -593,17 +597,21 @@ private fun GlassPopupSurface(
     // Report the full popup bounds (including the shadow inset) to the position
     // provider. Reporting only the inner glass surface makes Miuix position the
     // popup as if it were shorter, leaving roughly one preference row of gap.
-    Box(Modifier.onGloballyPositioned { onSizeChanged(it.size) }.padding(GlassMenuShadowPadding)) {
+    Box(
+        Modifier
+            .onGloballyPositioned { onSizeChanged(it.size) }
+            .graphicsLayer {
+                val scale = .24f + .76f * fraction
+                scaleX = scale
+                scaleY = scale
+                this.alpha = alpha
+                transformOrigin = surfaceOrigin
+            }
+            .padding(GlassMenuShadowPadding),
+    ) {
         Box(
             Modifier
                 .sizeIn(minWidth = DropdownDefaults.MinWidth)
-                .graphicsLayer {
-                    val scale = .24f + .76f * fraction
-                    scaleX = scale
-                    scaleY = scale
-                    this.alpha = alpha
-                    transformOrigin = surfaceOrigin
-                }
                 .glassMenuSurface(backdrop, shape),
         ) {
             Box(

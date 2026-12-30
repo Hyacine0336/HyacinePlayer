@@ -23,13 +23,26 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 @Composable
 internal fun Modifier.glassMenuSurface(backdrop: Backdrop?, shape: Shape): Modifier {
     aliveAwareGlassSurface(backdrop, shape, MiuixTheme.colorScheme.surfaceContainer, this)?.let { return it }
-    if (usesSolidGlass()) return background(MiuixTheme.colorScheme.surfaceContainer, shape)
+    val surface = MiuixTheme.colorScheme.surfaceContainer
+    val light = surface.luminance() > .5f
+    val menuShadow = Shadow.Default.copy(
+        radius = 10.dp,
+        color = if (light) Color.Gray else Color.Black,
+        alpha = if (light) .14f else .22f,
+    )
+    if (usesSolidGlass()) {
+        return materialSurfaceShadow(shape, menuShadow)
+            .clip(shape)
+            .background(surface, shape)
+    }
     if (usesHyperGlass()) {
         val visuals = GlassPopupDefaults.visuals()
-        return hyperGlassSurface(
-            backdrop, shape, material = GlassPopupDefaults.material(), stroke = visuals.stroke,
-            shadow = visuals.shadow, fill = visuals.containerColor,
-        )
+        return materialSurfaceShadow(shape, menuShadow)
+            .clip(shape)
+            .hyperGlassSurface(
+                backdrop, shape, material = GlassPopupDefaults.material(), stroke = visuals.stroke,
+                shadow = null, fill = visuals.containerColor,
+            )
     }
     if (usesSoftGlass()) return softGlassSurface(backdrop, shape, thick = true)
     val uiStyle = LocalAppUiStyle.current
@@ -40,8 +53,6 @@ internal fun Modifier.glassMenuSurface(backdrop: Backdrop?, shape: Shape): Modif
             .background(container, shape)
             .border(BorderStroke(0.5.dp, scheme.outlineVariant.copy(alpha = if (scheme.dark) .28f else .18f)), shape)
     }
-    val surface = MiuixTheme.colorScheme.surfaceContainer
-    val light = surface.luminance() > .5f
     val tint = (if (light) Color(0xFFF8F8F8) else surface).copy(alpha = .80f)
     val blurRadius = 4.dp
     val lensHeight = 10.dp
@@ -56,13 +67,13 @@ internal fun Modifier.glassMenuSurface(backdrop: Backdrop?, shape: Shape): Modif
             .background(solidTint, shape)
     }
     val overlay = if (usesMochiGlass()) tint.copy(alpha = tint.alpha * .35f) else tint
-    val menuShadow = Shadow.Default.copy(radius = 12.dp, color = if (light) Color.Gray else Color.Black, alpha = .26f)
     return if (backdrop == null) {
         materialSurfaceShadow(shape, menuShadow)
             .clip(shape)
             .background(tint, shape)
     } else {
         materialSurfaceShadow(shape, menuShadow)
+            .clip(shape)
             .drawLiquidGlassBackdrop(
                 backdrop = backdrop, shape = { shape },
                 effects = {

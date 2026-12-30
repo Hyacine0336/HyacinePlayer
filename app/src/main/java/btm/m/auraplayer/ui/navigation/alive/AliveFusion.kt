@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
@@ -665,6 +666,7 @@ internal fun Modifier.aliveSurface(
                 ),
             ) else Modifier,
         )
+        .clip(shape)
         .then(
             if (glass) Modifier.drawBackdrop(
                 backdrop = backdrop!!,

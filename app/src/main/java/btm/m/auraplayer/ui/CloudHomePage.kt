@@ -4,7 +4,6 @@ package btm.m.auraplayer.ui
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -187,9 +186,10 @@ private fun androidx.compose.foundation.lazy.LazyListScope.spotlightItems(
     cards: List<CloudSpotlightCard>,
     bannerTheme: HomeBannerTheme?,
     isBlurBg: Boolean,
+    cardWidth: Dp = 178.dp,
 ) {
     // 模型在 item lambda 内传入：只有正在播放的卡片会读取 playing，避免整行随播放状态重组。
-    items(cards, key = { it.key }) { card -> CloudSpotlightTile(card, model, bannerTheme, isBlurBg) }
+    items(cards, key = { it.key }) { card -> CloudSpotlightTile(card, model, bannerTheme, isBlurBg, cardWidth) }
 }
 
 /** 酷狗概念版「今日精选」横滑卡：每日推荐、猜你喜欢、新歌速递、榜单与推荐歌单，样式与网易云一致。 */
@@ -290,6 +290,7 @@ private fun CloudSpotlightTile(
     model: AuraViewModel,
     bannerTheme: HomeBannerTheme? = null,
     isBlurBg: Boolean = false,
+    cardWidth: Dp = 178.dp,
 ) {
     val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
     val resolvedTheme = when {
@@ -317,7 +318,7 @@ private fun CloudSpotlightTile(
     )
     // 卡片本身不再整体可点：封面/文字区与播放按钮各自独立可点，避免嵌套点击导致播放按钮无响应。
     SeamlessCard(
-        modifier = Modifier.width(178.dp).then(seamlessSource?.modifier ?: Modifier),
+        modifier = Modifier.width(cardWidth).then(seamlessSource?.modifier ?: Modifier),
         cornerRadius = 20.dp,
         insideMargin = PaddingValues(10.dp),
         colors = cardColors,
@@ -393,18 +394,24 @@ private fun CloudSpotlightTile(
 }
 
 @Composable
-private fun CloudFeatureCard(title: String, artwork: String, modifier: Modifier, onClick: () -> Unit) {
+private fun CloudFeatureCard(
+    title: String,
+    artwork: String,
+    modifier: Modifier,
+    cornerRadius: Dp = 16.dp,
+    onClick: () -> Unit,
+) {
     val seamlessSource = rememberSeamlessCardSource(
-        cornerRadius = 18.dp,
+        cornerRadius = cornerRadius,
         containerColor = MiuixTheme.colorScheme.surfaceContainer,
     )
     Box(
-        modifier.height(174.dp)
+        modifier
             .then(seamlessSource?.modifier ?: Modifier)
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(cornerRadius))
             .clickable { seamlessSource.runClick(onClick) },
     ) {
-        Artwork(artwork, Modifier.fillMaxSize(), cornerRadius = 18.dp, adaptIrregular = false)
+        Artwork(artwork, Modifier.fillMaxSize(), cornerRadius = cornerRadius, adaptIrregular = false)
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent, Color.Black.copy(alpha = .78f)))))
         Text(title, Modifier.align(Alignment.BottomStart).padding(13.dp), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
@@ -519,6 +526,10 @@ internal fun KugouHomePage(
     val styleConfig = bannerConfig.styleConfig(bannerConfig.style)
     val immersiveBanner = (bannerConfig.style == LocalBannerStyle.IMMERSIVE ||
         bannerConfig.style == LocalBannerStyle.IMMERSIVE_GLASS) && immersiveTopPadding > 0.dp
+    val isTablet = LocalAuraLayout.current.tablet
+    val standardCardWidth = if (isTablet) 144.dp else 132.dp
+    val featuredCardWidth = if (isTablet) 196.dp else 178.dp
+    val unifiedRowSpacing = 12.dp
     val pageMargin = LocalAuraLayout.current.pageMargin
     val railBleed = LocalRailContentInset.current
     // 列表容器不再整体左避让（否则横滑行会被裁在 Rail 右缘），
@@ -560,6 +571,7 @@ internal fun KugouHomePage(
         if (needKugouGuess) model.refreshKugouGuess()
         if (needKugouFm) model.refreshKugouFmPreview()
     }
+    var myPlaylistFilter by remember { mutableIntStateOf(0) }
     val kugouSpotlightCards = kugouSpotlightCards(model, login)
     val listState = rememberLazyListState()
     val immersivePull = rememberImmersiveHomePullState(
@@ -615,7 +627,15 @@ internal fun KugouHomePage(
                     listening = rememberHomeListeningSnapshot(model),
                     onClick = login,
                 )
-                if (!model.kugouLoggedIn) {
+                if (model.kugouLoggedIn) {
+                    KugouHomeQuickActionStrip(
+                        model = model,
+                        contentPadding = rowContentPadding,
+                        bannerTheme = activeBannerTheme,
+                        isBlurBg = isBlurBg,
+                        onCharts = onCharts,
+                    )
+                } else {
                     Box(Modifier.padding(horizontal = itemHorizontalPadding)) {
                         Preference(tr("kugou_login_required", "请先登录酷狗概念版"), tr("account_manage", "管理账号与连接"), onClick = login)
                     }
@@ -632,13 +652,18 @@ internal fun KugouHomePage(
                     val liked = model.kugouPlaylists.firstOrNull { it.specialType == 5 }
                     val created = model.kugouPlaylists.filter { it.specialType != 5 && model.isKugouOwnPlaylist(it) }
                     val collected = model.kugouPlaylists.filter { it.specialType != 5 && !model.isKugouOwnPlaylist(it) }
-                    val otherPlaylists = created.map { it to true } + collected.map { it to false }
+                    val bothKinds = created.isNotEmpty() && collected.isNotEmpty()
+                    val activeFilter = if (bothKinds) myPlaylistFilter else 0
+                    val otherPlaylists = when (activeFilter) {
+                        1 -> created.map { it to true }
+                        2 -> collected.map { it to false }
+                        else -> created.map { it to true } + collected.map { it to false }
+                    }
                     val countColor = if (LocalAppUiStyle.current == AppUiStyle.MATERIAL) {
                         rememberActiveExpressiveScheme().onSurfaceVariant
                     } else {
                         MiuixTheme.colorScheme.onSurfaceVariantSummary
                     }
-                    val cardWidth = if (LocalAuraLayout.current.tablet) 138.dp else 126.dp
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Box(Modifier.padding(horizontal = itemHorizontalPadding)) {
                             CloudHomeHeader(
@@ -661,12 +686,22 @@ internal fun KugouHomePage(
                                 isBlurBg = isBlurBg,
                                 modifier = Modifier.padding(horizontal = itemHorizontalPadding),
                                 onClick = { model.openCloudPlaylist(liked) },
+                                onPlay = { model.playKugouHomePlaylist(liked) },
+                            )
+                        }
+                        if (bothKinds) {
+                            KugouPlaylistFilterRow(
+                                selectedIndex = activeFilter,
+                                bannerTheme = activeBannerTheme,
+                                isBlurBg = isBlurBg,
+                                contentPadding = rowContentPadding,
+                                onSelect = { myPlaylistFilter = it },
                             )
                         }
                         if (otherPlaylists.isNotEmpty()) {
                             LazyRow(
                                 contentPadding = rowContentPadding,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(unifiedRowSpacing),
                             ) {
                                 items(
                                     items = otherPlaylists,
@@ -675,7 +710,7 @@ internal fun KugouHomePage(
                                     KugouHomeMyPlaylistCard(
                                         playlist = playlist,
                                         isOwn = isOwn,
-                                        cardWidth = cardWidth,
+                                        cardWidth = standardCardWidth,
                                         onClick = { model.openCloudPlaylist(playlist) },
                                     )
                                 }
@@ -709,8 +744,8 @@ internal fun KugouHomePage(
                                 accentOverride = activeBannerTheme?.takeIf { it.isCustom }?.accent,
                             )
                         }
-                        LazyRow(contentPadding = rowContentPadding, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            spotlightItems(model, kugouSpotlightCards, activeBannerTheme, isBlurBg)
+                        LazyRow(contentPadding = rowContentPadding, horizontalArrangement = Arrangement.spacedBy(unifiedRowSpacing)) {
+                            spotlightItems(model, kugouSpotlightCards, activeBannerTheme, isBlurBg, cardWidth = featuredCardWidth)
                         }
                     }
                 }
@@ -723,9 +758,9 @@ internal fun KugouHomePage(
                                 onClick = { model.openKugouDaily() },
                             )
                         }
-                        LazyRow(contentPadding = rowContentPadding, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        LazyRow(contentPadding = rowContentPadding, horizontalArrangement = Arrangement.spacedBy(unifiedRowSpacing)) {
                             items(daily.take(20), key = { it.key }) { song ->
-                                KugouHomeSongCard(song) { model.playFromListTap(daily, daily.indexOf(song)) }
+                                KugouHomeSongCard(song, cardWidth = standardCardWidth) { model.playFromListTap(daily, daily.indexOf(song)) }
                             }
                         }
                     }
@@ -740,9 +775,9 @@ internal fun KugouHomePage(
                                 onClick = { model.openKugouNew() },
                             )
                         }
-                        LazyRow(contentPadding = rowContentPadding, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        LazyRow(contentPadding = rowContentPadding, horizontalArrangement = Arrangement.spacedBy(unifiedRowSpacing)) {
                             items(fresh.take(20), key = { it.key }) { song ->
-                                KugouHomeSongCard(song) { model.playFromListTap(fresh, fresh.indexOf(song)) }
+                                KugouHomeSongCard(song, cardWidth = standardCardWidth) { model.playFromListTap(fresh, fresh.indexOf(song)) }
                             }
                         }
                     }
@@ -756,9 +791,14 @@ internal fun KugouHomePage(
                                 accentOverride = activeBannerTheme?.takeIf { it.isCustom }?.accent,
                             )
                         }
-                        LazyRow(contentPadding = rowContentPadding, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        LazyRow(contentPadding = rowContentPadding, horizontalArrangement = Arrangement.spacedBy(unifiedRowSpacing)) {
                             items(recommended.take(12), key = { it.id }) { playlist ->
-                                CloudFeatureCard(playlist.name, playlist.artwork, Modifier.width(142.dp)) { model.openCloudPlaylist(playlist) }
+                                CloudFeatureCard(
+                                    title = playlist.name,
+                                    artwork = playlist.artwork,
+                                    modifier = Modifier.width(standardCardWidth).height(standardCardWidth),
+                                    cornerRadius = 16.dp,
+                                ) { model.openCloudPlaylist(playlist) }
                             }
                         }
                     }
@@ -779,6 +819,7 @@ internal fun KugouHomePage(
                                 contentPadding = rowContentPadding,
                                 bannerTheme = activeBannerTheme,
                                 isBlurBg = isBlurBg,
+                                cardWidth = featuredCardWidth,
                             )
                         } else if (model.kugouChartsLoading || model.kugouChartsFailed) {
                             Box(Modifier.padding(horizontal = itemHorizontalPadding)) {
@@ -815,9 +856,220 @@ private fun Modifier.cardPressClickable(onClick: () -> Unit): Modifier {
 }
 
 @Composable
-private fun KugouHomeSongCard(song: Song, onClick: () -> Unit) {
-    Column(Modifier.width(124.dp).cardPressClickable(onClick = onClick)) {
-        Artwork(song.artwork, Modifier.fillMaxWidth().aspectRatio(1f))
+private fun KugouHomeQuickActionStrip(
+    model: AuraViewModel,
+    contentPadding: PaddingValues,
+    bannerTheme: HomeBannerTheme?,
+    isBlurBg: Boolean,
+    onCharts: () -> Unit,
+) {
+    val isMaterial = LocalAppUiStyle.current == AppUiStyle.MATERIAL
+    val scheme = if (isMaterial) rememberActiveExpressiveScheme() else null
+    val dark = (scheme?.surface ?: MiuixTheme.colorScheme.surface).luminance() < 0.5f
+    val customTheme = bannerTheme?.takeIf { it.isCustom }
+    val fill = when {
+        customTheme != null -> if (isBlurBg) {
+            customTheme.cardContainer.copy(alpha = if (dark) 0.72f else 0.78f)
+        } else {
+            customTheme.cardContainer
+        }
+        isMaterial && scheme != null -> scheme.surfaceContainerLow
+        else -> MiuixTheme.colorScheme.surfaceContainer
+    }
+    val borderColor = if (customTheme != null) {
+        customTheme.accent.copy(alpha = if (dark) 0.22f else 0.16f)
+    } else {
+        (scheme?.outlineVariant ?: MiuixTheme.colorScheme.outline).copy(alpha = if (dark) 0.20f else 0.14f)
+    }
+    val iconTint = customTheme?.accent ?: (scheme?.primary ?: MiuixTheme.colorScheme.primary)
+    val labelColor = scheme?.onSurface ?: MiuixTheme.colorScheme.onSurface
+    val guessTitle = tr("kugou_guess_for_you", "猜你喜欢")
+    val pillShape = RoundedCornerShape(999.dp)
+
+    LazyRow(
+        contentPadding = contentPadding,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        item("qa_daily") {
+            KugouQuickActionPill(
+                label = tr("daily_recommend", "每日推荐"),
+                fill = fill,
+                borderColor = borderColor,
+                labelColor = labelColor,
+                shape = pillShape,
+                icon = {
+                    Image(
+                        imageVector = MiuixIcons.Symbol.Notes.toImageVector(),
+                        contentDescription = null,
+                        modifier = Modifier.size(15.dp),
+                        colorFilter = ColorFilter.tint(iconTint),
+                    )
+                },
+                onClick = {
+                    if (model.kugouDailySongs.isEmpty()) model.refreshKugouHome(force = true)
+                    else model.openKugouDaily()
+                },
+            )
+        }
+        item("qa_roaming") {
+            KugouQuickActionPill(
+                label = tr("personal_roaming", "私人漫游"),
+                fill = fill,
+                borderColor = borderColor,
+                labelColor = labelColor,
+                shape = pillShape,
+                icon = {
+                    Image(
+                        painter = painterResource(R.drawable.ic_player_roaming),
+                        contentDescription = null,
+                        modifier = Modifier.size(15.dp),
+                        colorFilter = ColorFilter.tint(iconTint),
+                    )
+                },
+                onClick = { model.startKugouRoamingMode() },
+            )
+        }
+        item("qa_guess") {
+            KugouQuickActionPill(
+                label = guessTitle,
+                fill = fill,
+                borderColor = borderColor,
+                labelColor = labelColor,
+                shape = pillShape,
+                icon = {
+                    Image(
+                        painter = painterResource(R.drawable.ic_player_heartbeat),
+                        contentDescription = null,
+                        modifier = Modifier.size(15.dp),
+                        colorFilter = ColorFilter.tint(iconTint),
+                    )
+                },
+                onClick = {
+                    val guess = model.kugouGuessSongs
+                    if (guess.isEmpty()) model.refreshKugouGuess(force = true)
+                    else {
+                        val guessArtwork = guess.firstOrNull { it.artwork.isNotBlank() }?.artwork.orEmpty()
+                        model.openCollection(MusicCollection("kugou:guess", guessTitle, "", guess, guessArtwork))
+                    }
+                },
+            )
+        }
+        item("qa_charts") {
+            KugouQuickActionPill(
+                label = tr("charts", "排行榜"),
+                fill = fill,
+                borderColor = borderColor,
+                labelColor = labelColor,
+                shape = pillShape,
+                icon = {
+                    Image(
+                        painter = painterResource(R.drawable.ic_player_queue),
+                        contentDescription = null,
+                        modifier = Modifier.size(15.dp),
+                        colorFilter = ColorFilter.tint(iconTint),
+                    )
+                },
+                onClick = onCharts,
+            )
+        }
+    }
+}
+
+@Composable
+private fun KugouQuickActionPill(
+    label: String,
+    fill: Color,
+    borderColor: Color,
+    labelColor: Color,
+    shape: RoundedCornerShape,
+    icon: @Composable () -> Unit,
+    onClick: () -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    Row(
+        modifier = Modifier
+            .pressScaleInDraw(interaction)
+            .clip(shape)
+            .background(fill)
+            .border(0.75.dp, borderColor, shape)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(horizontal = 13.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        icon()
+        Text(
+            text = label,
+            color = labelColor,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun KugouPlaylistFilterRow(
+    selectedIndex: Int,
+    bannerTheme: HomeBannerTheme?,
+    isBlurBg: Boolean,
+    contentPadding: PaddingValues,
+    onSelect: (Int) -> Unit,
+) {
+    val isMaterial = LocalAppUiStyle.current == AppUiStyle.MATERIAL
+    val scheme = if (isMaterial) rememberActiveExpressiveScheme() else null
+    val dark = (scheme?.surface ?: MiuixTheme.colorScheme.surface).luminance() < 0.5f
+    val customTheme = bannerTheme?.takeIf { it.isCustom }
+    val activeBg = customTheme?.accent ?: (scheme?.secondaryContainer ?: MiuixTheme.colorScheme.primary)
+    val activeFg = customTheme?.onAccent ?: (scheme?.onSecondaryContainer ?: MiuixTheme.colorScheme.onPrimary)
+    val inactiveBg = when {
+        customTheme != null -> if (isBlurBg) {
+            customTheme.cardContainer.copy(alpha = if (dark) 0.58f else 0.68f)
+        } else {
+            customTheme.cardContainer.copy(alpha = 0.72f)
+        }
+        isMaterial && scheme != null -> scheme.surfaceContainerLow
+        else -> MiuixTheme.colorScheme.surfaceContainer
+    }
+    val inactiveFg = customTheme?.mutedInk ?: (scheme?.onSurfaceVariant ?: MiuixTheme.colorScheme.onSurfaceVariantSummary)
+    val labels = listOf(
+        tr("all", "全部"),
+        tr("created_short", "自建"),
+        tr("collected_short", "收藏"),
+    )
+    val shape = RoundedCornerShape(999.dp)
+    LazyRow(
+        contentPadding = contentPadding,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        itemsIndexed(labels) { index, label ->
+            val selected = index == selectedIndex
+            val interaction = remember { MutableInteractionSource() }
+            Box(
+                modifier = Modifier
+                    .pressScaleInDraw(interaction)
+                    .clip(shape)
+                    .background(if (selected) activeBg else inactiveBg)
+                    .clickable(interactionSource = interaction, indication = null) { onSelect(index) }
+                    .padding(horizontal = 12.dp, vertical = 5.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = label,
+                    color = if (selected) activeFg else inactiveFg,
+                    fontSize = 12.sp,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun KugouHomeSongCard(song: Song, cardWidth: Dp = 132.dp, onClick: () -> Unit) {
+    Column(Modifier.width(cardWidth).cardPressClickable(onClick = onClick)) {
+        Artwork(song.artwork, Modifier.fillMaxWidth().aspectRatio(1f), cornerRadius = 16.dp, requestSize = 256)
         Text(song.title, Modifier.padding(top = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MiuixTheme.textStyles.body2)
         Text(song.artist, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
@@ -830,6 +1082,7 @@ private fun KugouHomeLikedPlaylistCard(
     isBlurBg: Boolean,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
+    onPlay: () -> Unit = onClick,
 ) {
     val isMaterial = LocalAppUiStyle.current == AppUiStyle.MATERIAL
     val scheme = if (isMaterial) rememberActiveExpressiveScheme() else null
@@ -873,7 +1126,16 @@ private fun KugouHomeLikedPlaylistCard(
         }
         Spacer(Modifier.width(12.dp))
         Box(
-            modifier = Modifier.size(38.dp).clip(CircleShape).background(accent),
+            modifier = Modifier
+                .size(38.dp)
+                .homePressBloom(
+                    glowColor = onAccent,
+                    pressScale = 1.15f,
+                    flashAlpha = 0.40f,
+                    onClick = onPlay,
+                )
+                .clip(CircleShape)
+                .background(accent),
             contentAlignment = Alignment.Center,
         ) {
             Image(
@@ -958,7 +1220,7 @@ private fun KugouHomeMyPlaylistCard(
     onClick: () -> Unit,
 ) {
     val seamlessSource = rememberSeamlessCardSource(
-        cornerRadius = 14.dp,
+        cornerRadius = 16.dp,
         containerColor = MiuixTheme.colorScheme.surfaceContainer,
     )
     val interaction = remember { MutableInteractionSource() }
@@ -986,7 +1248,7 @@ private fun KugouHomeMyPlaylistCard(
         Artwork(
             uri = playlist.artwork,
             modifier = Modifier.fillMaxWidth().aspectRatio(1f),
-            cornerRadius = 14.dp,
+            cornerRadius = 16.dp,
             requestSize = 256,
         )
         Text(
@@ -1049,9 +1311,9 @@ private fun ShufflePickSection(
                 }
             }
         }
-        LazyRow(contentPadding = rowContentPadding, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        LazyRow(contentPadding = rowContentPadding, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             itemsIndexed(songs, key = { _, song -> "shuffle-pick-${song.key}" }) { index, song ->
-                ShufflePickCard(song, Modifier.width(136.dp)) { model.playFromListTap(songs, index) }
+                ShufflePickCard(song, Modifier.width(if (LocalAuraLayout.current.tablet) 144.dp else 132.dp)) { model.playFromListTap(songs, index) }
             }
         }
     }
@@ -1096,7 +1358,7 @@ private fun PersonalFmGlassCard(
     val shape = RoundedCornerShape(26.dp)
     val radius = 26.dp
     // 切歌时底色、强调色跟着取色平滑过渡，避免背景瞬间跳变。
-    val colorSpec = tween<Color>(520, easing = FastOutSlowInEasing)
+    val colorSpec = tween<Color>(520, easing = AuraMotion.EmphasizedDecelerate)
     val accent by animateColorAsState(theme.accent, colorSpec, label = "fmAccent")
     val onAccent by animateColorAsState(theme.onAccent, colorSpec, label = "fmOnAccent")
     val mutedInk by animateColorAsState(theme.mutedInk, colorSpec, label = "fmMutedInk")
@@ -1126,7 +1388,7 @@ private fun PersonalFmGlassCard(
     ) {
         Crossfade(
             targetState = song,
-            animationSpec = tween(460, easing = FastOutSlowInEasing),
+            animationSpec = tween(460, easing = AuraMotion.EmphasizedDecelerate),
             label = "fmSongCrossfade",
             modifier = Modifier.padding(16.dp),
         ) { shown ->
@@ -1271,7 +1533,7 @@ private fun HomeSkeletonPlaceholder(horizontalPadding: Dp) {
     val pulse = transition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        animationSpec = infiniteRepeatable(tween(900, easing = AuraMotion.EmphasizedDecelerate), RepeatMode.Reverse),
         label = "home_skeleton_pulse",
     )
     val block = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.08f)

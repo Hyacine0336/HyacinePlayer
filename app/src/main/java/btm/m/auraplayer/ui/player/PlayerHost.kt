@@ -1524,7 +1524,7 @@ private fun FullPlayer(model: AuraViewModel, progress: Float, expansion: State<F
             Modifier
                 .fillMaxSize()
                 .playerHorizontalPageGesture(
-                    enabled = swipeEnabled && !collapsed && !coverflowForced && !m.landscape,
+                    enabled = swipeEnabled && !collapsed && !coverflowForced && !m.coverflowActive && !m.landscape,
                     currentPageOffset = pageOffset,
                     shouldIgnoreDown = { pos ->
                         val topPx = with(density) { (m.seekY - 24.dp).toPx() }
@@ -3664,11 +3664,7 @@ internal fun PlayerProgressSection(
                 .heightIn(min = maxOf(footerHeight, 24.dp)),
         ) {
             val timeColor = expressive?.timeInk ?: surfaceStyle.secondaryInk
-            val timeStyle = if (expressive != null) {
-                androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
-            } else {
-                androidx.compose.ui.text.TextStyle.Default
-            }
+            val timeStyle = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
             PlayerProgressStartTimeText(
                 model = model,
                 duration = duration,
@@ -3691,10 +3687,10 @@ internal fun PlayerProgressSection(
             if (appearance.showAudioInfo && song.cloud) {
                 // Quality is display-only now. The old dropdown both refreshed
                 // and changed the stream; keep the badge but remove the trigger.
-                val badgeShape = RoundedCornerShape(if (expressive != null) 50.dp else 8.dp)
+                val badgeShape = if (expressive != null) RoundedCornerShape(50.dp) else RoundedCornerShape(50)
                 val badgeBg = when {
                     expressive != null -> expressive.tertiaryContainer
-                    else -> null
+                    else -> surfaceStyle.activeInk.copy(alpha = 0.08f)
                 }
                 val badgeFg = when {
                     expressive != null -> expressive.onTertiaryContainer
@@ -3703,9 +3699,10 @@ internal fun PlayerProgressSection(
                 Box(
                     Modifier
                         .align(Alignment.Center)
+                        .padding(horizontal = 52.dp)
                         .clip(badgeShape)
-                        .then(if (badgeBg != null) Modifier.background(badgeBg) else Modifier)
-                        .padding(horizontal = if (badgeBg != null) 11.dp else 7.dp, vertical = 2.dp),
+                        .background(badgeBg)
+                        .padding(horizontal = if (expressive != null) 11.dp else 9.dp, vertical = 2.dp),
                 ) {
                     Text(
                         usbExclusivePrefix + qualityName(actualQuality ?: model.quality, false, song.isKugou),
@@ -3718,16 +3715,31 @@ internal fun PlayerProgressSection(
                     )
                 }
             } else if (appearance.showAudioInfo) {
-                Text(
-                    usbExclusivePrefix + localAudioText(model),
-                    color = timeColor,
-                    fontSize = 11.sp,
-                    lineHeight = 13.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.align(Alignment.Center).padding(horizontal = 45.dp),
-                )
+                Box(
+                    Modifier
+                        .align(Alignment.Center)
+                        .padding(horizontal = 52.dp)
+                        .then(
+                            if (expressive == null) {
+                                Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(surfaceStyle.activeInk.copy(alpha = 0.08f))
+                                    .padding(horizontal = 9.dp, vertical = 2.dp)
+                            } else {
+                                Modifier
+                            },
+                        ),
+                ) {
+                    Text(
+                        usbExclusivePrefix + localAudioText(model),
+                        color = timeColor,
+                        fontSize = 11.sp,
+                        lineHeight = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
             }
         }
     }
@@ -3741,6 +3753,19 @@ private fun PlayerTransportSection(
     rowHeight: Dp,
     modifier: Modifier = Modifier,
 ) {
+    val view = LocalView.current
+    val onPrev: () -> Unit = {
+        view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+        model.previous()
+    }
+    val onToggle: () -> Unit = {
+        view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+        model.togglePlayback()
+    }
+    val onNext: () -> Unit = {
+        view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+        model.next()
+    }
     Row(
         modifier = modifier.fillMaxWidth().height(rowHeight),
         verticalAlignment = Alignment.CenterVertically,
@@ -3755,7 +3780,7 @@ private fun PlayerTransportSection(
                 width = 60.dp * scale,
                 height = 64.dp * scale,
                 iconSize = 36.dp * scale * PlayerIconScale,
-                onClick = model::previous,
+                onClick = onPrev,
             )
             MaterialExpressivePlayPauseButton(
                 playing = model.playbackRequested,
@@ -3765,7 +3790,7 @@ private fun PlayerTransportSection(
                 pausedWidth = 86.dp * scale,
                 playingWidth = 108.dp * scale,
                 iconSize = 44.dp * scale * PlayerIconScale,
-                onClick = model::togglePlayback,
+                onClick = onToggle,
             )
             MaterialExpressiveTransportButton(
                 icon = R.drawable.ic_player_next,
@@ -3775,20 +3800,20 @@ private fun PlayerTransportSection(
                 width = 60.dp * scale,
                 height = 64.dp * scale,
                 iconSize = 36.dp * scale * PlayerIconScale,
-                onClick = model::next,
+                onClick = onNext,
             )
         } else {
             val ink = LocalPlayerSurfaceStyle.current.activeInk
-            PlayerButton(R.drawable.ic_player_previous, tr("previous_track", "上一首"), ink, 48.dp * scale, 76.dp * scale, model::previous)
+            PlayerButton(R.drawable.ic_player_previous, tr("previous_track", "上一首"), ink, 48.dp * scale, 76.dp * scale, onPrev)
             PlayerButton(
                 if (model.playbackRequested) R.drawable.ic_player_pause else R.drawable.ic_player_play,
                 if (model.playbackRequested) tr("pause", "暂停") else tr("play", "播放"),
                 ink,
                 60.dp * .88f * scale,
                 96.dp * scale,
-                model::togglePlayback,
+                onToggle,
             )
-            PlayerButton(R.drawable.ic_player_next, tr("next_track", "下一首"), ink, 48.dp * scale, 76.dp * scale, model::next)
+            PlayerButton(R.drawable.ic_player_next, tr("next_track", "下一首"), ink, 48.dp * scale, 76.dp * scale, onNext)
         }
     }
 }
@@ -3863,19 +3888,34 @@ private fun PlayerBottomActionsSection(
                 )
             }
         } else {
-            val ink = LocalPlayerSurfaceStyle.current.activeInk.copy(alpha = .9f)
-            Box(Modifier.size(bottomTouch).semantics { selected = lyricsOpen }) {
+            val surfaceStyle = LocalPlayerSurfaceStyle.current
+            val ink = surfaceStyle.activeInk.copy(alpha = .9f)
+            val activeHalo = surfaceStyle.activeInk.copy(alpha = 0.14f)
+            val favoriteTint = if (favorite) Color(0xFFFF4D67) else ink
+            Box(
+                Modifier
+                    .size(bottomTouch)
+                    .then(if (lyricsOpen) Modifier.background(activeHalo, CircleShape) else Modifier)
+                    .semantics { selected = lyricsOpen },
+                contentAlignment = Alignment.Center,
+            ) {
                 PlayerButton(if (lyricsOpen) R.drawable.ic_player_lyrics_on else R.drawable.ic_player_lyrics, tr("lyrics", "歌词"), ink, bottomIcon, bottomTouch, onLyrics)
             }
             PlayerButton(modeIcon, modeDescription, ink, bottomIcon, bottomTouch, model::cyclePlaybackMode)
             PlayerButton(
                 if (favorite) R.drawable.ic_player_favorite_on else R.drawable.ic_player_favorite,
                 if (favorite) tr("unfavorite", "取消收藏") else tr("favorite", "收藏"),
-                ink,
+                favoriteTint,
                 bottomIcon,
                 bottomTouch,
             ) { model.toggleFavorite(song) }
-            Box(Modifier.semantics { selected = queueOpen }) {
+            Box(
+                Modifier
+                    .size(bottomTouch)
+                    .then(if (queueOpen) Modifier.background(activeHalo, CircleShape) else Modifier)
+                    .semantics { selected = queueOpen },
+                contentAlignment = Alignment.Center,
+            ) {
                 PlayerButton(if (queueOpen) R.drawable.ic_player_queue_on else R.drawable.ic_player_queue, tr("play_queue", "播放队列"), ink, bottomIcon, bottomTouch, onQueue)
             }
         }
@@ -4915,7 +4955,14 @@ private fun Modifier.playerSurfaceClick(
     val interactions = remember { MutableInteractionSource() }
     val hovered by interactions.collectIsHoveredAsState()
     val pressed by interactions.collectIsPressedAsState()
-    val feedback by animateFloatAsState(if (pressed) .14f else if (hovered) .07f else 0f, tween(120), label = "playerSurfaceFeedback")
+    val feedback by animateFloatAsState(
+        if (pressed) .14f else if (hovered) .07f else 0f,
+        tween(
+            durationMillis = if (pressed) 90 else 160,
+            easing = if (pressed) AuraMotion.EmphasizedDecelerate else AuraMotion.EmphasizedAccelerate,
+        ),
+        label = "playerSurfaceFeedback",
+    )
     val gesture: Modifier = if (onLongClick == null) {
         clickable(interactionSource = interactions, indication = null, role = Role.Button, onClick = onClick)
     } else {

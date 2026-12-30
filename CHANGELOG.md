@@ -2,6 +2,61 @@
 
 All notable changes to **HyacinePlayer** are documented in this file.
 
+## v1.0.3 (2026-12-30)
+
+### 中文
+
+#### 全局选项卡与玻璃弹窗背景方框彻底修复
+- 将 `GlassDropdownMenu`（Material 3 与 HyperOS 双风格）的 `graphicsLayer` 缩放与透明度层外提到包含阴影留白的外层 `Box`，避免 Android HWUI 把阴影和模糊层裁切成矩形方框。
+- 为 `SoftGlassMaterial`、`MochiGlassMaterial`（Liquid Glass）、`AliveFusion` 单表面及 `GlassMenuMaterial`（含 HyperGlass 与纯色分支）统一补齐硬件圆角 `.clip(shape)` 并柔化阴影参数；修正 `SoftGlassHeaderTabs` 中 `.clip(shape)` 位置错误，避免重复叠加阴影。
+
+#### 酷狗首页顺序调整、卡片宽度统一与体验优化
+- 默认将「**我的歌单**」调整到「**每日推荐**」下方（从 `v1.0.2` 升级且未自定义排序时自动迁移）。
+- 全终端统一卡片尺寸与行间距（手机标准卡 `132.dp` / 精选卡 `178.dp`，平板标准卡 `144.dp` / 精选卡 `196.dp`，统一 `12.dp` 间距与 `16.dp` 圆角），包括每日推荐、我的歌单、新歌速递、推荐歌单、随手播放、今日精选与排行榜。
+- 顶部新增快捷操作胶囊条（每日推荐 / 私人漫游 / 猜你喜欢 / 排行榜）。
+- 「我的歌单」在同时存在自建与收藏歌单时展示 **全部 / 自建 / 收藏** 筛选；「我喜欢的音乐」卡片右侧播放按钮支持独立一键播放，与打开歌单互不干扰。
+
+#### 播放页细节打磨
+- 播放进度时间在 HyperOS 与 Material 3 双模式下均启用等宽数字（`tnum`），避免走时左右抖动。
+- HyperOS 模式下为音质与本地音频格式信息补充居中圆角胶囊底色并预留两侧安全边距，避免窄屏与时间文字碰撞。
+- HyperOS 底栏歌词与队列按钮开启时补充圆形激活底色，收藏红心使用暖红高亮；上一首 / 播放暂停 / 下一首补齐轻震动反馈。
+- `playerHorizontalPageGesture` 避开 Coverflow / 平铺封面舞台，避免手势冲突；`playerSurfaceClick` 按压反馈改用强调加减速曲线。
+
+#### 上一首 / 下一首图标统一重绘
+- 重绘 `ic_player_previous`（`|<`）与 `ic_player_next`（`>|`）矢量图标，采用与播放/暂停键一致的圆润饱满造型，严格水平镜像且上下对称。
+
+#### 安装包说明
+- 面向 Android 13+（`arm64-v8a`），独立包名 `btm.m.hyacineplayer`。
+- 本安装包由 GitHub Actions 云端**自签名**构建；如从旧版云端自签名包覆盖安装遇到签名冲突，请先卸载旧版再安装。
+
+---
+
+### English
+
+#### Global Dropdown & Glass Surface Box Fix
+- Moved `graphicsLayer` scale/alpha in `GlassDropdownMenu` (both Material 3 and HyperOS) onto the outer `Box` wrapping the shadow padding so Android HWUI no longer clips shadows and blurs into a rectangular box.
+- Added hardware-outline `.clip(shape)` across `SoftGlassMaterial`, `MochiGlassMaterial`, `AliveFusion`, and `GlassMenuMaterial` (including HyperGlass and solid branches) with softer shadows; fixed `.clip(shape)` ordering and prevented duplicate shadows in `SoftGlassHeaderTabs`.
+
+#### Kugou Home Reorder, Unified Widths & UX Polish
+- Moved **My Playlists** directly below **Daily Recommend** by default (with automatic migration for untouched `v1.0.2` layouts).
+- Unified responsive card widths, `12.dp` spacing, and `16.dp` corners across phone and tablet (standard cards `132.dp`/`144.dp`, featured cards `178.dp`/`196.dp`) across all rows.
+- Added a top quick-action pill strip (Daily Recommend / Personal Roaming / Guess You Like / Charts).
+- Added **All / Created / Collected** filter chips in **My Playlists** when both exist, and made the play button on the **Liked Songs** card independently clickable.
+
+#### Player Polish
+- Enabled tabular numbers (`tnum`) on progress timestamps in both HyperOS and Material 3 to eliminate horizontal jitter.
+- Added centered pill badges for HyperOS audio quality / local format text with safe horizontal margins, active-state circular halos on Lyrics/Queue buttons, warm red tint on active Favorite, and haptic feedback on transport controls.
+- Guarded `playerHorizontalPageGesture` against `coverflowActive` conflicts and switched `playerSurfaceClick` feedback to emphasized curves.
+
+#### Unified `|<` / `>|` Transport Icons
+- Redrew `ic_player_previous` (`|<`) and `ic_player_next` (`>|`) as clean, soft-rounded mirrored icons matching the play/pause visual language.
+
+#### Package & Signing
+- Targets Android 13+ (`arm64-v8a`), package name `btm.m.hyacineplayer`.
+- Built and **self-signed** by GitHub Actions. If you encounter a signature mismatch when upgrading from a previous CI self-signed build, uninstall the old app first and reinstall.
+
+---
+
 ## v1.0.2 (2026-12-30)
 
 ### 中文

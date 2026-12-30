@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
@@ -83,7 +84,11 @@ internal fun Modifier.drawLiquidGlassBackdrop(
     }
     val hoistShadow = layerBlock == null && shadow != null
     val resolvedShadow = if (hoistShadow) shadow() else null
-    val base = if (resolvedShadow != null) materialSurfaceShadow(shape(), resolvedShadow) else this
+    val base = if (resolvedShadow != null) {
+        materialSurfaceShadow(shape(), resolvedShadow).clip(shape())
+    } else if (layerBlock == null) {
+        clip(shape())
+    } else this
     return base.drawBackdrop(
         backdrop = backdrop, shape = shape, effects = effects, highlight = highlight,
         shadow = if (hoistShadow) null else shadow,

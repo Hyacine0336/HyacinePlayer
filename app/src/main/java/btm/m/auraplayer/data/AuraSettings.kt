@@ -261,8 +261,8 @@ enum class NotificationButtonAction(val prefValue: String) {
 }
 
 internal val KUGOU_HOME_SECTION_IDS = listOf(
-    "my_playlists",
     "daily_radar",
+    "my_playlists",
     "today_pick",
     "personal_fm",
     "shuffle_pick",
@@ -882,6 +882,19 @@ class AuraSettings(context: Context) {
                         hiddenArray.optString(i).takeIf { it.isNotBlank() }?.let(::add)
                     }
                 }
+            }
+            val legacyKugouV102Default = listOf(
+                "my_playlists",
+                "daily_radar",
+                "today_pick",
+                "personal_fm",
+                "shuffle_pick",
+                "singles",
+                "playlists",
+                "charts",
+            )
+            if (target == HomeSectionTarget.KUGOU && hidden.isEmpty() && order == legacyKugouV102Default) {
+                return HomeSectionLayoutConfig(order = KUGOU_HOME_SECTION_IDS, hidden = emptySet())
             }
             return HomeSectionLayoutConfig(order = order, hidden = hidden).normalized(target)
         }
