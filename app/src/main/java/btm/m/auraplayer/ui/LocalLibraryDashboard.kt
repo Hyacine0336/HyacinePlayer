@@ -22,6 +22,9 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
@@ -31,27 +34,89 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import btm.m.auraplayer.R
 import btm.m.auraplayer.data.MusicCollection
 import btm.m.auraplayer.data.Song
+import btm.m.auraplayer.data.SongSort
 import top.yukonga.miuix.kmp.basic.CardDefaults
+import top.yukonga.miuix.kmp.basic.DropdownEntry
+import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Album2
 import top.yukonga.miuix.kmp.icon.symbol.BookmarkSelected
+import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
+import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.icon.symbol.ContactsCircle
 import top.yukonga.miuix.kmp.icon.symbol.Music1
 import top.yukonga.miuix.kmp.icon.symbol.Playlist
+import top.yukonga.miuix.kmp.icon.symbol.Search
+import top.yukonga.miuix.kmp.icon.symbol.Sort1
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+private val LocalLocatePlayingIcon: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "LocalLocatePlaying",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
+    ).apply {
+        path(
+            fill = null,
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 1.9f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+        ) {
+            moveTo(12f, 5.5f)
+            arcToRelative(6.5f, 6.5f, 0f, true, true, 0f, 13f)
+            arcToRelative(6.5f, 6.5f, 0f, true, true, 0f, -13f)
+            close()
+            moveTo(12f, 2.5f)
+            lineTo(12f, 5.5f)
+            moveTo(12f, 18.5f)
+            lineTo(12f, 21.5f)
+            moveTo(2.5f, 12f)
+            lineTo(5.5f, 12f)
+            moveTo(18.5f, 12f)
+            lineTo(21.5f, 12f)
+        }
+        path(fill = SolidColor(Color.Black)) {
+            moveTo(12f, 9.6f)
+            arcToRelative(2.4f, 2.4f, 0f, true, true, 0f, 4.8f)
+            arcToRelative(2.4f, 2.4f, 0f, true, true, 0f, -4.8f)
+            close()
+        }
+    }.build()
+}
+
+private fun formatLocalTotalDuration(durationMs: Long): String {
+    val totalMinutes = durationMs / 60_000L
+    if (totalMinutes <= 0L) return ""
+    val hours = totalMinutes / 60L
+    val minutes = totalMinutes % 60L
+    return when {
+        hours > 0L && minutes > 0L -> tr("local_duration_hours_minutes", "%d 小时 %d 分").format(hours, minutes)
+        hours > 0L -> tr("local_duration_hours", "%d 小时").format(hours)
+        else -> tr("local_duration_minutes", "%d 分钟").format(minutes)
+    }
+}
 
 @Immutable
 internal data class LocalLibrarySummary(
@@ -59,6 +124,8 @@ internal data class LocalLibrarySummary(
     val albumCount: Int,
     val artistCount: Int,
     val recentAlbums: List<MusicCollection>,
+    val totalDurationMs: Long = 0L,
+    val collageArtworks: List<String> = emptyList(),
 )
 
 @Composable
@@ -70,10 +137,12 @@ internal fun rememberLocalLibrarySummary(songs: List<Song>): LocalLibrarySummary
         }
         val albumGroups = LinkedHashMap<String, MutableList<Song>>()
         val artistKeys = HashSet<String>()
+        var totalDurationMs = 0L
         for (song in songs) {
             val albumKey = "${song.volume}:${song.albumId}:${song.album}"
             albumGroups.getOrPut(albumKey) { ArrayList() }.add(song)
             artistKeys.add("${song.volume}:${song.artistId}:${song.artist}")
+            if (song.duration > 0L) totalDurationMs += song.duration
         }
         val recentAlbums = albumGroups.entries
             .map { (key, tracks) ->
@@ -98,11 +167,28 @@ internal fun rememberLocalLibrarySummary(songs: List<Song>): LocalLibrarySummary
             .map { (_, _, collection) ->
                 collection.copy(songs = collection.songs.sortedBy { it.track })
             }
+        val collageSet = LinkedHashSet<String>(4)
+        for (album in recentAlbums) {
+            if (album.artwork.isNotBlank()) {
+                collageSet.add(album.artwork)
+                if (collageSet.size >= 4) break
+            }
+        }
+        if (collageSet.size < 4) {
+            for (song in songs) {
+                if (song.artwork.isNotBlank()) {
+                    collageSet.add(song.artwork)
+                    if (collageSet.size >= 4) break
+                }
+            }
+        }
         LocalLibrarySummary(
             songCount = songs.size,
             albumCount = albumGroups.size,
             artistCount = artistKeys.size,
             recentAlbums = recentAlbums,
+            totalDurationMs = totalDurationMs,
+            collageArtworks = collageSet.toList(),
         )
     }
 }
@@ -117,6 +203,7 @@ internal fun LocalDashboardTopSection(
     onPlayAll: () -> Unit,
     onShufflePlay: () -> Unit,
     onOpenSecondary: (Int) -> Unit,
+    onOpenDownloads: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val isTablet = LocalAuraLayout.current.tablet
@@ -132,9 +219,12 @@ internal fun LocalDashboardTopSection(
                 albumCount = summary.albumCount,
                 artistCount = summary.artistCount,
                 downloadedCount = downloadedCount,
+                totalDurationMs = summary.totalDurationMs,
+                collageArtworks = summary.collageArtworks,
                 playEnabled = playEnabled,
                 onPlayAll = onPlayAll,
                 onShufflePlay = onShufflePlay,
+                onOpenDownloads = onOpenDownloads,
                 expandHeight = true,
                 modifier = Modifier
                     .weight(1f)
@@ -162,9 +252,12 @@ internal fun LocalDashboardTopSection(
                 albumCount = summary.albumCount,
                 artistCount = summary.artistCount,
                 downloadedCount = downloadedCount,
+                totalDurationMs = summary.totalDurationMs,
+                collageArtworks = summary.collageArtworks,
                 playEnabled = playEnabled,
                 onPlayAll = onPlayAll,
                 onShufflePlay = onShufflePlay,
+                onOpenDownloads = onOpenDownloads,
                 modifier = Modifier.fillMaxWidth(),
             )
             LocalCategoryGrid(
@@ -181,6 +274,145 @@ internal fun LocalDashboardTopSection(
 }
 
 @Composable
+private fun LocalHeroCollage(
+    artworks: List<String>,
+    fallbackBg: Color,
+    fallbackTint: Color,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(14.dp)
+    val distinct = remember(artworks) { artworks.filter { it.isNotBlank() }.take(4) }
+    when {
+        distinct.size >= 2 -> {
+            val topLeft = distinct[0]
+            val topRight = distinct[1]
+            val bottomLeft = if (distinct.size >= 3) distinct[2] else distinct[1]
+            val bottomRight = if (distinct.size >= 4) distinct[3] else if (distinct.size == 3) "" else distinct[0]
+            Column(
+                modifier = modifier
+                    .size(52.dp)
+                    .clip(shape)
+                    .background(fallbackBg),
+                verticalArrangement = Arrangement.spacedBy(1.5.dp),
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(1.5.dp),
+                ) {
+                    CollageTile(topLeft, fallbackBg, fallbackTint, Modifier.weight(1f).fillMaxHeight())
+                    CollageTile(topRight, fallbackBg, fallbackTint, Modifier.weight(1f).fillMaxHeight())
+                }
+                Row(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(1.5.dp),
+                ) {
+                    CollageTile(bottomLeft, fallbackBg, fallbackTint, Modifier.weight(1f).fillMaxHeight())
+                    CollageTile(bottomRight, fallbackBg, fallbackTint, Modifier.weight(1f).fillMaxHeight())
+                }
+            }
+        }
+        distinct.size == 1 -> {
+            Artwork(
+                uri = distinct.first(),
+                modifier = modifier.size(52.dp),
+                cornerRadius = 14.dp,
+                adaptIrregular = false,
+                useMemoryPlaceholderScan = false,
+                useLocalThumbnail = true,
+                requestSize = 128,
+            )
+        }
+        else -> {
+            Box(
+                modifier = modifier
+                    .size(52.dp)
+                    .clip(shape)
+                    .background(fallbackBg),
+                contentAlignment = Alignment.Center,
+            ) {
+                Image(
+                    imageVector = MiuixIcons.Symbol.Music1.toImageVector(),
+                    contentDescription = null,
+                    modifier = Modifier.size(24.dp),
+                    colorFilter = ColorFilter.tint(fallbackTint),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CollageTile(
+    uri: String,
+    fallbackBg: Color,
+    fallbackTint: Color,
+    modifier: Modifier = Modifier,
+) {
+    if (uri.isNotBlank()) {
+        Artwork(
+            uri = uri,
+            modifier = modifier,
+            cornerRadius = 0.dp,
+            adaptIrregular = false,
+            useMemoryPlaceholderScan = false,
+            useLocalThumbnail = true,
+            requestSize = 128,
+        )
+    } else {
+        Box(
+            modifier = modifier.background(fallbackBg),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                imageVector = MiuixIcons.Symbol.Music1.toImageVector(),
+                contentDescription = null,
+                modifier = Modifier.size(12.dp),
+                colorFilter = ColorFilter.tint(fallbackTint.copy(alpha = 0.65f)),
+            )
+        }
+    }
+}
+
+@Composable
+private fun DownloadedCountPill(
+    downloadedCount: Int,
+    background: Color,
+    contentColor: Color,
+    isMaterial: Boolean,
+    onClick: () -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    Row(
+        modifier = Modifier
+            .pressScaleInDraw(interaction)
+            .clip(CircleShape)
+            .background(background)
+            .clickable(
+                interactionSource = interaction,
+                indication = if (isMaterial) LocalIndication.current else null,
+                onClick = onClick,
+            )
+            .padding(start = 10.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            text = tr("local_downloaded_pill", "已下载 %d 首").format(downloadedCount),
+            color = contentColor,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+        )
+        Image(
+            imageVector = MiuixIcons.Symbol.ChevronForward.toImageVector(),
+            contentDescription = null,
+            modifier = Modifier.size(12.dp),
+            colorFilter = ColorFilter.tint(contentColor.copy(alpha = 0.85f)),
+        )
+    }
+}
+
+@Composable
 internal fun LocalOverviewHeroCard(
     songCount: Int,
     albumCount: Int,
@@ -189,14 +421,18 @@ internal fun LocalOverviewHeroCard(
     playEnabled: Boolean,
     onPlayAll: () -> Unit,
     onShufflePlay: () -> Unit,
+    totalDurationMs: Long = 0L,
+    collageArtworks: List<String> = emptyList(),
+    onOpenDownloads: () -> Unit = {},
     expandHeight: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val isMaterial = LocalAppUiStyle.current == AppUiStyle.MATERIAL
     val baseStats = tr("local_overview_stats", "共 %d 首歌曲 · %d 张专辑 · %d 位歌手")
         .format(songCount, albumCount, artistCount)
-    val statsText = if (downloadedCount > 0) {
-        baseStats + tr("local_overview_downloaded_suffix", " · 已下载 %d 首").format(downloadedCount)
+    val durationLabel = remember(totalDurationMs) { formatLocalTotalDuration(totalDurationMs) }
+    val statsText = if (durationLabel.isNotEmpty()) {
+        "$baseStats · $durationLabel"
     } else {
         baseStats
     }
@@ -211,6 +447,7 @@ internal fun LocalOverviewHeroCard(
         } else {
             scheme.surfaceContainerLowest.copy(alpha = 0.82f)
         }
+        val badgeBg = scheme.primary.copy(alpha = if (scheme.dark) 0.22f else 0.14f)
         Column(
             modifier = modifier
                 .clip(RoundedCornerShape(24.dp))
@@ -218,42 +455,47 @@ internal fun LocalOverviewHeroCard(
                 .padding(18.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(scheme.primary.copy(alpha = if (scheme.dark) 0.22f else 0.14f)),
-                        contentAlignment = Alignment.Center,
+                    LocalHeroCollage(
+                        artworks = collageArtworks,
+                        fallbackBg = badgeBg,
+                        fallbackTint = scheme.primary,
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
-                        Image(
-                            imageVector = MiuixIcons.Symbol.Music1.toImageVector(),
-                            contentDescription = null,
-                            modifier = Modifier.size(19.dp),
-                            colorFilter = ColorFilter.tint(scheme.primary),
+                        Text(
+                            text = tr("local_library", "本地曲库"),
+                            color = scheme.onPrimaryContainer,
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = statsText,
+                            color = scheme.onPrimaryContainer.copy(alpha = 0.78f),
+                            fontSize = 12.5.sp,
+                            lineHeight = 17.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    Text(
-                        text = tr("local_library", "本地曲库"),
-                        color = scheme.onPrimaryContainer,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                }
+                if (downloadedCount > 0) {
+                    DownloadedCountPill(
+                        downloadedCount = downloadedCount,
+                        background = secondaryBg,
+                        contentColor = scheme.onPrimaryContainer,
+                        isMaterial = true,
+                        onClick = onOpenDownloads,
                     )
                 }
-                Text(
-                    text = statsText,
-                    color = scheme.onPrimaryContainer.copy(alpha = 0.78f),
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
             Row(
                 modifier = Modifier
@@ -307,42 +549,47 @@ internal fun LocalOverviewHeroCard(
                 modifier = if (expandHeight) Modifier.fillMaxHeight() else Modifier,
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(badgeBg),
-                            contentAlignment = Alignment.Center,
+                        LocalHeroCollage(
+                            artworks = collageArtworks,
+                            fallbackBg = badgeBg,
+                            fallbackTint = colors.primary,
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
                         ) {
-                            Image(
-                                imageVector = MiuixIcons.Symbol.Music1.toImageVector(),
-                                contentDescription = null,
-                                modifier = Modifier.size(19.dp),
-                                colorFilter = ColorFilter.tint(colors.primary),
+                            Text(
+                                text = tr("local_library", "本地曲库"),
+                                color = colors.onSurface,
+                                fontSize = 19.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = statsText,
+                                color = colors.onSurfaceVariantSummary,
+                                fontSize = 12.5.sp,
+                                lineHeight = 17.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        Text(
-                            text = tr("local_library", "本地曲库"),
-                            color = colors.onSurface,
-                            fontSize = 19.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                    }
+                    if (downloadedCount > 0) {
+                        DownloadedCountPill(
+                            downloadedCount = downloadedCount,
+                            background = badgeBg,
+                            contentColor = colors.primary,
+                            isMaterial = false,
+                            onClick = onOpenDownloads,
                         )
                     }
-                    Text(
-                        text = statsText,
-                        color = colors.onSurfaceVariantSummary,
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
                 }
                 Row(
                     modifier = Modifier
@@ -734,7 +981,13 @@ internal fun LocalRecentAlbumsRow(
 internal fun LocalAllSongsHeader(
     songCount: Int,
     selectionMode: Boolean,
-    onShufflePlay: () -> Unit,
+    onShufflePlay: () -> Unit = {},
+    currentSort: SongSort? = null,
+    onSelectSort: ((SongSort) -> Unit)? = null,
+    filterActive: Boolean = false,
+    onToggleFilter: (() -> Unit)? = null,
+    canLocatePlaying: Boolean = false,
+    onLocatePlaying: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val isMaterial = LocalAppUiStyle.current == AppUiStyle.MATERIAL
@@ -745,20 +998,33 @@ internal fun LocalAllSongsHeader(
     val badgeText: Color
     val pillBg: Color
     val pillText: Color
+    val iconSurfaceBg: Color
+    val iconTint: Color
+    val activeIconBg: Color
+    val activeIconTint: Color
     if (isMaterial) {
         val scheme = rememberActiveExpressiveScheme()
         titleColor = scheme.onSurface
         badgeBg = scheme.secondaryContainer
         badgeText = scheme.onSecondaryContainer
         pillBg = scheme.surfaceContainerHigh
-        pillText = scheme.primary
+        pillText = scheme.onSurface
+        iconSurfaceBg = scheme.surfaceContainerHigh
+        iconTint = scheme.onSurfaceVariant
+        activeIconBg = scheme.primaryContainer
+        activeIconTint = scheme.primary
     } else {
         titleColor = colors.onSurface
         badgeBg = colors.onSurface.copy(alpha = if (isDark) 0.12f else 0.08f)
         badgeText = colors.onSurfaceVariantSummary
-        pillBg = colors.primary.copy(alpha = if (isDark) 0.18f else 0.10f)
-        pillText = colors.primary
+        pillBg = colors.onSurface.copy(alpha = if (isDark) 0.10f else 0.06f)
+        pillText = colors.onSurface
+        iconSurfaceBg = colors.onSurface.copy(alpha = if (isDark) 0.10f else 0.06f)
+        iconTint = colors.onSurfaceVariantSummary
+        activeIconBg = colors.primary.copy(alpha = if (isDark) 0.22f else 0.12f)
+        activeIconTint = colors.primary
     }
+    val hasCluster = (currentSort != null && onSelectSort != null) || onToggleFilter != null || (canLocatePlaying && onLocatePlaying != null)
 
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -766,6 +1032,7 @@ internal fun LocalAllSongsHeader(
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Row(
+            modifier = Modifier.weight(1f, fill = false),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -793,34 +1060,260 @@ internal fun LocalAllSongsHeader(
                 )
             }
         }
-        if (!selectionMode && songCount > 0) {
-            val interaction = remember { MutableInteractionSource() }
-            Row(
-                modifier = Modifier
-                    .pressScaleInDraw(interaction)
-                    .clip(CircleShape)
-                    .background(pillBg)
-                    .clickable(
-                        interactionSource = interaction,
-                        indication = if (isMaterial) LocalIndication.current else null,
-                        onClick = onShufflePlay,
+        if (!selectionMode && (songCount > 0 || filterActive)) {
+            if (hasCluster) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(start = 8.dp),
+                ) {
+                    if (canLocatePlaying && onLocatePlaying != null) {
+                        val locateInteraction = remember { MutableInteractionSource() }
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .pressScaleInDraw(locateInteraction)
+                                .clip(CircleShape)
+                                .background(iconSurfaceBg)
+                                .clickable(
+                                    interactionSource = locateInteraction,
+                                    indication = if (isMaterial) LocalIndication.current else null,
+                                    onClick = onLocatePlaying,
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Image(
+                                imageVector = LocalLocatePlayingIcon,
+                                contentDescription = tr("locate_playing", "定位当前播放"),
+                                modifier = Modifier.size(16.dp),
+                                colorFilter = ColorFilter.tint(activeIconTint),
+                            )
+                        }
+                    }
+                    if (onToggleFilter != null) {
+                        val filterInteraction = remember { MutableInteractionSource() }
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .pressScaleInDraw(filterInteraction)
+                                .clip(CircleShape)
+                                .background(if (filterActive) activeIconBg else iconSurfaceBg)
+                                .clickable(
+                                    interactionSource = filterInteraction,
+                                    indication = if (isMaterial) LocalIndication.current else null,
+                                    onClick = onToggleFilter,
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Image(
+                                imageVector = MiuixIcons.Symbol.Search.toImageVector(),
+                                contentDescription = tr("quick_filter", "快速筛选"),
+                                modifier = Modifier.size(15.dp),
+                                colorFilter = ColorFilter.tint(if (filterActive) activeIconTint else iconTint),
+                            )
+                        }
+                    }
+                    if (currentSort != null && onSelectSort != null && songCount > 0) {
+                        val sortItems = remember(currentSort, onSelectSort) {
+                            SongSort.entries.map { sort ->
+                                DropdownItem(
+                                    text = songSortLabel(sort),
+                                    selected = sort == currentSort,
+                                    onClick = { onSelectSort(sort) },
+                                )
+                            }
+                        }
+                        GlassIconDropdownMenu(
+                            entry = DropdownEntry(items = sortItems),
+                            backdrop = LocalToolbarBackdrop.current,
+                            maxHeight = 360.dp,
+                            trigger = { onClick, enabled ->
+                                val sortInteraction = remember { MutableInteractionSource() }
+                                Row(
+                                    modifier = Modifier
+                                        .height(32.dp)
+                                        .alpha(if (enabled) 1f else 0.5f)
+                                        .pressScaleInDraw(sortInteraction)
+                                        .clip(CircleShape)
+                                        .background(pillBg)
+                                        .clickable(
+                                            enabled = enabled,
+                                            interactionSource = sortInteraction,
+                                            indication = if (isMaterial) LocalIndication.current else null,
+                                            onClick = onClick,
+                                        )
+                                        .padding(horizontal = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Image(
+                                        imageVector = MiuixIcons.Symbol.Sort1.toImageVector(),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(14.dp),
+                                        colorFilter = ColorFilter.tint(activeIconTint),
+                                    )
+                                    Text(
+                                        text = songSortLabel(currentSort),
+                                        color = pillText,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            },
+                        )
+                    }
+                }
+            } else if (songCount > 0) {
+                val interaction = remember { MutableInteractionSource() }
+                Row(
+                    modifier = Modifier
+                        .pressScaleInDraw(interaction)
+                        .clip(CircleShape)
+                        .background(activeIconBg)
+                        .clickable(
+                            interactionSource = interaction,
+                            indication = if (isMaterial) LocalIndication.current else null,
+                            onClick = onShufflePlay,
+                        )
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Image(
+                        painter = painterResource(R.drawable.ic_player_shuffle),
+                        contentDescription = null,
+                        modifier = Modifier.size(13.dp),
+                        colorFilter = ColorFilter.tint(activeIconTint),
                     )
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    Text(
+                        text = tr("shuffle_short", "随机"),
+                        color = activeIconTint,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun LocalQuickFilterBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    resultCount: Int,
+    onClear: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isMaterial = LocalAppUiStyle.current == AppUiStyle.MATERIAL
+    val focusManager = LocalFocusManager.current
+    val containerColor: Color
+    val textColor: Color
+    val hintColor: Color
+    val accentColor: Color
+    val badgeBg: Color
+    val badgeText: Color
+    val shape: androidx.compose.ui.graphics.Shape
+    if (isMaterial) {
+        val scheme = rememberActiveExpressiveScheme()
+        containerColor = scheme.surfaceContainerHigh
+        textColor = scheme.onSurface
+        hintColor = scheme.onSurfaceVariant
+        accentColor = scheme.primary
+        badgeBg = scheme.secondaryContainer
+        badgeText = scheme.onSecondaryContainer
+        shape = CircleShape
+    } else {
+        val colors = MiuixTheme.colorScheme
+        val isDark = colors.surface.luminance() < 0.5f
+        containerColor = colors.surfaceContainer
+        textColor = colors.onSurface
+        hintColor = colors.onSurfaceVariantSummary
+        accentColor = colors.primary
+        badgeBg = colors.onSurface.copy(alpha = if (isDark) 0.12f else 0.08f)
+        badgeText = colors.onSurfaceVariantSummary
+        shape = RoundedCornerShape(14.dp)
+    }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(42.dp)
+            .clip(shape)
+            .background(containerColor)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Image(
+            imageVector = MiuixIcons.Symbol.Search.toImageVector(),
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+            colorFilter = ColorFilter.tint(if (query.isNotBlank()) accentColor else hintColor),
+        )
+        BasicTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            singleLine = true,
+            textStyle = MiuixTheme.textStyles.body2.copy(color = textColor, fontSize = 14.sp),
+            cursorBrush = SolidColor(accentColor),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+            modifier = Modifier.weight(1f),
+            decorationBox = { inner ->
+                Box(contentAlignment = Alignment.CenterStart) {
+                    if (query.isEmpty()) {
+                        Text(
+                            text = tr("local_quick_filter_hint", "筛选歌名、歌手或专辑"),
+                            color = hintColor,
+                            fontSize = 13.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    inner()
+                }
+            },
+        )
+        if (query.isNotBlank()) {
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(badgeBg)
+                    .padding(horizontal = 7.dp, vertical = 2.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                Image(
-                    painter = painterResource(R.drawable.ic_player_shuffle),
-                    contentDescription = null,
-                    modifier = Modifier.size(13.dp),
-                    colorFilter = ColorFilter.tint(pillText),
-                )
                 Text(
-                    text = tr("shuffle_short", "随机"),
-                    color = pillText,
-                    fontSize = 12.5.sp,
+                    text = resultCount.toString(),
+                    color = badgeText,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
+                )
+            }
+        }
+        if (query.isNotEmpty()) {
+            val clearInteraction = remember { MutableInteractionSource() }
+            Box(
+                modifier = Modifier
+                    .size(26.dp)
+                    .pressScaleInDraw(clearInteraction)
+                    .clip(CircleShape)
+                    .clickable(
+                        interactionSource = clearInteraction,
+                        indication = if (isMaterial) LocalIndication.current else null,
+                        onClick = onClear,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Image(
+                    imageVector = MiuixIcons.Symbol.Close1.toImageVector(),
+                    contentDescription = tr("clear", "清空"),
+                    modifier = Modifier.size(15.dp),
+                    colorFilter = ColorFilter.tint(hintColor),
                 )
             }
         }

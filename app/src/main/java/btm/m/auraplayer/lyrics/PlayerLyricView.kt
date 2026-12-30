@@ -269,6 +269,20 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
     private var primeAppearance = true
     var onSeek: (Long) -> Unit = {}
     var onLongPress: (Int) -> Unit = {}
+    var centerActiveLine: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                edgeMaskShader = null
+                invalidate()
+            }
+        }
+
+    private fun activeAnchorY(activeIndex: Int = focus): Float {
+        if (!centerActiveLine) return height * .15f
+        val rowH = heights.getOrNull(activeIndex)?.takeIf { it > 0f } ?: (48f * d)
+        return ((height - rowH) * 0.5f).coerceIn(height * .15f, height * .62f)
+    }
     private val longPressHandler = Handler(Looper.getMainLooper())
     private var longPressTriggered = false
     private var longPressRow = -1
@@ -572,7 +586,7 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
     ): Boolean {
         val rowLeft = horizontalInsetDp * d
         for ((index, row) in rows.withIndex()) {
-            val rowY = height * .15f + singing.position(index, base) - scroll[index] + manual
+            val rowY = activeAnchorY() + singing.position(index, base) - scroll[index] + manual
             val layouts = listOfNotNull(
                 row.main to 0f,
                 row.bg?.let { it to (row.main.height + 3f * d) },
@@ -602,6 +616,7 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
         val spacing = lineSpacingScale; val insetDp = horizontalInsetDp
         val activeTheme = lyricTheme
         val activeSpec = themeSpec
+        val centerActive = centerActiveLine
         // Retain the layout and appearance when the same content is attached again unchanged.
         if (source === lines && builtWidth == width && builtMode == mode && builtScale == scale &&
             builtBgScale == bgScale && builtLineSpacing == spacing && builtHorizontalInsetDp == insetDp &&
@@ -640,7 +655,7 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
                 }
                 val prepared = linkedMapOf<String, Bitmap>()
                 for ((i, distance) in initialLyricMaskDepths(lines, FloatArray(built.size) { built[it].height },
-                    positionMs, viewportHeight, rowGapPx, 40 * d)) {
+                    positionMs, viewportHeight, rowGapPx, 40 * d, centerActiveLine = centerActive)) {
                     ensureActive()
                     prepared["$i:$distance"] = buildDepthMask(built[i], distance, mode)
                 }
@@ -705,7 +720,7 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
             }
         }
         val sf = if (singing.count > 0) singing.last else index
-        val anchor = height * .15f
+        val anchor = activeAnchorY(sf)
         // 焦点行必须始终处在可视区域内：一旦弹簧/位置状态异常（非有限值或滚出很远），
         // 立即归位而不是让整屏歌词变成空白。
         run {
@@ -782,7 +797,7 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
             }
             primeAppearance = false
         }
-        val focusAnchorY = height * .22f
+        val focusAnchorY = if (centerActiveLine) height * .50f else height * .22f
         val timeSec = now / 1000f
         val unit = min(width, height).toFloat().coerceAtLeast(1f) / 360f
         val isTokyoCityWalk = lyricTheme == LyricTheme.TOKYO_CITYSCAPE
@@ -1110,7 +1125,7 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
             }
             canvas.restoreToCount(save)
         }
-        val feather = min(26f * d, height * .24f)
+        val feather = if (centerActiveLine) height * .14f else min(26f * d, height * .24f)
         if (feather > 0f) {
             val viewHeight = height.toFloat()
             if (edgeMaskShader == null || edgeMaskHeight != viewHeight || edgeMaskFeather != feather) {
@@ -1404,7 +1419,7 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
     }
 
     private fun rowAt(yPos: Float): Int = rows.indices.firstOrNull { i ->
-        val y = height * .15f + singing.position(i, base) - (scroll.getOrNull(i) ?: 0f) + manual
+        val y = activeAnchorY() + singing.position(i, base) - (scroll.getOrNull(i) ?: 0f) + manual
         yPos in (y - 6f * d)..(y + rows[i].height + 6f * d)
     } ?: -1
 
@@ -1412,7 +1427,7 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
         val row = rows.getOrNull(index) ?: return null
         val loc = IntArray(2)
         getLocationInWindow(loc)
-        val top = loc[1] + height * .15f + singing.position(index, base) - (scroll.getOrNull(index) ?: 0f) + manual
+        val top = loc[1] + activeAnchorY() + singing.position(index, base) - (scroll.getOrNull(index) ?: 0f) + manual
         val pvWeight = if (lyricTheme != LyricTheme.BLUR) (1f - browseAlpha).coerceIn(0f, 1f) else 0f
         val staggerX = if (pvWeight > 0f) {
             computePvRowShiftX(row.main.width.toFloat(), row.contentWidth, pvStaggerRatioFor(index), row.line.opposite) * pvWeight

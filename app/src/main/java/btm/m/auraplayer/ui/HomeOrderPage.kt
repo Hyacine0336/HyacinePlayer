@@ -535,6 +535,7 @@ private fun swapOrderItems(
 @Composable
 private fun homeSectionTitle(target: HomeSectionTarget, sectionId: String): String = when (target) {
     HomeSectionTarget.KUGOU -> when (sectionId) {
+        "my_playlists" -> tr("my_playlists", "我的歌单")
         "daily_radar" -> tr("daily_recommend", "每日推荐")
         "today_pick" -> tr("today_for_you", "今日精选")
         "personal_fm" -> tr("personal_fm", "私人FM")

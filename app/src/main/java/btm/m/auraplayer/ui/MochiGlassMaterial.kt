@@ -81,8 +81,12 @@ internal fun Modifier.drawLiquidGlassBackdrop(
             shadow = shadow, layerBlock = layerBlock, onDrawSurface = onDrawSurface,
         )
     }
-    return drawBackdrop(
-        backdrop = backdrop, shape = shape, effects = effects, highlight = highlight, shadow = shadow,
+    val hoistShadow = layerBlock == null && shadow != null
+    val resolvedShadow = if (hoistShadow) shadow() else null
+    val base = if (resolvedShadow != null) materialSurfaceShadow(shape(), resolvedShadow) else this
+    return base.drawBackdrop(
+        backdrop = backdrop, shape = shape, effects = effects, highlight = highlight,
+        shadow = if (hoistShadow) null else shadow,
         innerShadow = innerShadow, layerBlock = layerBlock, exportedBackdrop = exportedBackdrop,
         onDrawSurface = onDrawSurface,
     )

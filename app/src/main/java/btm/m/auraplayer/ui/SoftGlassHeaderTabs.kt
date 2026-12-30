@@ -2,7 +2,6 @@
 // Ported from HyperChanger MainActivity.kt; renderer retained.
 package btm.m.auraplayer.ui
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -118,7 +117,7 @@ internal fun SoftGlassHeaderTabs(
         selectionOpacity = material?.selectionOpacity ?: 100,
         dynamicColorEnabled = dynamicColorEnabled,
     )
-    val surfaceTint by animateColorAsState(colors.surfaceTint, tween(320, easing = FastOutSlowInEasing), label = "tabsSurfaceTint")
+    val surfaceTint by animateColorAsState(colors.surfaceTint, tween(320, easing = AuraMotion.EmphasizedDecelerate), label = "tabsSurfaceTint")
     val shape = remember { Capsule() }
     val advancedMaterial = LocalAdvancedMaterialEnabled.current
     val glass = if (advancedMaterial && backdrop != null && isRuntimeShaderSupported()) {
@@ -131,27 +130,34 @@ internal fun SoftGlassHeaderTabs(
                 navigationMaterial = material ?: btm.m.auraplayer.ui.LocalSoftGlassNavigationMaterial.current,
                 shadow = if (forceSoft) null else ({ SearchMaterialTokens.shadow(SearchMaterialTokens.Filter, dark) }),
             )
-        } else Modifier.drawAppGlassBackdrop(
-            backdrop = backdrop,
-            shape = { shape },
-            effects = {
-                vibrancy()
-                if (glassSpec != null) {
-                    blur(glassSpec.blurRadius.toPx())
-                    lens(
-                        glassSpec.refractionHeight.toPx(),
-                        glassSpec.refractionAmount.toPx(),
-                        depthEffect = glassSpec.depthEffect,
-                        chromaticAberration = glassSpec.chromaticAberration,
-                    )
-                } else {
-                    blur(3.dp.toPx())
-                    lens(10.dp.toPx(), 24.dp.toPx(), depthEffect = true, chromaticAberration = true)
-                }
-            },
-            highlight = { Highlight.Default.copy(alpha = glassSpec?.highlightAlpha ?: .62f) },
-            onDrawSurface = { drawRect(surfaceTint.copy(alpha = glassSpec?.surfaceAlpha ?: .6f)) },
-        )
+        } else Modifier
+            .materialSurfaceShadow(
+                shape,
+                SearchMaterialTokens.shadow(SearchMaterialTokens.Filter, dark),
+                (material ?: btm.m.auraplayer.ui.LocalSoftGlassNavigationMaterial.current).shadowScale(),
+            )
+            .drawAppGlassBackdrop(
+                backdrop = backdrop,
+                shape = { shape },
+                effects = {
+                    vibrancy()
+                    if (glassSpec != null) {
+                        blur(glassSpec.blurRadius.toPx())
+                        lens(
+                            glassSpec.refractionHeight.toPx(),
+                            glassSpec.refractionAmount.toPx(),
+                            depthEffect = glassSpec.depthEffect,
+                            chromaticAberration = glassSpec.chromaticAberration,
+                        )
+                    } else {
+                        blur(3.dp.toPx())
+                        lens(10.dp.toPx(), 24.dp.toPx(), depthEffect = true, chromaticAberration = true)
+                    }
+                },
+                highlight = { Highlight.Default.copy(alpha = glassSpec?.highlightAlpha ?: .62f) },
+                shadow = null,
+                onDrawSurface = { drawRect(surfaceTint.copy(alpha = glassSpec?.surfaceAlpha ?: .6f)) },
+            )
     } else Modifier.background(if (!advancedMaterial) surfaceTint.copy(alpha = 1f) else surfaceTint, shape)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val inset = pillInset ?: LocalAuraLayout.current.pageMargin
@@ -179,12 +185,12 @@ internal fun SoftGlassHeaderTabs(
                 val interaction = remember { MutableInteractionSource() }
                 val tabBackground by animateColorAsState(
                     if (active) colors.selectedContainer else Color.Transparent,
-                    tween(220, easing = FastOutSlowInEasing),
+                    tween(220, easing = AuraMotion.EmphasizedDecelerate),
                     label = "tabContainer$index",
                 )
                 val tabTextColor by animateColorAsState(
                     if (active) colors.selectedContent else colors.unselectedContent,
-                    tween(220, easing = FastOutSlowInEasing),
+                    tween(220, easing = AuraMotion.EmphasizedDecelerate),
                     label = "tabText$index",
                 )
                 Box(

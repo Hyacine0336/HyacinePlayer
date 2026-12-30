@@ -5,6 +5,7 @@ package btm.m.auraplayer.lyrics
 internal fun initialLyricMaskDepths(
     lines: List<LyricLine>, heights: FloatArray, positionMs: Int,
     viewportHeight: Float, gap: Float, overscan: Float,
+    centerActiveLine: Boolean = false,
 ): List<Pair<Int, Int>> {
     if (lines.isEmpty() || heights.size != lines.size || viewportHeight <= 0f) return emptyList()
     val focus = LyricFocus()
@@ -14,7 +15,12 @@ internal fun initialLyricMaskDepths(
     val base = FloatArray(lines.size) { i -> top.also { top += heights[i] + gap } }
     focus.layout(base, heights, gap)
     val scroll = focus.position(focus.last, base)
-    val anchor = viewportHeight * .15f
+    val activeH = heights.getOrNull(focus.last)?.takeIf { it > 0f } ?: 0f
+    val anchor = if (centerActiveLine) {
+        ((viewportHeight - activeH) * .5f).coerceIn(viewportHeight * .15f, viewportHeight * .62f)
+    } else {
+        viewportHeight * .15f
+    }
     return lines.indices.mapNotNull { i ->
         val y = anchor + focus.position(i, base) - scroll
         if (focus.contains(i) || y + heights[i] < -overscan || y > viewportHeight + overscan) null

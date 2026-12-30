@@ -22,7 +22,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 /** One material implementation for flat and cascading dropdown surfaces. */
 @Composable
 internal fun Modifier.glassMenuSurface(backdrop: Backdrop?, shape: Shape): Modifier {
-    Modifier.aliveAwareGlassSurface(backdrop, shape, MiuixTheme.colorScheme.surfaceContainer)?.let { return it }
+    aliveAwareGlassSurface(backdrop, shape, MiuixTheme.colorScheme.surfaceContainer, this)?.let { return it }
     if (usesSolidGlass()) return background(MiuixTheme.colorScheme.surfaceContainer, shape)
     if (usesHyperGlass()) {
         val visuals = GlassPopupDefaults.visuals()
@@ -56,15 +56,23 @@ internal fun Modifier.glassMenuSurface(backdrop: Backdrop?, shape: Shape): Modif
             .background(solidTint, shape)
     }
     val overlay = if (usesMochiGlass()) tint.copy(alpha = tint.alpha * .35f) else tint
-    return if (backdrop == null) background(tint, shape) else drawLiquidGlassBackdrop(
-        backdrop = backdrop, shape = { shape },
-        effects = {
-            vibrancy()
-            blur(blurRadius.toPx())
-            lens(lensHeight.toPx(), lensAmount.toPx(), chromaticAberration = chromatic)
-        },
-        highlight = { Highlight.Default.copy(alpha = highlightAlpha) },
-        shadow = { Shadow.Default.copy(radius = 12.dp, color = if (light) Color.Gray else Color.Black, alpha = .35f) },
-        innerShadow = null, onDrawSurface = { drawRect(overlay) }, thick = true,
-    )
+    val menuShadow = Shadow.Default.copy(radius = 12.dp, color = if (light) Color.Gray else Color.Black, alpha = .26f)
+    return if (backdrop == null) {
+        materialSurfaceShadow(shape, menuShadow)
+            .clip(shape)
+            .background(tint, shape)
+    } else {
+        materialSurfaceShadow(shape, menuShadow)
+            .drawLiquidGlassBackdrop(
+                backdrop = backdrop, shape = { shape },
+                effects = {
+                    vibrancy()
+                    blur(blurRadius.toPx())
+                    lens(lensHeight.toPx(), lensAmount.toPx(), chromaticAberration = chromatic)
+                },
+                highlight = { Highlight.Default.copy(alpha = highlightAlpha) },
+                shadow = null,
+                innerShadow = null, onDrawSurface = { drawRect(overlay) }, thick = true,
+            )
+    }
 }

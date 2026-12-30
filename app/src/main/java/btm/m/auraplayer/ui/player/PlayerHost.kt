@@ -457,7 +457,15 @@ internal fun PlayerHost(model: AuraViewModel, backdrop: Backdrop, miniVisible: B
     }
     LaunchedEffect(open, gesturing, shareOpening) {
         // 展开/收起速率与手机端统一在 240，避免平板上「一按就弹到底」的突兀感。
-        if (!gesturing && !shareOpening) expansion.animateTo(if (open) 1f else 0f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 420f, visibilityThreshold = .002f))
+        if (!gesturing && !shareOpening) {
+            val spec = if (open) {
+                if (railMorph) spring(dampingRatio = 0.86f, stiffness = 340f, visibilityThreshold = .002f)
+                else spring(dampingRatio = 0.84f, stiffness = 380f, visibilityThreshold = .002f)
+            } else {
+                spring(dampingRatio = 0.92f, stiffness = 440f, visibilityThreshold = .004f)
+            }
+            expansion.animateTo(if (open) 1f else 0f, spec)
+        }
     }
     // 平板/横屏：每次展开全屏播放器都从歌词页开始（用户手动收起后不会再被弹回来）。
     LaunchedEffect(open) {
@@ -496,7 +504,7 @@ internal fun PlayerHost(model: AuraViewModel, backdrop: Backdrop, miniVisible: B
             launch {
                 queueBlend.animateTo(
                     if (queueOpen) 1f else 0f,
-                    spring(dampingRatio = 0.90f, stiffness = 420f, visibilityThreshold = .002f),
+                    spring(dampingRatio = 0.82f, stiffness = 380f, visibilityThreshold = .002f),
                 )
             }
         }
@@ -815,7 +823,7 @@ internal fun PlayerHost(model: AuraViewModel, backdrop: Backdrop, miniVisible: B
         }
         val settledFullScreen by settledFullScreenState
         val restingCornerState = animateDpAsState(if (settledFullScreen) 0.dp else screenCorner,
-            animationSpec = if (settledFullScreen) tween(180, easing = FastOutSlowInEasing) else snap(),
+            animationSpec = if (settledFullScreen) tween(180, easing = AuraMotion.EmphasizedDecelerate) else snap(),
             label = "playerRestingCorner")
         val morphGlassBackdrop = remember { mutableStateOf(backdrop) }
         PlayerMorphGlassBackdropSource(
@@ -1229,7 +1237,7 @@ internal fun PlayerHost(model: AuraViewModel, backdrop: Backdrop, miniVisible: B
                 }
                 val immersiveBackFade by animateFloatAsState(
                     if (playerImmersiveState) 0f else 1f,
-                    tween(260, easing = FastOutSlowInEasing),
+                    tween(260, easing = if (playerImmersiveState) AuraMotion.EmphasizedAccelerate else AuraMotion.EmphasizedDecelerate),
                     label = "immersiveBackFade",
                 )
                 if (railBackPresent && immersiveBackFade > 0.001f) {
@@ -2950,6 +2958,7 @@ private fun FullPlayerChromeAndLyricsLayer(
                             it.position(model.position, model.playing)
                             it.requestRedraw()
                             it.doubleTapSeek = appearance.lyricDoubleTapSeek
+                            it.centerActiveLine = landscapeGeom != null
                             it.allowParentHorizontalSwipe = landscapeGeom == null
                             it.onSeek = model::seekTo
                             it.onLongPress = { index -> openSharePage(index, it.rowBoundsInWindow(index)?.toComposeRect(), it.viewportBoundsInWindow().toComposeRect()) }

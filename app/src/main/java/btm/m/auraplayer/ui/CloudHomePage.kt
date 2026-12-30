@@ -89,6 +89,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
 import top.yukonga.miuix.kmp.icon.symbol.Notes
+import top.yukonga.miuix.kmp.icon.symbol.Play
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -548,12 +549,12 @@ internal fun KugouHomePage(
     val kugouShuffleSongs = remember(model.songs, kugouShuffleSeed) { pickShuffleSongs(model.songs, 5, kugouShuffleSeed) }
     val showKugouSkeleton = model.kugouLoading && recommended.isEmpty() && daily.isEmpty() && fresh.isEmpty() && model.kugouCharts.isEmpty()
     val needKugouHome = "daily_radar" in visibleSections || "singles" in visibleSections || "today_pick" in visibleSections
-    val needKugouPlaylists = "playlists" in visibleSections || "today_pick" in visibleSections
+    val needKugouPlaylists = "my_playlists" in visibleSections || "playlists" in visibleSections || "today_pick" in visibleSections
     val needKugouCharts = "charts" in visibleSections || "today_pick" in visibleSections
     val needKugouGuess = "today_pick" in visibleSections
     val needKugouFm = "personal_fm" in visibleSections
     LaunchedEffect(model.kugouLoggedIn, visibleSections) {
-        if (needKugouPlaylists && recommended.isEmpty()) model.refreshKugou()
+        if (needKugouPlaylists && (recommended.isEmpty() || (model.kugouLoggedIn && model.kugouPlaylists.isEmpty()))) model.refreshKugou()
         if (needKugouHome) model.refreshKugouHome()
         if (needKugouCharts) model.refreshKugouCharts()
         if (needKugouGuess) model.refreshKugouGuess()
@@ -627,6 +628,61 @@ internal fun KugouHomePage(
         if (!showKugouSkeleton) visibleSections.forEach { sectionId ->
             when (sectionId) {
                 "shuffle_pick" -> Unit
+                "my_playlists" -> if (model.kugouLoggedIn && model.kugouPlaylists.isNotEmpty()) item("kugou_home_my_playlists") {
+                    val liked = model.kugouPlaylists.firstOrNull { it.specialType == 5 }
+                    val created = model.kugouPlaylists.filter { it.specialType != 5 && model.isKugouOwnPlaylist(it) }
+                    val collected = model.kugouPlaylists.filter { it.specialType != 5 && !model.isKugouOwnPlaylist(it) }
+                    val otherPlaylists = created.map { it to true } + collected.map { it to false }
+                    val countColor = if (LocalAppUiStyle.current == AppUiStyle.MATERIAL) {
+                        rememberActiveExpressiveScheme().onSurfaceVariant
+                    } else {
+                        MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    }
+                    val cardWidth = if (LocalAuraLayout.current.tablet) 138.dp else 126.dp
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Box(Modifier.padding(horizontal = itemHorizontalPadding)) {
+                            CloudHomeHeader(
+                                tr("my_playlists", "我的歌单"),
+                                accentOverride = activeBannerTheme?.takeIf { it.isCustom }?.accent,
+                                trailing = {
+                                    Text(
+                                        text = tr("playlist_total_count", "共 %d 个").format(model.kugouPlaylists.size),
+                                        color = countColor,
+                                        fontSize = 12.sp,
+                                        maxLines = 1,
+                                    )
+                                },
+                            )
+                        }
+                        if (liked != null) {
+                            KugouHomeLikedPlaylistCard(
+                                playlist = liked,
+                                bannerTheme = activeBannerTheme,
+                                isBlurBg = isBlurBg,
+                                modifier = Modifier.padding(horizontal = itemHorizontalPadding),
+                                onClick = { model.openCloudPlaylist(liked) },
+                            )
+                        }
+                        if (otherPlaylists.isNotEmpty()) {
+                            LazyRow(
+                                contentPadding = rowContentPadding,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                items(
+                                    items = otherPlaylists,
+                                    key = { (playlist, isOwn) -> "${if (isOwn) "own" else "col"}_${playlist.id}" },
+                                ) { (playlist, isOwn) ->
+                                    KugouHomeMyPlaylistCard(
+                                        playlist = playlist,
+                                        isOwn = isOwn,
+                                        cardWidth = cardWidth,
+                                        onClick = { model.openCloudPlaylist(playlist) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
                 "personal_fm" -> item("kugou_personal_fm") {
                     val fmActive = model.roamingActiveProvider != null
                     val fmPreview: Song = model.kugouFmPreviewSong
@@ -764,6 +820,190 @@ private fun KugouHomeSongCard(song: Song, onClick: () -> Unit) {
         Artwork(song.artwork, Modifier.fillMaxWidth().aspectRatio(1f))
         Text(song.title, Modifier.padding(top = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MiuixTheme.textStyles.body2)
         Text(song.artist, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun KugouHomeLikedPlaylistCard(
+    playlist: CloudPlaylist,
+    bannerTheme: HomeBannerTheme?,
+    isBlurBg: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val isMaterial = LocalAppUiStyle.current == AppUiStyle.MATERIAL
+    val scheme = if (isMaterial) rememberActiveExpressiveScheme() else null
+    val dark = (scheme?.surface ?: MiuixTheme.colorScheme.surface).luminance() < 0.5f
+    val customTheme = bannerTheme?.takeIf { it.isCustom }
+    val accent = customTheme?.accent ?: (scheme?.primary ?: MiuixTheme.colorScheme.primary)
+    val onAccent = customTheme?.onAccent ?: (scheme?.onPrimary ?: MiuixTheme.colorScheme.onPrimary)
+    val subtitleText = if (playlist.count > 0) {
+        "${playlist.count} ${tr("song_count", "首歌曲")}"
+    } else {
+        tr("kugou_liked_sync_hint", "酷狗红心同步")
+    }
+    val interaction = remember { MutableInteractionSource() }
+    val rowContent: @Composable RowScope.(Color, Color) -> Unit = { titleColor, subtitleColor ->
+        Artwork(
+            uri = playlist.artwork,
+            modifier = Modifier.size(68.dp),
+            cornerRadius = 15.dp,
+            requestSize = 256,
+        )
+        Spacer(Modifier.width(14.dp))
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Text(
+                text = tr("liked_songs", "我喜欢的音乐"),
+                color = titleColor,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = subtitleText,
+                color = subtitleColor,
+                fontSize = 12.5.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Box(
+            modifier = Modifier.size(38.dp).clip(CircleShape).background(accent),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                imageVector = MiuixIcons.Symbol.Play.toImageVector(),
+                contentDescription = tr("play", "播放"),
+                modifier = Modifier.size(16.dp),
+                colorFilter = ColorFilter.tint(onAccent),
+            )
+        }
+    }
+    if (isMaterial && scheme != null) {
+        val baseContainer = customTheme?.cardContainer ?: scheme.primaryContainer
+        val containerColor = if (isBlurBg && customTheme != null) {
+            baseContainer.copy(alpha = if (dark) 0.78f else 0.84f)
+        } else {
+            baseContainer
+        }
+        val titleColor = if (customTheme != null) MiuixTheme.colorScheme.onSurface else scheme.onPrimaryContainer
+        val subtitleColor = customTheme?.mutedInk ?: scheme.onPrimaryContainer.copy(alpha = 0.74f)
+        val seamlessSource = rememberSeamlessCardSource(
+            cornerRadius = 22.dp,
+            containerColor = containerColor,
+        )
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .then(seamlessSource?.modifier ?: Modifier)
+                .pressScaleInDraw(interaction)
+                .clip(RoundedCornerShape(22.dp))
+                .background(containerColor)
+                .clickable(interactionSource = interaction, indication = null) {
+                    seamlessSource.runClick(onClick)
+                }
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            rowContent(titleColor, subtitleColor)
+        }
+    } else {
+        val baseSurface = MiuixTheme.colorScheme.surfaceContainer
+        val tintedContainer = customTheme?.cardContainer
+            ?: lerpColorAmount(baseSurface, accent, if (dark) 0.16f else 0.10f)
+        val containerColor = if (isBlurBg && customTheme != null) {
+            tintedContainer.copy(alpha = if (dark) 0.72f else 0.78f)
+        } else {
+            tintedContainer
+        }
+        val subtitleColor = customTheme?.mutedInk ?: MiuixTheme.colorScheme.onSurfaceVariantSummary
+        val cardColors = top.yukonga.miuix.kmp.basic.CardDefaults.defaultColors(color = containerColor)
+        val seamlessSource = rememberSeamlessCardSource(
+            cornerRadius = 22.dp,
+            containerColor = cardColors.color,
+        )
+        SeamlessCard(
+            modifier = modifier
+                .fillMaxWidth()
+                .then(seamlessSource?.modifier ?: Modifier)
+                .pressScaleInDraw(interaction)
+                .clickable(interactionSource = interaction, indication = null) {
+                    seamlessSource.runClick(onClick)
+                },
+            cornerRadius = 22.dp,
+            insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+            colors = cardColors,
+            showIndication = false,
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                rowContent(MiuixTheme.colorScheme.onSurface, subtitleColor)
+            }
+        }
+    }
+}
+
+@Composable
+private fun KugouHomeMyPlaylistCard(
+    playlist: CloudPlaylist,
+    isOwn: Boolean,
+    cardWidth: Dp,
+    onClick: () -> Unit,
+) {
+    val seamlessSource = rememberSeamlessCardSource(
+        cornerRadius = 14.dp,
+        containerColor = MiuixTheme.colorScheme.surfaceContainer,
+    )
+    val interaction = remember { MutableInteractionSource() }
+    val subtitle = if (isOwn) {
+        if (playlist.count > 0) tr("own_playlist_count", "自建 · %d 首").format(playlist.count)
+        else tr("created_playlists", "自建歌单")
+    } else {
+        if (playlist.count > 0) tr("collected_playlist_count", "收藏 · %d 首").format(playlist.count)
+        else tr("collected_playlists", "收藏歌单")
+    }
+    val subtitleColor = if (LocalAppUiStyle.current == AppUiStyle.MATERIAL) {
+        rememberActiveExpressiveScheme().onSurfaceVariant
+    } else {
+        MiuixTheme.colorScheme.onSurfaceVariantSummary
+    }
+    Column(
+        modifier = Modifier
+            .width(cardWidth)
+            .then(seamlessSource?.modifier ?: Modifier)
+            .pressScaleInDraw(interaction)
+            .clickable(interactionSource = interaction, indication = null) {
+                seamlessSource.runClick(onClick)
+            },
+    ) {
+        Artwork(
+            uri = playlist.artwork,
+            modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+            cornerRadius = 14.dp,
+            requestSize = 256,
+        )
+        Text(
+            text = playlist.name,
+            modifier = Modifier.padding(top = 8.dp),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = MiuixTheme.textStyles.body2,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Text(
+            text = subtitle,
+            color = subtitleColor,
+            fontSize = 12.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

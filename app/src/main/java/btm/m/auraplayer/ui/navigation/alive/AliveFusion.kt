@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
@@ -56,6 +57,8 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import btm.m.auraplayer.ui.LocalAdvancedMaterialEnabled
+import btm.m.auraplayer.ui.materialSurfaceShadow
+import btm.m.auraplayer.ui.outlinePath
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
@@ -652,11 +655,16 @@ internal fun Modifier.aliveSurface(
                 state.pressedId = null
             }
         }
-        .drawBehind {
-            if (!glass) return@drawBehind
-            prepare(AliveShader.MODE_SHADOW)
-            binding.brushOrNull()?.let { drawRect(it, blendMode = BlendMode.SrcOver) }
-        }
+        .then(
+            if (glass) Modifier.materialSurfaceShadow(
+                shape,
+                com.kyant.backdrop.shadow.Shadow.Default.copy(
+                    radius = material.shadowSoft,
+                    color = Color.Black,
+                    alpha = (0.14f * material.shadowAlpha).coerceIn(0f, 0.35f),
+                ),
+            ) else Modifier,
+        )
         .then(
             if (glass) Modifier.drawBackdrop(
                 backdrop = backdrop!!,
@@ -672,7 +680,11 @@ internal fun Modifier.aliveSurface(
         .drawWithContent {
             if (glass) {
                 prepare(AliveShader.MODE_MATERIAL)
-                binding.brushOrNull()?.let { drawRect(it, blendMode = BlendMode.SrcOver) }
+                binding.brushOrNull()?.let { brush ->
+                    clipPath(outlinePath(shape)) {
+                        drawRect(brush, blendMode = BlendMode.SrcOver)
+                    }
+                }
             }
             drawContent()
         }

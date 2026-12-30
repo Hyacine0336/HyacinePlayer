@@ -643,8 +643,27 @@ fun SongsPage(
     val columns = LocalAuraLayout.current.listColumns
     val listState = rememberLazyListState()
     val pullToRefreshState = rememberPullToRefreshState()
+    val scope = rememberCoroutineScope()
+    var filterOpen by rememberSaveable { mutableStateOf(false) }
+    var filterQuery by rememberSaveable { mutableStateOf("") }
     var isRefreshing by remember { mutableStateOf(false) }
     var isFastScrolling by remember { mutableStateOf(false) }
+    val displayedSongs = remember(songs, filterOpen, filterQuery) {
+        val q = filterQuery.trim()
+        if (!filterOpen || q.isEmpty()) {
+            songs
+        } else {
+            songs.filter { song ->
+                song.title.contains(q, ignoreCase = true) ||
+                    song.artist.contains(q, ignoreCase = true) ||
+                    song.album.contains(q, ignoreCase = true)
+            }
+        }
+    }
+    val playingIndexInDisplayed = remember(displayedSongs, model.current?.key) {
+        val k = model.current?.key ?: return@remember -1
+        displayedSongs.indexOfFirst { it.key == k }
+    }
     val effectivePadding = if (selectionMode) {
         PaddingValues(
             start = padding.calculateStartPadding(androidx.compose.ui.platform.LocalLayoutDirection.current),
@@ -678,10 +697,12 @@ fun SongsPage(
     val showPermission = !model.hasPermission
     val showEmpty = model.hasPermission && model.songs.isEmpty()
     val showAllSongsHeader = songs.isNotEmpty()
+    val showQuickFilter = filterOpen && showAllSongsHeader
     val headerCount = 1 +
         (if (showRecentAlbums) 1 else 0) +
         (if (showPermission || showEmpty) 1 else 0) +
-        (if (showAllSongsHeader) 1 else 0)
+        (if (showAllSongsHeader) 1 else 0) +
+        (if (showQuickFilter) 1 else 0)
     var firstViewportReady by remember { mutableStateOf(false) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // Use the smallest song cover to cover the viewport across all row styles.
@@ -689,12 +710,12 @@ fun SongsPage(
         val prefetchRows = 6
         val fastScrollingState = rememberUpdatedState(isFastScrolling)
         val prefetchLimit = prefetchRows.coerceAtMost(4) * columns
-        LaunchedEffect(songs, columns, headerCount, viewportRows, context) {
-            if (songs.isEmpty()) return@LaunchedEffect
+        LaunchedEffect(displayedSongs, columns, headerCount, viewportRows, context) {
+            if (displayedSongs.isEmpty()) return@LaunchedEffect
             fun songsInRows(startRow: Int, endRow: Int): List<Song> {
-                val start = ((startRow - headerCount).coerceAtLeast(0) * columns).coerceAtMost(songs.size)
-                val end = ((endRow - headerCount).coerceAtLeast(0) * columns).coerceAtMost(songs.size)
-                return songs.subList(start, end)
+                val start = ((startRow - headerCount).coerceAtLeast(0) * columns).coerceAtMost(displayedSongs.size)
+                val end = ((endRow - headerCount).coerceAtLeast(0) * columns).coerceAtMost(displayedSongs.size)
+                return displayedSongs.subList(start, end)
             }
 
             if (!firstViewportReady) {
@@ -747,10 +768,11 @@ fun SongsPage(
                 downloadedCount = downloadedCount,
                 playlistCount = playlistCount,
                 bookmarkCount = bookmarkCount,
-                playEnabled = songs.isNotEmpty(),
-                onPlayAll = { model.play(songs, 0) },
-                onShufflePlay = { model.play(songs.shuffled(), 0) },
+                playEnabled = displayedSongs.isNotEmpty(),
+                onPlayAll = { model.play(displayedSongs, 0) },
+                onShufflePlay = { model.play(displayedSongs.shuffled(), 0) },
                 onOpenSecondary = onOpenSecondary,
+                onOpenDownloads = { onOpenSecondary(4) },
                 modifier = Modifier.padding(bottom = 14.dp),
             )
         }
@@ -774,15 +796,55 @@ fun SongsPage(
         if (showAllSongsHeader) {
             item("local_all_songs_header", contentType = "local_all_songs_header") {
                 LocalAllSongsHeader(
-                    songCount = songs.size,
+                    songCount = displayedSongs.size,
                     selectionMode = selectionMode,
-                    onShufflePlay = { model.play(songs.shuffled(), 0) },
+                    onShufflePlay = { model.play(displayedSongs.shuffled(), 0) },
+                    currentSort = model.songSort.order,
+                    onSelectSort = { sort -> model.sortSongs(sort) },
+                    filterActive = filterOpen || filterQuery.isNotBlank(),
+                    onToggleFilter = {
+                        if (filterOpen) {
+                            filterOpen = false
+                            filterQuery = ""
+                        } else {
+                            filterOpen = true
+                        }
+                    },
+                    canLocatePlaying = playingIndexInDisplayed >= 0,
+                    onLocatePlaying = {
+                        if (playingIndexInDisplayed >= 0) {
+                            val targetItem = (headerCount + playingIndexInDisplayed / columns).coerceAtLeast(0)
+                            scope.launch { listState.animateScrollToItem(targetItem) }
+                        }
+                    },
                     modifier = Modifier.padding(top = 2.dp, bottom = 6.dp),
                 )
             }
         }
+        if (showQuickFilter) {
+            item("local_quick_filter", contentType = "local_quick_filter") {
+                LocalQuickFilterBar(
+                    query = filterQuery,
+                    onQueryChange = { filterQuery = it },
+                    resultCount = displayedSongs.size,
+                    onClear = { filterQuery = "" },
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+            }
+        }
+        if (showQuickFilter && filterQuery.isNotBlank() && displayedSongs.isEmpty()) {
+            item("local_quick_filter_empty", contentType = "local_quick_filter_empty") {
+                EmptyState(
+                    title = tr("local_filter_empty_title", "没有匹配的歌曲"),
+                    summary = tr("local_filter_empty_summary", "尝试更换关键词，或清除筛选查看全部歌曲"),
+                    action = tr("clear_filter", "清除筛选"),
+                    onAction = { filterQuery = "" },
+                    icon = MiuixIcons.Symbol.Search.toImageVector(),
+                )
+            }
+        }
                 songRows(
-                    tracks = songs,
+                    tracks = displayedSongs,
                     model = model,
                     columns = columns,
                     selectionMode = selectionMode,
@@ -796,7 +858,7 @@ fun SongsPage(
         }
         LocalSongsFastScroller(
             listState = listState,
-            songs = songs,
+            songs = displayedSongs,
             sortOrder = model.songSort.order,
             columns = columns,
             headerCount = headerCount,

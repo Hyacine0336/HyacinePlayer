@@ -386,7 +386,7 @@ internal fun GlassDropdownPopup(
                     spring(dampingRatio = .78f, stiffness = 232f, visibilityThreshold = .0001f),
                 )
             }
-            launch { alpha.animateTo(1f, tween(120)) }
+            launch { alpha.animateTo(1f, tween(120, easing = AuraMotion.EmphasizedDecelerate)) }
         } else if (hostVisible) {
             launch {
                 fraction.animateTo(
@@ -394,7 +394,7 @@ internal fun GlassDropdownPopup(
                     spring(dampingRatio = .78f, stiffness = 400f, visibilityThreshold = .0001f),
                 )
             }
-            alpha.animateTo(0f, tween(320))
+            alpha.animateTo(0f, tween(150, easing = AuraMotion.EmphasizedAccelerate))
             fraction.snapTo(0f)
             hostVisible = false
             currentDismissFinished?.invoke()
@@ -604,11 +604,16 @@ private fun GlassPopupSurface(
                     this.alpha = alpha
                     transformOrigin = surfaceOrigin
                 }
-                .glassMenuSurface(backdrop, shape)
-                .then(touchHighlight.gestureModifier)
-                .then(touchHighlight.modifier),
+                .glassMenuSurface(backdrop, shape),
         ) {
-            content()
+            Box(
+                Modifier
+                    .clip(shape)
+                    .then(touchHighlight.gestureModifier)
+                    .then(touchHighlight.modifier),
+            ) {
+                content()
+            }
         }
     }
 }

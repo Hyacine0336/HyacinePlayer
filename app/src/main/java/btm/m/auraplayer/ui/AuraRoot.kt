@@ -1118,6 +1118,7 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                                             0 -> "albums"
                                             1 -> "artists"
                                             2 -> "localPlaylists"
+                                            4 -> "downloads"
                                             else -> "lyric_bookmarks"
                                         },
                                     )
@@ -1140,14 +1141,17 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                         val visible = remember { MutableTransitionState(false).apply { targetState = true } }
                         if (closingIndex == index) visible.targetState = false
                         val seamlessLyricEntry = stackPage == "lyricShare" && lyricShareTransition.active
+                        val wideLayout = railChrome || isLandscapeMode
+                        val enterInitialScale = if (wideLayout) 0.94f else 0.90f
+                        val slideDivisor = if (wideLayout) 16 else 10
                         AnimatedVisibility(visibleState = visible,
                             enter = if (entry != null || seamlessLyricEntry) EnterTransition.None
-                            else scaleIn(AuraMotion.scalePopSpring(), initialScale = 0.90f) +
-                                slideInHorizontally(AuraMotion.pageSlideSpring()) { it / 10 } +
+                            else scaleIn(AuraMotion.scalePopSpring(), initialScale = enterInitialScale) +
+                                slideInHorizontally(AuraMotion.pageSlideSpring()) { it / slideDivisor } +
                                 fadeIn(tween(190, easing = AuraMotion.EmphasizedDecelerate)),
                             exit = if (entry != null) ExitTransition.None
                             else scaleOut(tween(150, easing = AuraMotion.EmphasizedAccelerate), targetScale = 0.94f) +
-                                slideOutHorizontally(tween(150, easing = AuraMotion.EmphasizedAccelerate)) { exitDirection * it / 10 } +
+                                slideOutHorizontally(tween(150, easing = AuraMotion.EmphasizedAccelerate)) { exitDirection * it / slideDivisor } +
                                 fadeOut(tween(145, easing = AuraMotion.EmphasizedAccelerate)),
                             modifier = Modifier.fillMaxSize()) {
                             // 保持被覆盖页面始终 100% 不透明且铺满全屏，绝不缩小/变透明露出前一级界面；
@@ -1236,7 +1240,7 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                     // 避免为了"让位"去改内容内边距，那会让整页每帧重新布局、反而掉帧。
                     val railEnter = remember { Animatable(0f) }
                     LaunchedEffect(Unit) {
-                        railEnter.animateTo(1f, spring(dampingRatio = .86f, stiffness = 380f, visibilityThreshold = .001f))
+                        railEnter.animateTo(1f, AuraMotion.pageSlideSpring())
                     }
                     Box(
                         Modifier
@@ -1247,7 +1251,7 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                                 // 播放器从迷你胶囊长到全屏，导航在展开前 20% 内淡出，避免压在播放器上面。
                                 val presence = railEnter.value
                                 alpha = (1f - (playerExpansion / .2f).coerceIn(0f, 1f)) * presence
-                                translationX = -14.dp.toPx() * (1f - presence)
+                                translationX = -18.dp.toPx() * (1f - presence)
                             }
                     ) {
                         LeftNavRail(

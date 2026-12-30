@@ -261,6 +261,7 @@ enum class NotificationButtonAction(val prefValue: String) {
 }
 
 internal val KUGOU_HOME_SECTION_IDS = listOf(
+    "my_playlists",
     "daily_radar",
     "today_pick",
     "personal_fm",

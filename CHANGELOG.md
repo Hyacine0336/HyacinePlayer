@@ -2,6 +2,58 @@
 
 All notable changes to **HyacinePlayer** are documented in this file.
 
+## v1.0.2 (2026-12-30)
+
+### 中文
+
+#### 全局选项卡与玻璃弹窗绘制修复
+- 修复全局下拉菜单、材质选择框等圆角浮层背后出现矩形绘制方框的问题：将投影从 Kyant `drawBackdrop` 的矩形离屏层外提为硬件圆角 `materialSurfaceShadow`，并将内部高亮与菜单项内容按圆角裁切。
+- 修复 `Alive` 单表面渲染的阴影方框与材质越界绘制，补齐 `GlassMenuMaterial` 中丢失的 `Modifier` 链路，并收紧下拉弹窗淡入淡出节奏。
+
+#### 平板动效与歌词居中
+- 平板 / 横屏播放页的**当前高亮歌词改为上下居中**，同步平衡上下边缘渐隐（各约 14%），竖屏保持原有排版不变。
+- 调校平板端动效参数：侧边导航滑块与竖排歌词切句改用更跟手的非线性弹簧，为侧栏迷你胶囊和圆形按钮补上按压缩放反馈；非一镜子页与播放器展开在平板大屏上使用更克制舒适的缩放和位移幅度。
+
+#### 酷狗首页新增「我的歌单」
+- 酷狗首页新增**我的歌单**分区（默认置于顶部，支持在首页排序中自由调整或隐藏）：
+  - 登录后突出展示**我喜欢的音乐**大卡片（显示曲目数与红心同步状态，点击支持一镜展开）。
+  - 下方横向展示全部自建歌单与收藏歌单，清晰标注来源与曲目数，平板端支持延伸到悬浮侧栏下方。
+
+#### 本地页面优化
+- 本地曲库概览卡升级为 **2×2 专辑封面拼图**，统计栏补充曲库总时长；有已下载歌曲时展示可点击的「已下载 X 首 ›」胶囊直达下载列表。
+- 「全部歌曲」标题栏新增行内快捷工具：一键**定位当前播放**、展开**本地快速筛选**（按歌名 / 歌手 / 专辑实时过滤）、行内**排序下拉切换**，筛选与排序全程对齐快速索引条与封面预取。
+
+#### 安装包说明
+- 面向 Android 13+（`arm64-v8a`），独立包名 `btm.m.hyacineplayer`。
+- 本安装包由 GitHub Actions 云端**自签名**构建；如从旧版云端自签名包覆盖安装遇到签名冲突，请先卸载旧版再安装。
+
+---
+
+### English
+
+#### Global Dropdown & Glass Surface Box Fix
+- Fixed the rectangular box rendered behind rounded dropdown menus and option popups app-wide by hoisting shadows out of Kyant `drawBackdrop`'s rectangular save-layer into hardware-rounded `materialSurfaceShadow` and clipping touch highlights and menu contents to the rounded shape.
+- Fixed `Alive` single-surface shadow/material clipping, fixed the dropped `Modifier` chain in `GlassMenuMaterial`, and tightened dropdown popup fade-in/out curves.
+
+#### Tablet Motion & Centered Lyrics
+- **Vertically centered active lyrics** on tablet/landscape layouts with balanced top and bottom edge fades (~14% each), keeping portrait layout unchanged.
+- Tuned tablet motion: livelier nonlinear springs for `LeftNavRail` tab indicator and vertical lyric line changes, draw-phase press feedback on rail mini capsule and circle buttons, and calibrated scale/glide amplitudes for wide screens.
+
+#### Kugou Home "My Playlists" Section
+- Added a **My Playlists** section to the Kugou home screen (placed at the top by default and reorderable/hideable in home section settings):
+  - Features a prominent **Liked Songs** hero card when logged in with track count and seamless expansion.
+  - Displays all created and collected playlists in a horizontal strip with clear source labels and track counts (bleeding neatly under the tablet rail).
+
+#### Local Library Optimization
+- Upgraded the Local overview hero card with a **2×2 album artwork collage**, total library duration, and a clickable **Downloaded** count pill jumping straight to the downloads list.
+- Added inline quick actions to the **All Songs** header: **locate currently playing track**, **inline quick filter** (title / artist / album), and an **inline sort dropdown**, keeping fast scroller and thumbnail prefetching aligned.
+
+#### Package & Signing
+- Targets Android 13+ (`arm64-v8a`), package name `btm.m.hyacineplayer`.
+- Built and **self-signed** by GitHub Actions. If you encounter a signature mismatch when upgrading from a previous CI self-signed build, uninstall the old app first and reinstall.
+
+---
+
 ## v1.0.1 (2026-12-30)
 
 ### 中文

@@ -258,16 +258,19 @@ internal fun Modifier.drawAppGlassBackdrop(
             .drawBehind { onDrawSurface?.invoke(this) }
     }
     if (!usesHyperGlass()) {
-        return drawLiquidGlassBackdrop(
-            backdrop = backdrop,
-            shape = shape,
-            effects = effects,
-            highlight = highlight,
-            shadow = shadow,
-            innerShadow = innerShadow,
-            layerBlock = layerBlock,
-            onDrawSurface = onDrawSurface,
-        )
+        val hoistShadow = layerBlock == null && shadow != null
+        val resolvedShadow = if (hoistShadow) shadow.invoke() else null
+        return (if (resolvedShadow != null) materialSurfaceShadow(shape(), resolvedShadow) else this)
+            .drawLiquidGlassBackdrop(
+                backdrop = backdrop,
+                shape = shape,
+                effects = effects,
+                highlight = highlight,
+                shadow = if (hoistShadow) null else shadow,
+                innerShadow = innerShadow,
+                layerBlock = layerBlock,
+                onDrawSurface = onDrawSurface,
+            )
     }
     val outline = shape()
     return this

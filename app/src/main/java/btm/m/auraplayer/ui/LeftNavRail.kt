@@ -5,7 +5,6 @@ import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -384,12 +383,14 @@ private fun RailMiniCapsule(
     val m3Scheme = if (isMaterial) rememberActiveExpressiveScheme() else null
     val shape = RoundedCornerShape(thickness / 2)
     val coverSize = (thickness - 18.dp * scale).coerceAtLeast(16.dp * scale)
+    val interactionSource = remember { MutableInteractionSource() }
 
     Box(
         modifier
             .width(thickness)
             .height(length)
             .then(Modifier.onGloballyPositioned { anchor(it.boundsInWindow()) })
+            .pressScaleInDraw(interactionSource)
             .clip(shape)
             .then(
                 if (m3Scheme != null) {
@@ -406,7 +407,11 @@ private fun RailMiniCapsule(
                     )
                 },
             )
-            .clickable(onClick = onOpenPlayer),
+            .clickable(
+                interactionSource = interactionSource,
+                indication = androidx.compose.foundation.LocalIndication.current,
+                onClick = onOpenPlayer,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Column(
@@ -467,8 +472,8 @@ private fun RailVerticalLyric(model: AuraViewModel, modifier: Modifier, scale: F
         targetState = current,
         modifier = modifier,
         transitionSpec = {
-            (slideInVertically(tween(260)) { it } + fadeIn(tween(200))).togetherWith(
-                slideOutVertically(tween(260)) { -it } + fadeOut(tween(150)),
+            (slideInVertically(AuraMotion.pageSlideSpring()) { it / 2 } + fadeIn(tween(200, easing = AuraMotion.EmphasizedDecelerate))).togetherWith(
+                slideOutVertically(tween(170, easing = AuraMotion.EmphasizedAccelerate)) { -it / 2 } + fadeOut(tween(140, easing = AuraMotion.EmphasizedAccelerate)),
             )
         },
         label = "railLyricLine",
@@ -606,11 +611,14 @@ private fun RailTabStrip(
     var touchY by remember { mutableFloatStateOf(0f) }
     var dragY by remember { mutableFloatStateOf(0f) }
     var pressedIndex by remember { mutableIntStateOf(-1) }
-    val navSpring = spring<Float>(dampingRatio = .9f, stiffness = 460f)
+    val navSpring = spring<Float>(dampingRatio = 0.80f, stiffness = 380f)
     val railScope = rememberCoroutineScope()
     val glowProgress by animateFloatAsState(
         targetValue = if (touching) 1f else 0f,
-        animationSpec = tween(durationMillis = if (touching) 90 else 180),
+        animationSpec = tween(
+            durationMillis = if (touching) 90 else 180,
+            easing = if (touching) AuraMotion.EmphasizedDecelerate else AuraMotion.EmphasizedAccelerate,
+        ),
         label = "railFollowLight",
     )
 
@@ -809,12 +817,13 @@ private fun RailCircleButton(
     val view = LocalView.current
     val isMaterial = LocalAppUiStyle.current == AppUiStyle.MATERIAL || navigationStyle == "material"
     val m3Scheme = if (isMaterial) rememberActiveExpressiveScheme() else null
+    val interactionSource = remember { MutableInteractionSource() }
     Box(
         Modifier
             .size(size)
             .then(modifier)
             .then(if (anchor != null) Modifier.onGloballyPositioned { anchor(it.boundsInWindow()) } else Modifier)
-            .pressScale(1.06f)
+            .pressScaleInDraw(interactionSource)
             .clip(CircleShape)
             .then(
                 if (m3Scheme != null) {
@@ -832,7 +841,7 @@ private fun RailCircleButton(
                 },
             )
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = interactionSource,
                 indication = if (isMaterial) androidx.compose.foundation.LocalIndication.current else null,
             ) {
                 view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
