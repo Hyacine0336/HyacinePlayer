@@ -54,7 +54,17 @@ data class AppFontResolved(
     val source: AppFontSource,
     val progress: Float = 0f,
     val errorMessage: String? = null,
+    val regularFile: File? = null,
+    val isVariable: Boolean = false,
 )
+
+fun adjustedFontWeight(baseWeight: Int, offset: Int): Int =
+    (baseWeight + offset).coerceIn(100, 900)
+
+fun shiftFontWeight(weight: FontWeight?, offset: Int): FontWeight? {
+    if (offset == 0) return weight
+    return FontWeight(adjustedFontWeight((weight ?: FontWeight.Normal).weight, offset))
+}
 
 internal const val MIN_FONT_FILE_BYTES = 32 * 1024L
 private const val NOTO_CJK_SC_TTC_INDEX = 2
@@ -168,7 +178,33 @@ object AppFontManager {
     private val resolvedCache = ConcurrentHashMap<AppFont, AppFontResolved>().apply {
         put(AppFont.SYSTEM, systemDefaultResolved)
     }
+    private val shiftedFontFamilyCache = ConcurrentHashMap<Pair<String, Int>, FontFamily>()
     private val downloadMutexes = ConcurrentHashMap<AppFont, Mutex>()
+
+    fun fontFamilyForWeightOffset(resolved: AppFontResolved, weightOffset: Int): FontFamily? {
+        if (weightOffset == 0) return resolved.fontFamily
+        val file = resolved.regularFile
+        if (!resolved.isVariable || file == null) return resolved.fontFamily
+        val key = file.absolutePath to weightOffset
+        shiftedFontFamilyCache[key]?.let { return it }
+        val built = runCatching {
+            val weights = listOf(100, 200, 300, 400, 500, 600, 700, 800, 900)
+            FontFamily(
+                weights.map { w ->
+                    Font(
+                        file = file,
+                        weight = FontWeight(w),
+                        style = FontStyle.Normal,
+                        variationSettings = FontVariation.Settings(
+                            FontVariation.weight(adjustedFontWeight(w, weightOffset)),
+                        ),
+                    )
+                },
+            )
+        }.getOrNull() ?: return resolved.fontFamily
+        shiftedFontFamilyCache[key] = built
+        return built
+    }
 
     private val httpClient by lazy {
         CloudHttpClient.media.newBuilder()
@@ -221,6 +257,11 @@ object AppFontManager {
             resolved.source == AppFontSource.SYSTEM_FILE ||
             resolved.source == AppFontSource.CACHED_FILE
         ) {
+            if (resolved.source == AppFontSource.CACHED_FILE) {
+                resolved.regularFile?.let { file ->
+                    shiftedFontFamilyCache.keys.removeAll { it.first == file.absolutePath }
+                }
+            }
             resolvedCache[resolved.font] = resolved
         }
         _states.update { it + (resolved.font to resolved) }
@@ -343,6 +384,8 @@ object AppFontManager {
                 typeface = pair.second,
                 source = AppFontSource.SYSTEM_FILE,
                 progress = 1f,
+                regularFile = regularFile,
+                isVariable = candidate.isVariable,
             )
         }
         return null
@@ -371,6 +414,8 @@ object AppFontManager {
             typeface = pair.second,
             source = AppFontSource.CACHED_FILE,
             progress = 1f,
+            regularFile = regularFile,
+            isVariable = isVariable,
         )
     }
 

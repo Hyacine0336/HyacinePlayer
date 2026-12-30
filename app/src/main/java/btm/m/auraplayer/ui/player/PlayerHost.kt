@@ -2976,6 +2976,7 @@ private fun PlayerLyricAndroidView(
 ) {
     val uiScale = model.settings.value.uiScale
     val appTypeface = btm.m.auraplayer.ui.LocalAppTypeface.current
+    val appFontWeightOffset = btm.m.auraplayer.ui.LocalAppFontWeightOffset.current
     key(uiScale) {
         var lyricViewRef by remember { mutableStateOf<PlayerLyricView?>(null) }
         LaunchedEffect(active, lyricsOpen, lyricViewRef) {
@@ -2988,7 +2989,7 @@ private fun PlayerLyricAndroidView(
                 PlayerLyricView(context, uiScale).also { lyricViewRef = it }
             },
             update = {
-                it.setAppTypeface(appTypeface)
+                it.setAppFont(appTypeface, appFontWeightOffset)
                 val lyricTilt = if (appearance.spatialLyrics) {
                     scaleSpatialParallaxTilt(spatialTilt(), appearance.spatialLyricsSensitivity)
                 } else {

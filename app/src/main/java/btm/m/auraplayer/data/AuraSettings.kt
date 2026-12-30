@@ -15,7 +15,47 @@ internal fun normalizeHomeContent(value: String?) = when (value) {
 }
 
 internal val NAVIGATION_OFFSET_DP_RANGE = -64..96
+internal val APP_FONT_WEIGHT_OFFSET_RANGE = -100..200
+internal const val APP_FONT_WEIGHT_OFFSET_STEP = 50
 internal val UI_SCALE_PERCENT_HUNDREDTHS_RANGE = 4_000..20_000
+
+enum class MyShortcutAction(val key: String) {
+    DAILY_RECOMMEND("daily_recommend"),
+    NEW_SONGS("new_songs"),
+    SETTINGS("settings"),
+    PURCHASED("purchased"),
+    HISTORY("history"),
+    CHARTS("charts"),
+    DOWNLOADS("downloads"),
+    LOCAL_PLAYLISTS("local_playlists"),
+    LYRIC_BOOKMARKS("lyric_bookmarks"),
+    LIKED_SONGS("liked_songs"),
+    APPEARANCE("appearance"),
+    CLOUD_SETTINGS("cloud_settings"),
+    DIAGNOSTICS("diagnostics");
+
+    companion object {
+        val DEFAULT_ORDER = listOf(DAILY_RECOMMEND, NEW_SONGS, SETTINGS, PURCHASED, HISTORY)
+        const val MIN_COUNT = 1
+        const val MAX_COUNT = 5
+
+        fun fromKey(raw: String?): MyShortcutAction? = entries.firstOrNull { it.key == raw }
+
+        fun normalize(items: List<MyShortcutAction>): List<MyShortcutAction> {
+            val cleaned = items.distinct().take(MAX_COUNT)
+            return if (cleaned.isEmpty()) DEFAULT_ORDER else cleaned
+        }
+
+        fun parsePref(raw: String?): List<MyShortcutAction> {
+            if (raw.isNullOrBlank()) return DEFAULT_ORDER
+            val parsed = raw.split(',').mapNotNull { fromKey(it.trim()) }
+            return normalize(parsed)
+        }
+
+        fun serializePref(items: List<MyShortcutAction>): String =
+            normalize(items).joinToString(",") { it.key }
+    }
+}
 internal val SEAMLESS_SPEED_RANGE = 0.5f..2.0f
 internal val SEAMLESS_DIM_RANGE = 0f..0.6f
 internal const val DEFAULT_SEAMLESS_DIM = 0.32f
@@ -439,6 +479,8 @@ data class Appearance(
     val uiScalePreset: UiScalePreset = UiScalePreset.PERCENT_105,
     val customUiScalePercentHundredths: Int = DEFAULT_UI_SCALE_PERCENT * 100,
     val appFont: AppFont = AppFont.SYSTEM,
+    val appFontWeightOffset: Int = 0,
+    val myShortcuts: List<MyShortcutAction> = MyShortcutAction.DEFAULT_ORDER,
     val labels: String = "icon_and_text",
     val predictive: Boolean = true,
     val maxBackProgress: Float = .9f,
@@ -617,6 +659,10 @@ class AuraSettings(context: Context) {
             customUiScalePercentHundredths = prefs.getInt("customUiScalePercentHundredths", DEFAULT_UI_SCALE_PERCENT * 100)
                 .coerceIn(UI_SCALE_PERCENT_HUNDREDTHS_RANGE),
             appFont = AppFont.fromPreference(prefs.getString("appFont", null)),
+            appFontWeightOffset = ((prefs.getInt("appFontWeightOffset", 0).coerceIn(APP_FONT_WEIGHT_OFFSET_RANGE) +
+                if (prefs.getInt("appFontWeightOffset", 0) >= 0) 25 else -25) / APP_FONT_WEIGHT_OFFSET_STEP * APP_FONT_WEIGHT_OFFSET_STEP)
+                .coerceIn(APP_FONT_WEIGHT_OFFSET_RANGE),
+            myShortcuts = MyShortcutAction.parsePref(prefs.getString("myShortcuts", null)),
             labels = prefs.getString("labels", "icon_and_text")!!,
             predictive = prefs.getBoolean("predictive", true),
             maxBackProgress = prefs.getFloat("backMaximum", .9f).coerceIn(.1f, 1f),
@@ -733,6 +779,13 @@ class AuraSettings(context: Context) {
             .putString("uiScalePreset", v.uiScalePreset.name)
             .putInt("customUiScalePercentHundredths", v.customUiScalePercentHundredths)
             .putString("appFont", v.appFont.prefValue)
+            .putInt(
+                "appFontWeightOffset",
+                ((v.appFontWeightOffset.coerceIn(APP_FONT_WEIGHT_OFFSET_RANGE) +
+                    if (v.appFontWeightOffset >= 0) 25 else -25) / APP_FONT_WEIGHT_OFFSET_STEP * APP_FONT_WEIGHT_OFFSET_STEP)
+                    .coerceIn(APP_FONT_WEIGHT_OFFSET_RANGE),
+            )
+            .putString("myShortcuts", MyShortcutAction.serializePref(v.myShortcuts))
             .putBoolean("predictive", v.predictive).putFloat("backMaximum", v.maxBackProgress)
             .putBoolean("seamlessAnimationEnabled", v.seamlessAnimationEnabled)
             .putFloat("seamlessSpeed", v.seamlessSpeed).putFloat("seamlessDim", v.seamlessDim)

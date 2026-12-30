@@ -245,6 +245,8 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
     private var builtLyricTheme: LyricTheme = LyricTheme.BLUR
     private var appTypeface: Typeface? = null
     private var builtAppTypeface: Typeface? = null
+    private var appFontWeightOffset: Int = 0
+    private var builtAppFontWeightOffset: Int = 0
     private var tokyoLandmark: TokyoSceneLandmark = TokyoSceneLandmark.CITY_WALK
     private var tokyoBillboardStyle: CityWalkBillboardStyle? = null
     private var themeSpec = lyricThemeSpec(LyricTheme.BLUR)
@@ -402,9 +404,10 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
         invalidate()
     }
 
-    fun setAppTypeface(typeface: Typeface?) {
-        if (appTypeface === typeface) return
+    fun setAppFont(typeface: Typeface?, weightOffset: Int = 0) {
+        if (appTypeface === typeface && appFontWeightOffset == weightOffset) return
         appTypeface = typeface
+        appFontWeightOffset = weightOffset
         timestampPaint.typeface = themedTypeface(themeSpec.subWeight, themeSpec.italicSub)
         staticRowCache.evictAll()
         masks.evictAll()
@@ -412,6 +415,8 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
         rebuild()
         invalidate()
     }
+
+    fun setAppTypeface(typeface: Typeface?) = setAppFont(typeface, appFontWeightOffset)
 
     fun tokyoLandmark(landmark: TokyoSceneLandmark) {
         if (tokyoLandmark == landmark) return
@@ -632,13 +637,19 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
         if (w != oldw || h != oldh) staticRowCache.evictAll()
         if (w != oldw) rebuild()
     }
-    private fun themedTypeface(weight: Int, italic: Boolean, typefaceOverride: Typeface? = appTypeface): Typeface {
+    private fun themedTypeface(
+        weight: Int,
+        italic: Boolean,
+        typefaceOverride: Typeface? = appTypeface,
+        weightOffsetOverride: Int = appFontWeightOffset,
+    ): Typeface {
         val base = if (themeSpec.fontFamilyName == "default") {
             typefaceOverride ?: Typeface.DEFAULT
         } else {
             Typeface.create(themeSpec.fontFamilyName, Typeface.NORMAL)
         }
-        return Typeface.create(base, weight, italic)
+        val resolvedWeight = (weight + weightOffsetOverride).coerceIn(100, 900)
+        return Typeface.create(base, resolvedWeight, italic)
     }
 
     private fun paint(
@@ -647,10 +658,11 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
         italic: Boolean = false,
         spacing: Float = 0f,
         typefaceOverride: Typeface? = appTypeface,
+        weightOffsetOverride: Int = appFontWeightOffset,
     ) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = size * sd
         color = inkArgb
-        typeface = themedTypeface(weight, italic, typefaceOverride)
+        typeface = themedTypeface(weight, italic, typefaceOverride, weightOffsetOverride)
         if (spacing != 0f) letterSpacing = spacing
     }
     private fun layout(text: String, p: TextPaint, width: Int, opposite: Boolean) =
@@ -721,11 +733,13 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
         val activeTheme = lyricTheme
         val activeSpec = themeSpec
         val activeAppTypeface = appTypeface
+        val activeWeightOffset = appFontWeightOffset
         val centerActive = centerActiveLine
         // Retain the layout and appearance when the same content is attached again unchanged.
         if (source === lines && builtWidth == width && builtMode == mode && builtScale == scale &&
             builtBgScale == bgScale && builtLineSpacing == spacing && builtHorizontalInsetDp == insetDp &&
-            builtLyricTheme == activeTheme && builtAppTypeface == activeAppTypeface
+            builtLyricTheme == activeTheme && builtAppTypeface == activeAppTypeface &&
+            builtAppFontWeightOffset == activeWeightOffset
         ) return
         val gen = ++generation
         val targetWidth = width
@@ -739,11 +753,11 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
             val (built, prepared) = withContext(Dispatchers.Default) {
                 val built = lines.map { line ->
                     ensureActive()
-                    val p = paint(30f * scale, activeSpec.mainWeight, activeSpec.italicMain, activeSpec.letterSpacing, activeAppTypeface)
-                    val tp = paint(17f * (if (bgScale > 0f) bgScale else .05f), activeSpec.subWeight, activeSpec.italicSub, activeSpec.letterSpacing * 0.5f, activeAppTypeface)
+                    val p = paint(30f * scale, activeSpec.mainWeight, activeSpec.italicMain, activeSpec.letterSpacing, activeAppTypeface, activeWeightOffset)
+                    val tp = paint(17f * (if (bgScale > 0f) bgScale else .05f), activeSpec.subWeight, activeSpec.italicSub, activeSpec.letterSpacing * 0.5f, activeAppTypeface, activeWeightOffset)
                     val main = layout(line.text, p, textWidth, line.opposite)
                     val under = if (bgScale > 0f) line.under(mode)?.let { layout(it, tp, textWidth, line.opposite) } else null
-                    val bp = paint(17f * scale, activeSpec.subWeight, activeSpec.italicSub, activeSpec.letterSpacing * 0.5f, activeAppTypeface)
+                    val bp = paint(17f * scale, activeSpec.subWeight, activeSpec.italicSub, activeSpec.letterSpacing * 0.5f, activeAppTypeface, activeWeightOffset)
                     val bg = line.bg?.let { layout(it.text, bp, textWidth, line.opposite) }
                     val bgXs = line.bg?.let { b -> FloatArray(b.text.length + 1) { bg!!.getPrimaryHorizontal(it) } } ?: FloatArray(0)
                     val bgGlow = line.bg?.takeIf { it.hasWords() }?.let { LyricGlowMask.build(it, bg, bgXs, TextPaint(bp), 5f * d, LyricWordRenderer.GLOW_MIN_MS) }
@@ -772,7 +786,7 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
             maskBlend.reset(prepared.keys)
             builtWidth = targetWidth; builtMode = mode; builtScale = scale; builtBgScale = bgScale
             builtLineSpacing = spacing; builtHorizontalInsetDp = insetDp; builtLyricTheme = activeTheme
-            builtAppTypeface = activeAppTypeface
+            builtAppTypeface = activeAppTypeface; builtAppFontWeightOffset = activeWeightOffset
             heights = FloatArray(rows.size) { rows[it].height }
             var y = 0f
             base = FloatArray(rows.size) { i -> y.also { y += heights[i] + rowGapPx } }

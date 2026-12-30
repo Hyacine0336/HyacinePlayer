@@ -2,6 +2,24 @@
 
 All notable changes to **HyacinePlayer** are documented in this file.
 
+## v1.0.6.1 (2026-12-30)
+
+### 中文
+
+- **全局字重调整**：设置 → 外观 → 显示与缩放新增「**全局字重**」滑块（`-100` 纤细 到 `+200` 特粗，步进 `50`），支持实时预览，并同步作用于全界面（含 MiuiX / Material 3 / 可变字体）与歌词画布；已接入设置搜索。
+- **「我的」页快捷入口统一动效与自定义**：
+  - 移除快捷入口混用的一镜触发器，全部按钮统一使用一致的按压反馈与柔和微缩放转场。
+  - 新增「**自定义**」入口（支持点击右上角「自定义」或长按任意按钮打开），自由调整顺序（上移/下移）、增删并绑定最多 5 个常用界面（每日推荐、新歌速递、排行榜、我喜欢、已购、历史播放、已下载、本地歌单、歌词收藏、设置、外观、云端、诊断），支持一键恢复默认。
+
+### English
+
+- **Global Font Weight Adjustment**: Added a **Global Font Weight** slider (`-100` to `+200`, step `50`) under Appearance settings with live title/body preview, applied consistently across MiuiX, Material 3, variable fonts, and `PlayerLyricView`; indexed in Settings Search.
+- **Unified & Customizable Shortcuts on My Page**:
+  - Removed the mixed one-mirror trigger from shortcut buttons so every button shares the same tactile press feedback and gentle zoom page transition.
+  - Added a **Customize** sheet (accessible via the card header or long-pressing any shortcut) to reorder, add/remove, and assign up to 5 quick shortcuts across 13 screens, with one-tap reset to defaults.
+
+---
+
 ## v1.0.6 (2026-12-30)
 
 ### 中文

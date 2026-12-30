@@ -762,6 +762,32 @@ internal fun buildSettingsSearchEntries(
         )
         add(
             SettingsSearchEntry(
+                id = "app_font",
+                category = SettingsSearchCategory.APPEARANCE,
+                title = tr("app_font_title", "全局字体"),
+                path = listOf(appearance, tr("appearance_display_and_scale", "显示与缩放")),
+                keywords = listOf(
+                    appearance, "font", "typeface", "typography",
+                    "字体", "MiSans", "HarmonyOS Sans", "Noto Sans", "字重", "粗细",
+                ),
+                target = SettingsSearchTarget.Route("appearance_settings"),
+            ),
+        )
+        add(
+            SettingsSearchEntry(
+                id = "app_font_weight",
+                category = SettingsSearchCategory.APPEARANCE,
+                title = tr("app_font_weight_title", "字体粗细"),
+                path = listOf(appearance, tr("appearance_display_and_scale", "显示与缩放")),
+                keywords = listOf(
+                    appearance, "font", "weight", "bold", "thin",
+                    "字体", "MiSans", "HarmonyOS Sans", "Noto Sans", "字重", "粗细",
+                ),
+                target = SettingsSearchTarget.Route("appearance_settings"),
+            ),
+        )
+        add(
+            SettingsSearchEntry(
                 id = "lyrics_settings",
                 category = SettingsSearchCategory.PLAYBACK,
                 title = lyricsTitle,

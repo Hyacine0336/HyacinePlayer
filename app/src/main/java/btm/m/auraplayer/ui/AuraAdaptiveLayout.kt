@@ -18,10 +18,13 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.Dp
 import btm.m.auraplayer.data.DeviceProfile
+import btm.m.auraplayer.data.adjustedFontWeight
+import top.yukonga.miuix.kmp.theme.TextStyles
 import top.yukonga.miuix.kmp.theme.defaultTextStyles
 
 /**
@@ -135,18 +138,22 @@ internal fun AuraAdaptiveLayout(content: @Composable () -> Unit) {
 }
 
 // Native sp retains the system font scale, including nonlinear accessibility scaling.
-internal fun auraTextStyles(fontFamily: FontFamily? = null) = defaultTextStyles(
-    main = TextStyle(fontSize = 15.sp, fontFamily = fontFamily),
-    paragraph = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, fontFamily = fontFamily),
-    body1 = TextStyle(fontSize = 15.sp, fontFamily = fontFamily),
-    body2 = TextStyle(fontSize = 13.sp, fontFamily = fontFamily),
-    button = TextStyle(fontSize = 15.sp, fontFamily = fontFamily),
-    headline1 = TextStyle(fontSize = 15.sp, fontFamily = fontFamily),
-    headline2 = TextStyle(fontSize = 14.sp, fontFamily = fontFamily),
-    title1 = TextStyle(fontSize = 28.sp, fontFamily = fontFamily),
-    title2 = TextStyle(fontSize = 22.sp, fontFamily = fontFamily),
-    title3 = TextStyle(fontSize = 18.sp, fontFamily = fontFamily),
-    title4 = TextStyle(fontSize = 16.sp, fontFamily = fontFamily),
-    footnote1 = TextStyle(fontSize = 12.sp, fontFamily = fontFamily),
-    footnote2 = TextStyle(fontSize = 10.sp, fontFamily = fontFamily),
-)
+internal fun auraTextStyles(fontFamily: FontFamily? = null, fontWeightOffset: Int = 0): TextStyles {
+    fun shiftedWeight(baseWeight: Int): FontWeight? =
+        if (fontWeightOffset == 0) null else FontWeight(adjustedFontWeight(baseWeight, fontWeightOffset))
+    return defaultTextStyles(
+        main = TextStyle(fontSize = 15.sp, fontFamily = fontFamily, fontWeight = shiftedWeight(400)),
+        paragraph = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, fontFamily = fontFamily, fontWeight = shiftedWeight(400)),
+        body1 = TextStyle(fontSize = 15.sp, fontFamily = fontFamily, fontWeight = shiftedWeight(400)),
+        body2 = TextStyle(fontSize = 13.sp, fontFamily = fontFamily, fontWeight = shiftedWeight(400)),
+        button = TextStyle(fontSize = 15.sp, fontFamily = fontFamily, fontWeight = shiftedWeight(500)),
+        headline1 = TextStyle(fontSize = 15.sp, fontFamily = fontFamily, fontWeight = shiftedWeight(500)),
+        headline2 = TextStyle(fontSize = 14.sp, fontFamily = fontFamily, fontWeight = shiftedWeight(500)),
+        title1 = TextStyle(fontSize = 28.sp, fontFamily = fontFamily, fontWeight = shiftedWeight(600)),
+        title2 = TextStyle(fontSize = 22.sp, fontFamily = fontFamily, fontWeight = shiftedWeight(600)),
+        title3 = TextStyle(fontSize = 18.sp, fontFamily = fontFamily, fontWeight = shiftedWeight(600)),
+        title4 = TextStyle(fontSize = 16.sp, fontFamily = fontFamily, fontWeight = shiftedWeight(600)),
+        footnote1 = TextStyle(fontSize = 12.sp, fontFamily = fontFamily, fontWeight = shiftedWeight(400)),
+        footnote2 = TextStyle(fontSize = 10.sp, fontFamily = fontFamily, fontWeight = shiftedWeight(400)),
+    )
+}

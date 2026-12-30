@@ -45,6 +45,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import btm.m.auraplayer.AuraViewModel
 import btm.m.auraplayer.R
+import btm.m.auraplayer.data.APP_FONT_WEIGHT_OFFSET_RANGE
+import btm.m.auraplayer.data.APP_FONT_WEIGHT_OFFSET_STEP
 import btm.m.auraplayer.data.AppFont
 import btm.m.auraplayer.data.AppFontManager
 import btm.m.auraplayer.data.AppFontSource
@@ -56,6 +58,7 @@ import btm.m.auraplayer.data.SEAMLESS_DIM_RANGE
 import btm.m.auraplayer.data.SEAMLESS_SPEED_RANGE
 import btm.m.auraplayer.data.UI_SCALE_PERCENT_HUNDREDTHS_RANGE
 import btm.m.auraplayer.data.UiScalePreset
+import btm.m.auraplayer.data.adjustedFontWeight
 import btm.m.auraplayer.ui.navigation.NavigationMaterialSettings
 import btm.m.auraplayer.ui.navigation.NavigationStyle
 import top.yukonga.miuix.kmp.basic.Text
@@ -85,7 +88,7 @@ fun AppearanceSettingsPage(
     HandleSettingsHighlightScroll(listState) { targetId ->
         when (targetId) {
             "theme_mode" -> 0
-            "ui_scale", "app_font" -> 1
+            "ui_scale", "app_font", "app_font_weight" -> 1
             "theme", "settings_icon_style" -> 2
             "app_glass_material", "navigation_style", "liquid_glass_version", "navigation_material",
             "bottom_navigation_content", "navigation_labels", "nav_vertical_offset",
@@ -516,18 +519,65 @@ private fun AppFontPreference(model: AuraViewModel) {
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
             )
         }
-        Box(
+        val savedWeightOffset = settings.appFontWeightOffset
+        var draftWeightOffset by remember(savedWeightOffset) { mutableIntStateOf(savedWeightOffset) }
+        val weightSteps = (APP_FONT_WEIGHT_OFFSET_RANGE.last - APP_FONT_WEIGHT_OFFSET_RANGE.first) /
+            APP_FONT_WEIGHT_OFFSET_STEP - 1
+        fun snapWeightOffset(raw: Float): Int =
+            ((raw / APP_FONT_WEIGHT_OFFSET_STEP).roundToInt() * APP_FONT_WEIGHT_OFFSET_STEP)
+                .coerceIn(APP_FONT_WEIGHT_OFFSET_RANGE)
+        fun weightOffsetLabel(offset: Int): String = when (offset) {
+            -100 -> "纤细 (-100)"
+            -50 -> "较细 (-50)"
+            0 -> "标准 (0)"
+            50 -> "适中 (+50)"
+            100 -> "较粗 (+100)"
+            150 -> "粗体 (+150)"
+            200 -> "特粗 (+200)"
+            else -> if (offset > 0) "+$offset" else "$offset"
+        }
+        SettingsHighlightItem("app_font_weight") {
+            EditableSliderPreference(
+                title = tr("app_font_weight_title", "字体粗细"),
+                value = draftWeightOffset.toFloat(),
+                valueText = weightOffsetLabel(draftWeightOffset),
+                valueRange = APP_FONT_WEIGHT_OFFSET_RANGE.first.toFloat()..APP_FONT_WEIGHT_OFFSET_RANGE.last.toFloat(),
+                steps = weightSteps,
+                defaultValue = 0f,
+                onValueChange = { draftWeightOffset = snapWeightOffset(it) },
+                onValueChangeFinished = {
+                    if (draftWeightOffset != savedWeightOffset) {
+                        model.updateSettings { it.copy(appFontWeightOffset = draftWeightOffset) }
+                    }
+                },
+            )
+        }
+        val previewFontFamily = remember(activeState, draftWeightOffset) {
+            activeState?.let { AppFontManager.fontFamilyForWeightOffset(it, draftWeightOffset) }
+        } ?: LocalAppFontFamily.current
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .background(MiuixTheme.colorScheme.surfaceContainer)
                 .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(
-                text = tr("app_font_preview_text", "HyacinePlayer · 声随心动，字如其声 0123456789"),
+                text = tr("app_font_preview_title", "HyacinePlayer · 字重预览"),
+                style = MiuixTheme.textStyles.title4.copy(
+                    fontFamily = previewFontFamily,
+                    fontWeight = FontWeight(adjustedFontWeight(600, draftWeightOffset)),
+                ),
+                color = MiuixTheme.colorScheme.onSurface,
+                maxLines = 1,
+            )
+            Text(
+                text = tr("app_font_preview_text", "声随心动，字如其声 0123456789"),
                 style = MiuixTheme.textStyles.body2.copy(
-                    fontFamily = activeState?.fontFamily ?: LocalAppFontFamily.current,
+                    fontFamily = previewFontFamily,
+                    fontWeight = FontWeight(adjustedFontWeight(400, draftWeightOffset)),
                 ),
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 maxLines = 2,

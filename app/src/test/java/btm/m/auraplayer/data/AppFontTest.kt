@@ -89,4 +89,57 @@ class AppFontTest {
         )
         assertFalse(empty.isUsable)
     }
+
+    @Test
+    fun adjustedFontWeightShiftsAndClampsWithinValidRange() {
+        assertEquals(400, adjustedFontWeight(400, 0))
+        assertEquals(300, adjustedFontWeight(400, -100))
+        assertEquals(600, adjustedFontWeight(400, 200))
+        assertEquals(100, adjustedFontWeight(100, -100))
+        assertEquals(100, adjustedFontWeight(150, -100))
+        assertEquals(900, adjustedFontWeight(800, 200))
+        assertEquals(900, adjustedFontWeight(900, 150))
+    }
+
+    @Test
+    fun myShortcutActionNormalizeParseAndSerializeWorkAsExpected() {
+        assertEquals(MyShortcutAction.DEFAULT_ORDER, MyShortcutAction.normalize(emptyList()))
+        assertEquals(
+            listOf(
+                MyShortcutAction.LIKED_SONGS,
+                MyShortcutAction.HISTORY,
+                MyShortcutAction.CHARTS,
+                MyShortcutAction.DOWNLOADS,
+                MyShortcutAction.SETTINGS,
+            ),
+            MyShortcutAction.normalize(
+                listOf(
+                    MyShortcutAction.LIKED_SONGS,
+                    MyShortcutAction.LIKED_SONGS,
+                    MyShortcutAction.HISTORY,
+                    MyShortcutAction.CHARTS,
+                    MyShortcutAction.DOWNLOADS,
+                    MyShortcutAction.SETTINGS,
+                    MyShortcutAction.APPEARANCE,
+                ),
+            ),
+        )
+
+        assertEquals(MyShortcutAction.DEFAULT_ORDER, MyShortcutAction.parsePref(null))
+        assertEquals(MyShortcutAction.DEFAULT_ORDER, MyShortcutAction.parsePref("   "))
+        assertEquals(MyShortcutAction.DEFAULT_ORDER, MyShortcutAction.parsePref("invalid,unknown"))
+        assertEquals(
+            listOf(MyShortcutAction.LIKED_SONGS, MyShortcutAction.SETTINGS),
+            MyShortcutAction.parsePref(" liked_songs , invalid , settings , liked_songs "),
+        )
+
+        assertEquals(
+            "liked_songs,settings",
+            MyShortcutAction.serializePref(listOf(MyShortcutAction.LIKED_SONGS, MyShortcutAction.SETTINGS, MyShortcutAction.LIKED_SONGS)),
+        )
+        assertEquals(
+            MyShortcutAction.DEFAULT_ORDER.joinToString(",") { it.key },
+            MyShortcutAction.serializePref(emptyList()),
+        )
+    }
 }

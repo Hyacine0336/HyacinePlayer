@@ -6,14 +6,19 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -22,6 +27,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.graphicsLayer
@@ -29,6 +35,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import btm.m.auraplayer.AuraViewModel
@@ -39,22 +46,38 @@ import btm.m.auraplayer.data.ListeningArchiveSnapshot
 import btm.m.auraplayer.data.ListeningProfileAggregator
 import btm.m.auraplayer.data.ListeningSource
 import btm.m.auraplayer.data.ListenTimeSlot
+import btm.m.auraplayer.data.MyShortcutAction
+import btm.m.auraplayer.ui.player.neutralSheetMaterial
+import btm.m.auraplayer.ui.player.sheetForeground
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Add
+import top.yukonga.miuix.kmp.icon.symbol.AiScan
 import top.yukonga.miuix.kmp.icon.symbol.Album1
+import top.yukonga.miuix.kmp.icon.symbol.BookmarkSelected
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
+import top.yukonga.miuix.kmp.icon.symbol.CloudFill
 import top.yukonga.miuix.kmp.icon.symbol.ContactsCircle
+import top.yukonga.miuix.kmp.icon.symbol.Download
+import top.yukonga.miuix.kmp.icon.symbol.ExpandLess
+import top.yukonga.miuix.kmp.icon.symbol.ExpandMore1
+import top.yukonga.miuix.kmp.icon.symbol.FavoritesFill
 import top.yukonga.miuix.kmp.icon.symbol.Music1
 import top.yukonga.miuix.kmp.icon.symbol.Notes
+import top.yukonga.miuix.kmp.icon.symbol.Playlist
 import top.yukonga.miuix.kmp.icon.symbol.Recent
+import top.yukonga.miuix.kmp.icon.symbol.Remove1
 import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.icon.symbol.Sort1
+import top.yukonga.miuix.kmp.icon.symbol.Theme
+import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -62,10 +85,114 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 private const val PROVIDER_KUGOU = "kugou"
 
 private data class MyAction(
+    val type: MyShortcutAction,
     val label: String,
+    val description: String,
     val icon: ImageVector,
     val onClick: () -> Unit,
 )
+
+@Composable
+private fun MyShortcutAction.toMyAction(
+    model: AuraViewModel,
+    open: (String) -> Unit,
+): MyAction = when (this) {
+    MyShortcutAction.DAILY_RECOMMEND -> MyAction(
+        type = this,
+        label = tr("daily_recommend", "每日推荐"),
+        description = "个性化每日歌单",
+        icon = MiuixIcons.Symbol.Music1.toImageVector(),
+        onClick = { model.openKugouDaily() },
+    )
+    MyShortcutAction.NEW_SONGS -> MyAction(
+        type = this,
+        label = tr("new_songs", "新歌速递"),
+        description = "最新发行单曲",
+        icon = MiuixIcons.Symbol.Notes.toImageVector(),
+        onClick = { model.openKugouNew() },
+    )
+    MyShortcutAction.SETTINGS -> MyAction(
+        type = this,
+        label = tr("settings", "设置"),
+        description = "应用偏好与功能",
+        icon = MiuixIcons.Symbol.Settings.toImageVector(),
+        onClick = { open("settings") },
+    )
+    MyShortcutAction.PURCHASED -> MyAction(
+        type = this,
+        label = tr("purchased_music", "已购"),
+        description = "已购单曲与专辑",
+        icon = MiuixIcons.Symbol.Album1.toImageVector(),
+        onClick = { open("kugou_purchased") },
+    )
+    MyShortcutAction.HISTORY -> MyAction(
+        type = this,
+        label = tr("history", "历史播放"),
+        description = "最近听过的曲目",
+        icon = MiuixIcons.Symbol.Recent.toImageVector(),
+        onClick = { model.openRecentPlayed() },
+    )
+    MyShortcutAction.CHARTS -> MyAction(
+        type = this,
+        label = tr("charts", "排行榜"),
+        description = "热门榜单与飙升",
+        icon = MiuixIcons.Symbol.Sort1.toImageVector(),
+        onClick = { open("kugou_charts") },
+    )
+    MyShortcutAction.DOWNLOADS -> MyAction(
+        type = this,
+        label = tr("downloaded_music_short", "已下载"),
+        description = "离线缓存的歌曲",
+        icon = MiuixIcons.Symbol.Download.toImageVector(),
+        onClick = { open("downloads") },
+    )
+    MyShortcutAction.LOCAL_PLAYLISTS -> MyAction(
+        type = this,
+        label = tr("local_playlists", "本地歌单"),
+        description = "管理本地自建歌单",
+        icon = MiuixIcons.Symbol.Playlist.toImageVector(),
+        onClick = { open("localPlaylists") },
+    )
+    MyShortcutAction.LYRIC_BOOKMARKS -> MyAction(
+        type = this,
+        label = tr("lyric_bookmarks_short", "歌词收藏"),
+        description = "收藏的歌词片段",
+        icon = MiuixIcons.Symbol.BookmarkSelected.toImageVector(),
+        onClick = { open("lyric_bookmarks") },
+    )
+    MyShortcutAction.LIKED_SONGS -> MyAction(
+        type = this,
+        label = tr("liked_songs", "我喜欢"),
+        description = "酷狗红心歌单",
+        icon = MiuixIcons.Symbol.FavoritesFill.toImageVector(),
+        onClick = {
+            model.kugouPlaylists.firstOrNull { it.specialType == 5 }
+                ?.let { model.openCloudPlaylist(it) }
+                ?: if (model.kugouLoggedIn) model.openKugouDaily() else open("localPlaylists")
+        },
+    )
+    MyShortcutAction.APPEARANCE -> MyAction(
+        type = this,
+        label = tr("appearance", "外观"),
+        description = "主题、材质与字体",
+        icon = MiuixIcons.Symbol.Theme.toImageVector(),
+        onClick = { open("appearance_settings") },
+    )
+    MyShortcutAction.CLOUD_SETTINGS -> MyAction(
+        type = this,
+        label = tr("cloud", "云端"),
+        description = "账号与云端设置",
+        icon = MiuixIcons.Symbol.CloudFill.toImageVector(),
+        onClick = { open("cloud_settings") },
+    )
+    MyShortcutAction.DIAGNOSTICS -> MyAction(
+        type = this,
+        label = tr("diagnostics_short", "诊断"),
+        description = "性能与日志导出",
+        icon = MiuixIcons.Symbol.AiScan.toImageVector(),
+        onClick = { open("diagnostics") },
+    )
+}
 
 private data class MyProviderState(
     val key: String,
@@ -139,13 +266,9 @@ internal fun MyPage(
     )
     val current = providers.first()
 
-    val actions = listOf(
-        MyAction(tr("daily_recommend", "每日推荐"), MiuixIcons.Symbol.Music1.toImageVector()) { model.openKugouDaily() },
-        MyAction(tr("new_songs", "新歌速递"), MiuixIcons.Symbol.Recent.toImageVector()) { model.openKugouNew() },
-        MyAction(tr("settings", "设置"), MiuixIcons.Symbol.Settings.toImageVector()) { open("settings") },
-        MyAction(tr("purchased_music", "已购"), MiuixIcons.Symbol.Album1.toImageVector()) { open("kugou_purchased") },
-        MyAction(tr("history", "历史播放"), MiuixIcons.Symbol.Recent.toImageVector()) { model.openRecentPlayed() },
-    )
+    val activeShortcuts = MyShortcutAction.normalize(settings.myShortcuts)
+    val actions = activeShortcuts.map { it.toMyAction(model, open) }
+    var showShortcutsSheet by rememberSaveable { mutableStateOf(false) }
 
     val pullToRefreshState = rememberPullToRefreshState()
     var isRefreshing by remember { mutableStateOf(false) }
@@ -204,9 +327,21 @@ internal fun MyPage(
             item("my_account") { AccountCard(current, open) }
             item("my_signin") { KugouSignCard(model, open) }
             item("my_listening_stats") { MyListeningStatsCard(model) }
-            item("my_actions") { ActionRow(actions) }
+            item("my_actions") {
+                MyShortcutsCard(
+                    actions = actions,
+                    onCustomize = { showShortcutsSheet = true },
+                )
+            }
         }
     }
+    MyShortcutsCustomizeSheet(
+        show = showShortcutsSheet,
+        active = activeShortcuts,
+        model = model,
+        open = open,
+        onDismiss = { showShortcutsSheet = false },
+    )
     }
 }
 
@@ -327,17 +462,79 @@ private fun AccountCard(state: MyProviderState, open: (String) -> Unit) {
 }
 
 @Composable
-private fun ActionRow(actions: List<MyAction>) {
+private fun MyShortcutsCard(
+    actions: List<MyAction>,
+    onCustomize: () -> Unit,
+) {
+    val customizeInteraction = remember { MutableInteractionSource() }
+    MyGlassCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 14.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = tr("my_shortcuts_title", "快捷入口"),
+                    modifier = Modifier.weight(1f),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Box(
+                    modifier = Modifier
+                        .pressScale(customizeInteraction, pressedScale = 0.94f)
+                        .clip(CircleShape)
+                        .background(MiuixTheme.colorScheme.surfaceContainerHigh)
+                        .clickable(
+                            interactionSource = customizeInteraction,
+                            indication = null,
+                            onClick = onCustomize,
+                        )
+                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = tr("customize", "自定义"),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            ActionRow(
+                actions = actions,
+                onCustomize = onCustomize,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ActionRow(
+    actions: List<MyAction>,
+    onCustomize: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = modifier,
+        horizontalArrangement = Arrangement.SpaceEvenly,
     ) {
         actions.forEach { action ->
-            val trigger = rememberSeamlessTrigger(cornerRadius = 14.dp)
+            val interaction = remember { MutableInteractionSource() }
             Column(
-                modifier = Modifier.width(60.dp).clip(RoundedCornerShape(14.dp))
-                    .then(trigger?.modifier ?: Modifier)
-                    .clickable { trigger.runClick(action.onClick) },
+                modifier = Modifier
+                    .width(58.dp)
+                    .pressScale(interaction, pressedScale = 0.92f)
+                    .clip(RoundedCornerShape(14.dp))
+                    .combinedClickable(
+                        interactionSource = interaction,
+                        indication = null,
+                        onClick = action.onClick,
+                        onLongClick = onCustomize,
+                    )
+                    .padding(vertical = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(
@@ -364,6 +561,335 @@ private fun ActionRow(actions: List<MyAction>) {
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun MyShortcutsCustomizeSheet(
+    show: Boolean,
+    active: List<MyShortcutAction>,
+    model: AuraViewModel,
+    open: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val backdrop = LocalDialogBackdrop.current
+    val tablet = LocalAuraLayout.current.tablet
+    val foreground = sheetForeground()
+    val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
+    val primary = MiuixTheme.colorScheme.primary
+    val canReset = active != MyShortcutAction.DEFAULT_ORDER
+    val canRemove = active.size > MyShortcutAction.MIN_COUNT
+    val canAdd = active.size < MyShortcutAction.MAX_COUNT
+    val available = MyShortcutAction.entries.filterNot { it in active }
+
+    val applyOrder: (List<MyShortcutAction>) -> Unit = { next ->
+        model.updateSettings { it.copy(myShortcuts = MyShortcutAction.normalize(next)) }
+    }
+
+    val sheetModifier = (if (tablet) Modifier.widthIn(max = 540.dp) else Modifier)
+        .then(Modifier.neutralSheetMaterial(backdrop))
+
+    val groupBg = foreground.copy(alpha = if (dark) 0.06f else 0.045f)
+    val dividerColor = foreground.copy(alpha = if (dark) 0.10f else 0.08f)
+
+    OverlayBottomSheet(
+        show = show,
+        onDismissRequest = onDismiss,
+        modifier = sheetModifier,
+        backgroundColor = Color.Transparent,
+        insideMargin = DpSize(0.dp, 0.dp),
+        dragHandleColor = foreground.copy(alpha = 0.45f),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(top = 4.dp, bottom = 22.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = tr("my_shortcuts_customize_title", "自定义快捷入口"),
+                    modifier = Modifier.weight(1f),
+                    color = foreground,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                val resetInteraction = remember { MutableInteractionSource() }
+                Text(
+                    text = tr("restore_default", "恢复默认"),
+                    color = if (canReset) primary else foreground.copy(alpha = 0.35f),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier
+                        .pressScale(resetInteraction, pressedScale = 0.94f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(
+                            interactionSource = resetInteraction,
+                            indication = null,
+                            enabled = canReset,
+                            onClick = { applyOrder(MyShortcutAction.DEFAULT_ORDER) },
+                        )
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "长按卡片中的任意入口图标也可直接打开",
+                color = foreground.copy(alpha = 0.60f),
+                fontSize = 12.sp,
+            )
+
+            Spacer(Modifier.height(16.dp))
+            Text(
+                text = "已启用（${active.size} / ${MyShortcutAction.MAX_COUNT}）",
+                color = foreground.copy(alpha = 0.72f),
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(groupBg),
+            ) {
+                active.forEachIndexed { index, item ->
+                    val action = item.toMyAction(model, open)
+                    if (index > 0) {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 14.dp),
+                            color = dividerColor,
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(foreground.copy(alpha = if (dark) 0.12f else 0.08f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Image(
+                                imageVector = action.icon,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                                colorFilter = ColorFilter.tint(foreground),
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = action.label,
+                                color = foreground,
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = action.description,
+                                color = foreground.copy(alpha = 0.56f),
+                                fontSize = 11.5.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Spacer(Modifier.width(6.dp))
+                        ShortcutControlIconButton(
+                            icon = MiuixIcons.Symbol.ExpandLess.toImageVector(),
+                            contentDescription = "上移",
+                            enabled = index > 0,
+                            tint = foreground,
+                            onClick = {
+                                val next = active.toMutableList()
+                                next[index] = next[index - 1].also { next[index - 1] = next[index] }
+                                applyOrder(next)
+                            },
+                        )
+                        ShortcutControlIconButton(
+                            icon = MiuixIcons.Symbol.ExpandMore1.toImageVector(),
+                            contentDescription = "下移",
+                            enabled = index < active.lastIndex,
+                            tint = foreground,
+                            onClick = {
+                                val next = active.toMutableList()
+                                next[index] = next[index + 1].also { next[index + 1] = next[index] }
+                                applyOrder(next)
+                            },
+                        )
+                        ShortcutControlIconButton(
+                            icon = MiuixIcons.Symbol.Remove1.toImageVector(),
+                            contentDescription = "移除",
+                            enabled = canRemove,
+                            tint = foreground.copy(alpha = 0.85f),
+                            onClick = {
+                                if (active.size > MyShortcutAction.MIN_COUNT) {
+                                    applyOrder(active.filterNot { it == item })
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+
+            if (available.isNotEmpty()) {
+                Spacer(Modifier.height(18.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "添加更多入口",
+                        modifier = Modifier.weight(1f),
+                        color = foreground.copy(alpha = 0.72f),
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    if (!canAdd) {
+                        Text(
+                            text = "已达上限",
+                            color = foreground.copy(alpha = 0.45f),
+                            fontSize = 11.5.sp,
+                        )
+                    }
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(groupBg),
+                ) {
+                    available.forEachIndexed { index, item ->
+                        val action = item.toMyAction(model, open)
+                        if (index > 0) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 14.dp),
+                                color = dividerColor,
+                            )
+                        }
+                        val addInteraction = remember { MutableInteractionSource() }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(foreground.copy(alpha = if (dark) 0.12f else 0.08f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Image(
+                                    imageVector = action.icon,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                    colorFilter = ColorFilter.tint(foreground.copy(alpha = if (canAdd) 1f else 0.45f)),
+                                )
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = action.label,
+                                    color = foreground.copy(alpha = if (canAdd) 1f else 0.50f),
+                                    fontSize = 14.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = action.description,
+                                    color = foreground.copy(alpha = if (canAdd) 0.56f else 0.35f),
+                                    fontSize = 11.5.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Row(
+                                modifier = Modifier
+                                    .pressScale(addInteraction, pressedScale = 0.92f)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (canAdd) primary.copy(alpha = if (dark) 0.22f else 0.14f)
+                                        else foreground.copy(alpha = 0.06f),
+                                    )
+                                    .clickable(
+                                        interactionSource = addInteraction,
+                                        indication = null,
+                                        enabled = canAdd,
+                                        onClick = {
+                                            if (active.size < MyShortcutAction.MAX_COUNT) {
+                                                applyOrder(active + item)
+                                            }
+                                        },
+                                    )
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            ) {
+                                Image(
+                                    imageVector = MiuixIcons.Symbol.Add.toImageVector(),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(14.dp),
+                                    colorFilter = ColorFilter.tint(
+                                        if (canAdd) primary else foreground.copy(alpha = 0.32f),
+                                    ),
+                                )
+                                Text(
+                                    text = "添加",
+                                    color = if (canAdd) primary else foreground.copy(alpha = 0.32f),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShortcutControlIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    enabled: Boolean,
+    tint: Color,
+    onClick: () -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    Box(
+        modifier = Modifier
+            .size(32.dp)
+            .pressScale(interaction, pressedScale = 0.88f)
+            .clip(CircleShape)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                enabled = enabled,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            modifier = Modifier.size(18.dp),
+            colorFilter = ColorFilter.tint(tint.copy(alpha = if (enabled) 0.88f else 0.24f)),
+        )
     }
 }
 
