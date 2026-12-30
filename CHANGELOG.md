@@ -15,6 +15,9 @@ All notable changes to **HyacinePlayer** are documented in this file.
 - **Coverflow 全屏统一三页切换**：播放页任意区域（除进度条外）左右滑动均可丝滑切换「播放列表 | Coverflow | 歌词」，舞台随手指同步横向位移并轻景深缩放，消除切页时的方形封面穿帮重影。
 - **Coverflow 长按切歌动效**：支持直接点击左右副封面切歌，或**按住封面约 240ms** 进入切歌模式（伴随轻压反馈、触感震动、封面抬起高光描边、副封面展开变清晰及「拖动切歌」轻提示），随后左右拖动即可快速浏览切歌。
 
+#### 稳定性修复
+- 修复偶发打开闪退问题：`AuraViewModel` 初始化时异步监听酷狗登录态在部分设备上早于字段委托初始化执行，导致 `NullPointerException`。
+
 #### 全局设置项精简
 - 清理了主题页重复项、导航栏多余版本/图标样式开关、一镜展开细碎开关、搜索页外观微调与冗余开关、侧边栏圆角模糊滑块、横幅玻璃参数子面板、酷狗本地服务占位项以及 USB 音量条偏移微调项，并同步更新设置搜索索引。
 
@@ -28,6 +31,9 @@ All notable changes to **HyacinePlayer** are documented in this file.
 - **Streamlined cover & player themes**: Kept only **Square** and **Coverflow** cover themes (migrating legacy Tiled/Vinyl to Square), removed **Color**, **Fullscreen**, and **One** player themes (keeping Aurora, Aurora Blur, Blur, and Material, plus removing the Fullscreen-only glass toggle), and cleaned out weather effects, cover switch animations, 3D parallax, lyric background themes, experimental spatial cover/lyrics, and ColorOS lockscreen lyrics options.
 - **Unified full-screen 3-page swipe in Coverflow**: Swiping horizontally anywhere on the player (outside the seekbar) smoothly transitions across Playlist | Coverflow | Lyrics with synchronized stage parallax and depth scaling, eliminating Square-cover ghosting mid-swipe.
 - **Hold-to-scrub Coverflow animation**: Tap adjacent side covers to switch tracks, or **press and hold a cover for ~240ms** to enter scrub mode (tactile press, haptic tick, center card lift & luminous rim, fanned-out sharper side covers, and a subtle drag hint), then drag left/right to scrub songs smoothly.
+
+#### Stability Fix
+- Fixed an intermittent cold-start crash (`NullPointerException` when Kugou session decryption finished before `AuraViewModel` finished initializing its state delegates).
 
 #### Settings Cleanup
 - Removed duplicate theme toggles, unused icon/glass-version switches, minor seamless-animation toggles, search appearance sliders, sidebar geometry/blur sliders, banner glass micro-sliders, the placeholder Kugou local-service row, and USB volume HUD offset sliders; synced Settings Search accordingly.

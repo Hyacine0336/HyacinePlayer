@@ -1604,6 +1604,36 @@ class AuraViewModel(application: Application) : AndroidViewModel(application) {
     }
     private var contentObserverRegistered = false
     private var downloadsListenerRegistered = false
+    private var colorOsLyricsGeneration = 0
+    private var lastColorOsLyricsEnabled: Boolean? = null
+    var kugouSessionState by mutableStateOf(
+        if (app.kugouCookie.isNotBlank()) KugouSessionState.STORED_UNVERIFIED else KugouSessionState.GUEST,
+    ); private set
+    var kugouSessionNotice by mutableStateOf(
+        when (app.kugouSessionLoadResult) {
+            is btm.m.auraplayer.data.KugouSessionLoadResult.Corrupted -> "本地登录凭据已损坏，请重新登录"
+            is btm.m.auraplayer.data.KugouSessionLoadResult.KeyUnavailable -> "安全密钥暂不可用，请重新登录"
+            else -> ""
+        },
+    ); private set
+    var kugouLoggedIn by mutableStateOf(app.kugouCookie.isNotBlank()); private set
+    var kugouNickname by mutableStateOf(app.kugouNickname); private set
+    var kugouQrImage by mutableStateOf(""); private set
+    var kugouQrUrl by mutableStateOf(""); private set
+    var kugouLoginMode by mutableStateOf("kugou"); private set
+    var kugouLoginMessage by mutableStateOf(""); private set
+    var kugouCaptchaSending by mutableStateOf(false); private set
+    var kugouPhoneLogging by mutableStateOf(false); private set
+    var kugouPhoneCountdown by mutableIntStateOf(0); private set
+    var kugouPendingAccounts by mutableStateOf<List<btm.m.auraplayer.data.KugouLoginAccount>>(emptyList()); private set
+    private var kugouPhoneMobile = ""
+    private var kugouPhoneCode = ""
+    private var kugouPhoneCountdownJob: kotlinx.coroutines.Job? = null
+    private var kugouLoginJob: kotlinx.coroutines.Job? = null
+    private var kugouThirdPartySession: org.json.JSONObject? = null
+    private var kugouQrPrefetch: btm.m.auraplayer.data.KugouQrSession? = null
+    private var kugouQrPrefetchJob: Job? = null
+    private val playlistSnapshotCache by lazy { CloudPlaylistSnapshotCache(app) }
     init {
         app.notificationControlsBridge = notificationControlsBridge
         attachControllerFuture(future)
@@ -1614,7 +1644,7 @@ class AuraViewModel(application: Application) : AndroidViewModel(application) {
             downloadsPreferences.registerOnSharedPreferenceChangeListener(downloadsListener)
             downloadsListenerRegistered = true
         }
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.Main) {
             app.kugouSessionReady.collect { ready ->
                 if (!ready) return@collect
                 if (kugouSessionState == KugouSessionState.AUTHENTICATED) return@collect
@@ -2165,8 +2195,7 @@ class AuraViewModel(application: Application) : AndroidViewModel(application) {
             finally { if (lyricKey == song.key) lyricsLoading = false }
         }
     }
-    private var colorOsLyricsGeneration = 0
-    private var lastColorOsLyricsEnabled: Boolean? = null
+    // colorOsLyricsGeneration / lastColorOsLyricsEnabled moved above init {}
 
     private fun publishColorOsLyrics(song: Song) {
         val service = PlaybackService.activeInstance
@@ -2324,36 +2353,8 @@ class AuraViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // ---------------------------------------------------------------
-    // 酷狗概念版账号
+    // 酷狗概念版账号 (state fields declared above init {})
     // ---------------------------------------------------------------
-
-    var kugouSessionState by mutableStateOf(
-        if (app.kugouCookie.isNotBlank()) KugouSessionState.STORED_UNVERIFIED else KugouSessionState.GUEST,
-    ); private set
-    var kugouSessionNotice by mutableStateOf(
-        when (app.kugouSessionLoadResult) {
-            is btm.m.auraplayer.data.KugouSessionLoadResult.Corrupted -> "本地登录凭据已损坏，请重新登录"
-            is btm.m.auraplayer.data.KugouSessionLoadResult.KeyUnavailable -> "安全密钥暂不可用，请重新登录"
-            else -> ""
-        },
-    ); private set
-    var kugouLoggedIn by mutableStateOf(app.kugouCookie.isNotBlank()); private set
-    var kugouNickname by mutableStateOf(app.kugouNickname); private set
-    var kugouQrImage by mutableStateOf(""); private set
-    var kugouQrUrl by mutableStateOf(""); private set
-    var kugouLoginMode by mutableStateOf("kugou"); private set
-    var kugouLoginMessage by mutableStateOf(""); private set
-    var kugouCaptchaSending by mutableStateOf(false); private set
-    var kugouPhoneLogging by mutableStateOf(false); private set
-    var kugouPhoneCountdown by mutableIntStateOf(0); private set
-    var kugouPendingAccounts by mutableStateOf<List<btm.m.auraplayer.data.KugouLoginAccount>>(emptyList()); private set
-    private var kugouPhoneMobile = ""
-    private var kugouPhoneCode = ""
-    private var kugouPhoneCountdownJob: kotlinx.coroutines.Job? = null
-    private var kugouLoginJob: kotlinx.coroutines.Job? = null
-    private var kugouThirdPartySession: org.json.JSONObject? = null
-    private var kugouQrPrefetch: btm.m.auraplayer.data.KugouQrSession? = null
-    private var kugouQrPrefetchJob: Job? = null
 
     /** Fetch the next QR before the user taps login, so the sheet opens on a ready code. */
     fun prewarmKugouQr() {
@@ -2969,8 +2970,6 @@ class AuraViewModel(application: Application) : AndroidViewModel(application) {
         } else {
             "cloud:${playlist.id}"
         }
-
-    private val playlistSnapshotCache by lazy { CloudPlaylistSnapshotCache(app) }
 
     fun openCloudPlaylist(playlist: CloudPlaylist) {
         if (!cloudEnabled || playlist.provider != PROVIDER_KUGOU) return
