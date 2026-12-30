@@ -64,7 +64,6 @@ import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.icon.symbol.SearchDevice
 import top.yukonga.miuix.kmp.icon.symbol.SharedMembers
 import top.yukonga.miuix.kmp.icon.symbol.Sidebar
-import top.yukonga.miuix.kmp.icon.symbol.SoundWave
 import top.yukonga.miuix.kmp.icon.symbol.Theme
 import top.yukonga.miuix.kmp.icon.symbol.Update
 import top.yukonga.miuix.kmp.icon.symbol.WeatherForecastPlay
@@ -256,11 +255,6 @@ fun SettingsPage(
                     summary = tr("audio_entry_summary", "输出设备、USB 独占、淡入淡出和缓存"),
                     startAction = iconSlot(MiuixIcons.Symbol.Audio.toImageVector(), hyperRed),
                 ) { open("audio_settings") }
-                Preference(
-                    title = tr("audio_effects", "音效"),
-                    summary = tr("audio_effects_entry_summary", "均衡器、调音预设和空间音效"),
-                    startAction = iconSlot(MiuixIcons.Symbol.SoundWave.toImageVector(), hyperGreen),
-                ) { open("audio_effects") }
             }
         }
         item {

@@ -12,8 +12,17 @@ internal fun playerCoverInset(width: Dp, coverSize: Dp, outerMargin: Dp): Dp =
  * Compute uniform control column X and width for non-landscape viewports so top rows
  * (title & progress slider) never narrow into a pyramid above wider transport/volume/bottom rows.
  */
-internal fun portraitControlColumnRange(width: Dp, outerMargin: Dp): Pair<Dp, Dp> {
+internal fun portraitControlColumnRange(
+    width: Dp,
+    outerMargin: Dp,
+    tablet: Boolean = false,
+): Pair<Dp, Dp> {
     val safeMargin = outerMargin.coerceAtLeast(0.dp)
+    if (tablet) {
+        val columnWidth = minOf((width - safeMargin * 2).coerceAtLeast(24.dp), 560.dp)
+        val startX = (width - columnWidth) / 2
+        return startX to columnWidth
+    }
     val columnWidth = (width - safeMargin * 2).coerceAtLeast(24.dp)
     return safeMargin to columnWidth
 }
@@ -117,24 +126,26 @@ internal fun computeLandscapePlayerGeometry(
     tabletMetadataHeight: Dp = 48.dp,
     tabletProgressFooterHeight: Dp = 24.dp,
 ): LandscapePlayerGeometry {
-    val edgeMargin = maxOf(18.dp, width * 0.032f)
+    val edgeMargin = if (tablet) maxOf(28.dp, width * 0.042f) else maxOf(18.dp, width * 0.032f)
     val safeLeft = leftInset + edgeMargin
     val safeRight = width - rightInset - edgeMargin
     val safeWidth = (safeRight - safeLeft).coerceAtLeast(220.dp)
-    val paneGap = maxOf(22.dp, safeWidth * 0.045f)
-    val leftPaneWidth = ((safeWidth - paneGap) * 0.43f).coerceAtLeast(120.dp)
+    val paneGap = if (tablet) maxOf(32.dp, safeWidth * 0.052f) else maxOf(22.dp, safeWidth * 0.045f)
+    val leftPaneWidth = ((safeWidth - paneGap) * (if (tablet) 0.44f else 0.43f)).coerceAtLeast(if (tablet) 220.dp else 120.dp)
     val rightPaneX = safeLeft + leftPaneWidth + paneGap
     val rightPaneWidth = (safeRight - rightPaneX).coerceAtLeast(180.dp)
     val usableTop = topInset + 24.dp
     val usableBottom = (height - bottomInset - 8.dp).coerceAtLeast(usableTop + 100.dp)
     val usableHeight = (usableBottom - usableTop).coerceAtLeast(100.dp)
 
-    val heroCoverSize = minOf(leftPaneWidth * 0.88f, usableHeight * 0.84f, 340.dp).coerceAtLeast(84.dp)
+    val heroCoverMax = if (tablet) 420.dp else 340.dp
+    val heroCoverSize = minOf(leftPaneWidth * 0.88f, usableHeight * 0.84f, heroCoverMax).coerceAtLeast(84.dp)
     val heroCoverX = safeLeft + (leftPaneWidth - heroCoverSize) / 2
     val heroCoverY = usableTop + (usableHeight - heroCoverSize) / 2
 
     val baseControlHeight = if (showVolume) 276.dp else 234.dp
-    val controlsScale = (usableHeight.value / baseControlHeight.value).coerceIn(0.76f, 1.04f)
+    val controlsScaleMax = if (tablet) 1.12f else 1.04f
+    val controlsScale = (usableHeight.value / baseControlHeight.value).coerceIn(0.76f, controlsScaleMax)
     val controlStackHeight = minOf(usableHeight, (baseControlHeight * controlsScale).coerceAtLeast(168.dp))
     val controlStackTop = usableTop + (usableHeight - controlStackHeight) / 2
 
@@ -147,7 +158,7 @@ internal fun computeLandscapePlayerGeometry(
         tabletCoverBand,
         leftPaneWidth * .62f,
         leftPaneWidth - (CoverThemeHeaderTouchHeight + 16.dp) * 2,
-        300.dp,
+        380.dp,
     )
     val tabletControls = if (tablet && tabletCoverSize >= 96.dp) {
         TabletLandscapeControls(tabletControlsTop, tabletProgressFooterHeight)

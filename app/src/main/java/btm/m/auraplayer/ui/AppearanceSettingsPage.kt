@@ -3,6 +3,7 @@ package btm.m.auraplayer.ui
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -22,16 +23,20 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
@@ -40,6 +45,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import btm.m.auraplayer.AuraViewModel
 import btm.m.auraplayer.R
+import btm.m.auraplayer.data.AppFont
+import btm.m.auraplayer.data.AppFontManager
+import btm.m.auraplayer.data.AppFontSource
 import btm.m.auraplayer.data.AppGlassMaterial
 import btm.m.auraplayer.data.DEFAULT_SEAMLESS_DIM
 import btm.m.auraplayer.data.DEFAULT_UI_SCALE_PERCENT
@@ -52,6 +60,9 @@ import btm.m.auraplayer.ui.navigation.NavigationMaterialSettings
 import btm.m.auraplayer.ui.navigation.NavigationStyle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -74,7 +85,7 @@ fun AppearanceSettingsPage(
     HandleSettingsHighlightScroll(listState) { targetId ->
         when (targetId) {
             "theme_mode" -> 0
-            "ui_scale" -> 1
+            "ui_scale", "app_font" -> 1
             "theme", "settings_icon_style" -> 2
             "app_glass_material", "navigation_style", "liquid_glass_version", "navigation_material",
             "bottom_navigation_content", "navigation_labels", "nav_vertical_offset",
@@ -136,6 +147,7 @@ fun AppearanceSettingsPage(
         item(key = "appearance_ui_scale") {
             Group(tr("ui_scale_group", "显示与缩放")) {
                 SettingsHighlightItem("ui_scale") { UiScalePreference(model) }
+                SettingsHighlightItem("app_font") { AppFontPreference(model) }
             }
         }
         item(key = "appearance_theme") {
@@ -415,6 +427,110 @@ private fun UiScalePreference(model: AuraViewModel) {
                         model.updateSettings { it.copy(customUiScalePercentHundredths = draftPercent) }
                     }
                 },
+            )
+        }
+    }
+}
+
+@Composable
+private fun AppFontPreference(model: AuraViewModel) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val settings = model.settings.value
+    val fontStates by AppFontManager.states.collectAsState()
+    val fonts = AppFont.entries
+    val selectedIndex = fonts.indexOf(settings.appFont).coerceAtLeast(0)
+
+    LaunchedEffect(context) {
+        withContext(Dispatchers.IO) {
+            fonts.forEach { font -> AppFontManager.resolveImmediate(context, font) }
+        }
+    }
+
+    fun statusBadge(font: AppFont): String {
+        if (font == AppFont.SYSTEM) return ""
+        val state = fontStates[font]
+        return when (state?.source) {
+            AppFontSource.SYSTEM_FILE -> tr("font_status_system_file", "系统内置")
+            AppFontSource.CACHED_FILE -> tr("font_status_cached", "已就绪")
+            AppFontSource.DOWNLOADING -> {
+                val pct = (state.progress * 100f).roundToInt().coerceIn(0, 100)
+                tr("font_status_downloading", "下载中 $pct%")
+            }
+            AppFontSource.ERROR -> tr("font_status_error", "下载失败")
+            AppFontSource.NOT_DOWNLOADED, null -> tr("font_status_download", "点击下载")
+            AppFontSource.SYSTEM_DEFAULT -> ""
+        }
+    }
+
+    val activeState = fontStates[settings.appFont]
+    val pendingDownload = fontStates.values.firstOrNull { it.source == AppFontSource.DOWNLOADING }
+    val activeError = fontStates[settings.appFont]?.takeIf { it.source == AppFontSource.ERROR }
+        ?: fontStates.values.firstOrNull { it.source == AppFontSource.ERROR }
+
+    Column {
+        GlassDropdownPreference(
+            title = tr("app_font_title", "全局字体"),
+            items = fonts.map { font ->
+                val badge = statusBadge(font)
+                if (badge.isEmpty()) font.displayName else "${font.displayName}（$badge）"
+            },
+            selectedIndex = selectedIndex,
+            showValueOnEnd = true,
+            backdrop = LocalToolbarBackdrop.current,
+        ) { index ->
+            val chosen = fonts[index]
+            if (chosen == AppFont.SYSTEM) {
+                model.updateSettings { it.copy(appFont = chosen) }
+                return@GlassDropdownPreference
+            }
+            val current = fontStates[chosen]
+            if (current?.source == AppFontSource.SYSTEM_FILE || current?.source == AppFontSource.CACHED_FILE) {
+                model.updateSettings { it.copy(appFont = chosen) }
+                return@GlassDropdownPreference
+            }
+            scope.launch {
+                val resolved = AppFontManager.ensureAvailable(context, chosen)
+                if (resolved.source == AppFontSource.SYSTEM_FILE || resolved.source == AppFontSource.CACHED_FILE) {
+                    model.updateSettings { it.copy(appFont = chosen) }
+                }
+            }
+        }
+        val statusText = when {
+            pendingDownload != null -> {
+                val pct = (pendingDownload.progress * 100f).roundToInt().coerceIn(0, 100)
+                "${pendingDownload.font.displayName} 正在下载 $pct%，完成后自动切换"
+            }
+            activeError != null -> "${activeError.font.displayName}：${activeError.errorMessage ?: "下载失败，请重试"}"
+            else -> null
+        }
+        if (statusText != null) {
+            Text(
+                text = statusText,
+                style = MiuixTheme.textStyles.footnote1,
+                color = if (activeError != null && pendingDownload == null) {
+                    MiuixTheme.colorScheme.error
+                } else {
+                    MiuixTheme.colorScheme.primary
+                },
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(MiuixTheme.colorScheme.surfaceContainer)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+        ) {
+            Text(
+                text = tr("app_font_preview_text", "HyacinePlayer · 声随心动，字如其声 0123456789"),
+                style = MiuixTheme.textStyles.body2.copy(
+                    fontFamily = activeState?.fontFamily ?: LocalAppFontFamily.current,
+                ),
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                maxLines = 2,
             )
         }
     }

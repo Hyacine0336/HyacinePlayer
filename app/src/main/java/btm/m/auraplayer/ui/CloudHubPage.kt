@@ -1086,17 +1086,25 @@ private fun CloudLibraryTabsCard(
 
     SeamlessCard(modifier.fillMaxWidth(), cornerRadius = 22.5.dp, insideMargin = PaddingValues(0.dp)) {
         Column(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp)) {
-            val pillColors = rememberCloudNeutralPillColors(dynamicColorEnabled)
-            GlassScrollableTabRow(
-                tabs = tabs,
-                selectedIndex = pagerState.currentPage,
-                onSelect = { index -> scope.launch { pagerState.animateScrollToPage(index) } },
-                backdrop = null,
-                modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                height = GlassTabRowDefaults.NeutralHeight,
-                colors = pillColors,
-            )
+            if (LocalAuraLayout.current.tablet || tabs.size <= 4) {
+                SoftGlassHeaderTabs(
+                    tabs = tabs,
+                    selected = pagerState.currentPage,
+                    pillInset = 16.dp,
+                ) { index -> scope.launch { pagerState.animateScrollToPage(index) } }
+            } else {
+                val pillColors = rememberCloudNeutralPillColors(dynamicColorEnabled)
+                GlassScrollableTabRow(
+                    tabs = tabs,
+                    selectedIndex = pagerState.currentPage,
+                    onSelect = { index -> scope.launch { pagerState.animateScrollToPage(index) } },
+                    backdrop = null,
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    height = GlassTabRowDefaults.NeutralHeight,
+                    colors = pillColors,
+                )
+            }
             Spacer(Modifier.height(6.dp))
             HorizontalPager(
                 state = pagerState,
@@ -1617,7 +1625,8 @@ internal fun SearchFilters(model: AuraViewModel, navigationStyle: String, enable
     val scope = if (model.searchCloud) SearchContentScope.CLOUD else SearchContentScope.LOCAL
     val types = searchConfig.categories(scope, settings.cloudSearchSource)
     val material = rememberModuleNavigationMaterial(navigationStyle)
-    val inline = forceInline || LocalAuraLayout.current.let { it.tablet && it.landscape }
+    val layout = LocalAuraLayout.current
+    val inline = forceInline || (layout.tablet && layout.landscape)
     val scopeTabs: @Composable () -> Unit = {
         SoftGlassHeaderTabs(
             listOf(tr("local", "本地"), tr("cloud", "云端")),
@@ -1632,7 +1641,7 @@ internal fun SearchFilters(model: AuraViewModel, navigationStyle: String, enable
             types.map { searchCategoryLabel(it) },
             types.indexOf(model.searchCategory).coerceAtLeast(0),
             widthScale = 1f,
-            scrollable = true,
+            scrollable = !layout.tablet,
             navigationStyle = navigationStyle,
             material = material,
             forceSoft = true,
@@ -1668,7 +1677,7 @@ internal fun SearchFilters(model: AuraViewModel, navigationStyle: String, enable
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            if (showScopeTabs) Box(Modifier.width(132.dp)) { scopeTabsFull() }
+            if (showScopeTabs) Box(if (showCategoryTabs) Modifier.width(132.dp) else Modifier.fillMaxWidth()) { scopeTabsFull() }
             if (showCategoryTabs) Box(Modifier.weight(1f)) { categoryTabsFull() }
         }
     } else {

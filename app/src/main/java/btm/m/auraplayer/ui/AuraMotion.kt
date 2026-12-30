@@ -60,16 +60,16 @@ internal object AuraMotion {
     const val SnappyStiffness = 440f
     const val SheetDamping = 0.78f
     const val SheetStiffness = 420f
-    const val TabSlideDamping = 0.84f
-    const val TabSlideStiffness = 390f
-    const val PageSlideDamping = 0.84f
-    const val PageSlideStiffness = 380f
-    const val ScalePopDamping = 0.74f
-    const val ScalePopStiffness = 360f
+    const val TabSlideDamping = 0.86f
+    const val TabSlideStiffness = 440f
+    const val PageSlideDamping = 0.86f
+    const val PageSlideStiffness = 420f
+    const val ScalePopDamping = 0.76f
+    const val ScalePopStiffness = 400f
     const val PressDamping = 0.74f
     const val PressStiffness = 520f
-    const val QuickFadeMs = 220
-    const val QuickFadeOutMs = 150
+    const val QuickFadeMs = 190
+    const val QuickFadeOutMs = 135
 
     /** 一镜展开/收起/预测返回弹簧规格（借鉴 upstream-alives）。 */
     const val SeamlessVisibilityThreshold = 0.0005f

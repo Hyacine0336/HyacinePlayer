@@ -167,6 +167,52 @@ internal class LyricTapSeekGuard {
     }
 }
 
+internal fun enforceNonOverlappingRowY(
+    ys: FloatArray,
+    heights: FloatArray,
+    scales: FloatArray,
+    firstVisible: Int,
+    lastVisible: Int,
+    focusIndex: Int,
+    minGapPx: Float,
+) {
+    val maxIndex = min(ys.lastIndex, heights.lastIndex)
+    if (maxIndex < 0) return
+    val first = firstVisible.coerceIn(0, maxIndex)
+    val last = lastVisible.coerceIn(0, maxIndex)
+    if (first >= last) return
+    val anchor = focusIndex.coerceIn(first, last)
+    val gap = max(0f, minGapPx)
+
+    fun rowScale(index: Int): Float =
+        if (index in scales.indices && scales[index].isFinite() && scales[index] > 0f) scales[index] else 1f
+
+    fun visualTop(index: Int): Float {
+        val s = rowScale(index)
+        return ys[index] + heights[index] * (1f - s) * 0.5f
+    }
+
+    fun visualBottom(index: Int): Float {
+        val s = rowScale(index)
+        return ys[index] + heights[index] * (1f + s) * 0.5f
+    }
+
+    for (i in anchor - 1 downTo first) {
+        val maxBottom = visualTop(i + 1) - gap
+        val bottom = visualBottom(i)
+        if (bottom > maxBottom) {
+            ys[i] -= bottom - maxBottom
+        }
+    }
+    for (i in anchor + 1..last) {
+        val minTop = visualBottom(i - 1) + gap
+        val top = visualTop(i)
+        if (top < minTop) {
+            ys[i] += minTop - top
+        }
+    }
+}
+
 private const val BROWSE_IDLE_RETURN_MS = 3_000L
 private const val BROWSE_RUBBER_BAND_DP = 56f
 private const val WHEEL_SMOOTH_TAU_SEC = 0.075f
@@ -197,6 +243,8 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
     private var builtHorizontalInsetDp = -1f
     private var lyricTheme: LyricTheme = LyricTheme.BLUR
     private var builtLyricTheme: LyricTheme = LyricTheme.BLUR
+    private var appTypeface: Typeface? = null
+    private var builtAppTypeface: Typeface? = null
     private var tokyoLandmark: TokyoSceneLandmark = TokyoSceneLandmark.CITY_WALK
     private var tokyoBillboardStyle: CityWalkBillboardStyle? = null
     private var themeSpec = lyricThemeSpec(LyricTheme.BLUR)
@@ -239,7 +287,12 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
     private val rowBitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private var focus = -1
     private var springK = 170f
-    private var lastFrame = 0L
+    private var lastFrameNanos = 0L
+    private var frameYs = FloatArray(0)
+    private var frameScales = FloatArray(0)
+    private var frameOffscreen = BooleanArray(0)
+    private var frameFocused = BooleanArray(0)
+    private var frameDistance = IntArray(0)
     private var playhead = 0L
     private var sampledAt = 0L
     private var playing = false
@@ -259,11 +312,6 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
     private var browseAlpha = 0f
     private var browseSelected = -1
     private val browsePaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val edgeMaskPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private var edgeTopShader: LinearGradient? = null
-    private var edgeBottomShader: LinearGradient? = null
-    private var edgeMaskHeight = 0f
-    private var edgeMaskFeather = 0f
     private var frameSubscription: PlayerFrameDriver.Subscription? = null
     private var frameSubscriptionFps = 0
     private var windowVisible = true
@@ -285,11 +333,22 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
         set(value) {
             if (field != value) {
                 field = value
-                edgeTopShader = null
-                edgeBottomShader = null
                 invalidate()
             }
         }
+
+    init {
+        isVerticalFadingEdgeEnabled = true
+    }
+
+    override fun getTopFadingEdgeStrength(): Float = 1f
+
+    override fun getBottomFadingEdgeStrength(): Float = 1f
+
+    override fun getVerticalFadingEdgeLength(): Int =
+        (if (centerActiveLine) height * 0.14f else min(26f * d, height * 0.24f)).toInt().coerceAtLeast(0)
+
+    override fun isPaddingOffsetRequired(): Boolean = false
 
     private fun activeAnchorY(activeIndex: Int = focus): Float {
         if (!centerActiveLine) return height * .15f
@@ -344,6 +403,17 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
         timestampPaint.typeface = themedTypeface(themeSpec.subWeight, themeSpec.italicSub)
         masks.evictAll()
         staticRowCache.evictAll()
+        rebuild()
+        invalidate()
+    }
+
+    fun setAppTypeface(typeface: Typeface?) {
+        if (appTypeface === typeface) return
+        appTypeface = typeface
+        timestampPaint.typeface = themedTypeface(themeSpec.subWeight, themeSpec.italicSub)
+        staticRowCache.evictAll()
+        masks.evictAll()
+        pending.clear()
         rebuild()
         invalidate()
     }
@@ -405,6 +475,7 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
         cancelPendingSeek()
         longPressHandler.removeCallbacks(longPressAction)
         keepScreenOn = false
+        lastFrameNanos = 0L
         resetBrowseState()
         scope?.cancel()
         scope = null
@@ -457,8 +528,7 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
         val desiredFps = when {
             lowPowerMode -> PLAYER_FRAME_30_FPS
             frameRateCap > 0 -> frameRateCap
-            dragging || scrollingAnimating || wheelSmoothing -> PLAYER_FRAME_120_FPS
-            else -> PLAYER_FRAME_60_FPS
+            else -> PLAYER_FRAME_120_FPS
         }
         if (frameSubscription != null && frameSubscriptionFps == desiredFps) return
         frameSubscription?.cancel()
@@ -567,9 +637,9 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
         if (w != oldw || h != oldh) staticRowCache.evictAll()
         if (w != oldw) rebuild()
     }
-    private fun themedTypeface(weight: Int, italic: Boolean): Typeface {
+    private fun themedTypeface(weight: Int, italic: Boolean, typefaceOverride: Typeface? = appTypeface): Typeface {
         val base = if (themeSpec.fontFamilyName == "default") {
-            Typeface.DEFAULT
+            typefaceOverride ?: Typeface.DEFAULT
         } else {
             Typeface.create(themeSpec.fontFamilyName, Typeface.NORMAL)
         }
@@ -581,16 +651,39 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
         weight: Int,
         italic: Boolean = false,
         spacing: Float = 0f,
+        typefaceOverride: Typeface? = appTypeface,
     ) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = size * sd
         color = inkArgb
-        typeface = themedTypeface(weight, italic)
+        typeface = themedTypeface(weight, italic, typefaceOverride)
         if (spacing != 0f) letterSpacing = spacing
     }
     private fun layout(text: String, p: TextPaint, width: Int, opposite: Boolean) =
         StaticLayout.Builder.obtain(text, 0, text.length, p, width)
             .setIncludePad(false).setAlignment(if (opposite) Layout.Alignment.ALIGN_OPPOSITE else Layout.Alignment.ALIGN_NORMAL)
             .setBreakStrategy(LineBreaker.BREAK_STRATEGY_BALANCED).build()
+
+    private fun layoutOverlapsRect(
+        textLayout: StaticLayout,
+        rowLeft: Float,
+        rowY: Float,
+        verticalOffset: Float,
+        stampLeft: Float,
+        stampRight: Float,
+        stampTop: Float,
+        stampBottom: Float,
+    ): Boolean {
+        for (line in 0 until textLayout.lineCount) {
+            val textLeft = rowLeft + textLayout.getLineLeft(line)
+            val textRight = rowLeft + textLayout.getLineRight(line)
+            val textTop = rowY + verticalOffset + textLayout.getLineTop(line)
+            val textBottom = rowY + verticalOffset + textLayout.getLineBottom(line)
+            if (stampLeft < textRight && stampRight > textLeft &&
+                stampTop < textBottom && stampBottom > textTop
+            ) return true
+        }
+        return false
+    }
 
     private fun timestampOverlapsLyrics(
         stampLeft: Float,
@@ -601,21 +694,23 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
         val rowLeft = horizontalInsetDp * d
         for ((index, row) in rows.withIndex()) {
             val rowY = activeAnchorY() + singing.position(index, base) - scroll[index] + manual
-            val layouts = listOfNotNull(
-                row.main to 0f,
-                row.bg?.let { it to (row.main.height + 3f * d) },
-                row.below?.let { it to (row.main.height + (row.bg?.height?.plus(3f * d) ?: 0f) + 5f * d) },
-            )
-            for ((textLayout, verticalOffset) in layouts) {
-                for (line in 0 until textLayout.lineCount) {
-                    val textLeft = rowLeft + textLayout.getLineLeft(line)
-                    val textRight = rowLeft + textLayout.getLineRight(line)
-                    val textTop = rowY + verticalOffset + textLayout.getLineTop(line)
-                    val textBottom = rowY + verticalOffset + textLayout.getLineBottom(line)
-                    if (stampLeft < textRight && stampRight > textLeft &&
-                        stampTop < textBottom && stampBottom > textTop
-                    ) return true
-                }
+            if (layoutOverlapsRect(row.main, rowLeft, rowY, 0f, stampLeft, stampRight, stampTop, stampBottom)) {
+                return true
+            }
+            val bg = row.bg
+            if (bg != null && layoutOverlapsRect(
+                    bg, rowLeft, rowY, row.main.height + 3f * d, stampLeft, stampRight, stampTop, stampBottom,
+                )
+            ) {
+                return true
+            }
+            val under = row.below
+            if (under != null && layoutOverlapsRect(
+                    under, rowLeft, rowY, row.main.height + (bg?.height?.plus(3f * d) ?: 0f) + 5f * d,
+                    stampLeft, stampRight, stampTop, stampBottom,
+                )
+            ) {
+                return true
             }
         }
         return false
@@ -630,11 +725,12 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
         val spacing = lineSpacingScale; val insetDp = horizontalInsetDp
         val activeTheme = lyricTheme
         val activeSpec = themeSpec
+        val activeAppTypeface = appTypeface
         val centerActive = centerActiveLine
         // Retain the layout and appearance when the same content is attached again unchanged.
         if (source === lines && builtWidth == width && builtMode == mode && builtScale == scale &&
             builtBgScale == bgScale && builtLineSpacing == spacing && builtHorizontalInsetDp == insetDp &&
-            builtLyricTheme == activeTheme
+            builtLyricTheme == activeTheme && builtAppTypeface == activeAppTypeface
         ) return
         val gen = ++generation
         val targetWidth = width
@@ -648,11 +744,11 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
             val (built, prepared) = withContext(Dispatchers.Default) {
                 val built = lines.map { line ->
                     ensureActive()
-                    val p = paint(30f * scale, activeSpec.mainWeight, activeSpec.italicMain, activeSpec.letterSpacing)
-                    val tp = paint(17f * (if (bgScale > 0f) bgScale else .05f), activeSpec.subWeight, activeSpec.italicSub, activeSpec.letterSpacing * 0.5f)
+                    val p = paint(30f * scale, activeSpec.mainWeight, activeSpec.italicMain, activeSpec.letterSpacing, activeAppTypeface)
+                    val tp = paint(17f * (if (bgScale > 0f) bgScale else .05f), activeSpec.subWeight, activeSpec.italicSub, activeSpec.letterSpacing * 0.5f, activeAppTypeface)
                     val main = layout(line.text, p, textWidth, line.opposite)
                     val under = if (bgScale > 0f) line.under(mode)?.let { layout(it, tp, textWidth, line.opposite) } else null
-                    val bp = paint(17f * scale, activeSpec.subWeight, activeSpec.italicSub, activeSpec.letterSpacing * 0.5f)
+                    val bp = paint(17f * scale, activeSpec.subWeight, activeSpec.italicSub, activeSpec.letterSpacing * 0.5f, activeAppTypeface)
                     val bg = line.bg?.let { layout(it.text, bp, textWidth, line.opposite) }
                     val bgXs = line.bg?.let { b -> FloatArray(b.text.length + 1) { bg!!.getPrimaryHorizontal(it) } } ?: FloatArray(0)
                     val bgGlow = line.bg?.takeIf { it.hasWords() }?.let { LyricGlowMask.build(it, bg, bgXs, TextPaint(bp), 5f * d, LyricWordRenderer.GLOW_MIN_MS) }
@@ -681,12 +777,15 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
             maskBlend.reset(prepared.keys)
             builtWidth = targetWidth; builtMode = mode; builtScale = scale; builtBgScale = bgScale
             builtLineSpacing = spacing; builtHorizontalInsetDp = insetDp; builtLyricTheme = activeTheme
+            builtAppTypeface = activeAppTypeface
             heights = FloatArray(rows.size) { rows[it].height }
             var y = 0f
             base = FloatArray(rows.size) { i -> y.also { y += heights[i] + rowGapPx } }
             scroll = FloatArray(rows.size); aim = scroll.clone(); next = scroll.clone(); velocity = scroll.clone()
             emphasis = scroll.clone(); lit = scroll.clone(); blurs = scroll.clone(); scales = FloatArray(rows.size) { .97f }
-            aimAt = LongArray(rows.size); singing.reset(); transition.reset(base); focus = -1; lastFrame = 0; primeAppearance = true
+            frameYs = FloatArray(rows.size); frameScales = FloatArray(rows.size) { 1f }
+            frameOffscreen = BooleanArray(rows.size); frameFocused = BooleanArray(rows.size); frameDistance = IntArray(rows.size)
+            aimAt = LongArray(rows.size); singing.reset(); transition.reset(base); focus = -1; lastFrameNanos = 0L; primeAppearance = true
             resetBrowseState()
             browseExitNeedsSync = false; browseAlpha = 0f; browseSelected = -1; invalidate()
         }
@@ -703,13 +802,10 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
             return
         }
         if (width <= 0 || height <= 0) return
-        // HyperChanger's lock-screen renderer fades the lyric band at its two edges after the
-        // per-line rendering pass. Keep this as a Canvas mask: sampling the rendered text through
-        // a second Compose backdrop layer magnifies and brightens glyphs on Android 15/16.
-        val lyricLayer = canvas.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), null)
         val now = SystemClock.uptimeMillis()
-        val dt = if (lastFrame == 0L) 1f / 60f else ((now - lastFrame) / 1000f).coerceIn(0f, .05f)
-        lastFrame = now
+        val nowNanos = System.nanoTime()
+        val dt = if (lastFrameNanos == 0L) 1f / 120f else ((nowNanos - lastFrameNanos) / 1_000_000_000.0).toFloat().coerceIn(0.001f, 0.05f)
+        lastFrameNanos = nowNanos
         // 列表手感：先推进惯性/越界回弹/滚轮平滑与空闲回位计时。
         stepScrollAnimation(now)
         stepWheelSmoothing(dt)
@@ -722,6 +818,7 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
         val index = source.indexOfLast { it.start <= ms }.coerceAtLeast(0)
         val previousCount = singing.count
         val browsingNow = browsing
+        val rowGapPx = 22f * d * lineSpacingScale
         val groupChanged: Boolean
         if (browsingNow && focus >= 0) {
             // 浏览时冻结焦点与自动跟随：沿用上一帧布局，手指下的内容不会随切句漂移。
@@ -729,7 +826,7 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
         } else {
             groupChanged = singing.update(source, ms, LyricFocus.DEFAULT_LIMIT, index)
             if (groupChanged || focus < 0) {
-                singing.layout(base, heights, 22 * d)
+                singing.layout(base, heights, rowGapPx)
                 if (focus >= 0) transition.rebase(singing, base, scroll, aim, next)
             }
         }
@@ -820,11 +917,22 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
         var hasPrevStar = false
         var prevStarX = 0f
         var prevStarY = 0f
+        val pvWeightBase = if (!lowPowerMode && lyricTheme != LyricTheme.BLUR) (1f - browseAlpha).coerceIn(0f, 1f) else 0f
+        val spatialMixBase = if (spatialEnabled) (1f - browseAlpha * 0.65f).coerceIn(0f, 1f) else 0f
+        if (frameYs.size != rows.size) {
+            frameYs = FloatArray(rows.size)
+            frameScales = FloatArray(rows.size) { 1f }
+            frameOffscreen = BooleanArray(rows.size)
+            frameFocused = BooleanArray(rows.size)
+            frameDistance = IntArray(rows.size)
+        }
+        var firstVisible = rows.size
+        var lastVisible = -1
         for ((i, row) in rows.withIndex()) {
             val focused = if (visualFocus >= 0) i == visualFocus else singing.contains(i)
             val focusDistance = if (visualFocus >= 0) abs(i - visualFocus) else singing.distance(i)
             val yProbe = anchor + singing.position(i, base) - scroll[i] + manual
-            val offscreen = yProbe + row.height < -40 * d || yProbe > height + 40 * d
+            val offscreen = yProbe + row.height < -260 * d || yProbe > height + 260 * d
             if (offscreen) {
                 // 离屏行不做 spring / 外观动画步进，直接对齐目标状态，避免整份歌词逐帧空转。
                 // 注意必须先把 aim 推进到本次 next 目标：只看旧 aim 会让焦点行在切句/跳转后
@@ -847,7 +955,46 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
                     now >= aimAt[i], dt, singing.count, heights[i], height.toFloat(), targetBlur) != 0 || moving
             }
             val y = anchor + singing.position(i, base) - scroll[i] + manual
+            frameYs[i] = y
+            frameOffscreen[i] = offscreen
+            frameFocused[i] = focused
+            frameDistance[i] = focusDistance
             if (offscreen) continue
+            if (i < firstVisible) firstVisible = i
+            if (i > lastVisible) lastVisible = i
+            val unfocused = (1f - emphasis[i]).coerceIn(0f, 1f)
+            val normY = ((y + row.height * .5f - focusAnchorY) / max(1f, height.toFloat())).coerceIn(-1.2f, 1.2f)
+            val walkZoomScale = if (cityWalkStyle != null && pvWeightBase > 0f) {
+                val distScale = if (normY > 0f) {
+                    1f - (normY * 0.22f).coerceIn(0f, 0.22f)
+                } else {
+                    1f + (-normY * 0.14f).coerceIn(0f, 0.14f)
+                }
+                1f + (distScale - 1f) * unfocused * pvWeightBase
+            } else {
+                1f
+            }
+            val spatialHeroPop = if (spatialEnabled) 1f + 0.03f * emphasis[i] * spatialMixBase else 1f
+            frameScales[i] = scales[i] * walkZoomScale * (1f + (themeSpec.heroScale - 1f) * emphasis[i] * pvWeightBase) * spatialHeroPop
+        }
+        if (!browsingNow && firstVisible <= lastVisible) {
+            val minGapPx = max(8f * d, rowGapPx * 0.42f)
+            enforceNonOverlappingRowY(
+                ys = frameYs,
+                heights = heights,
+                scales = frameScales,
+                firstVisible = firstVisible,
+                lastVisible = lastVisible,
+                focusIndex = sf,
+                minGapPx = minGapPx,
+            )
+        }
+        for ((i, row) in rows.withIndex()) {
+            if (frameOffscreen[i]) continue
+            val focused = frameFocused[i]
+            val focusDistance = frameDistance[i]
+            val y = frameYs[i]
+            val rowScale = frameScales[i]
             if (i == browseSelected && browseAlpha > 0f) {
                 val boxHorizontalInset = kotlin.math.max(0f, horizontalInsetDp - 14f) * d
                 browsePaint.color = inkArgb
@@ -950,18 +1097,8 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
             } else {
                 0f
             }
-            val walkZoomScale = if (walkStyle != null && pvWeight > 0f) {
-                val distScale = if (normY > 0f) {
-                    1f - (normY * 0.22f).coerceIn(0f, 0.22f)
-                } else {
-                    1f + (-normY * 0.14f).coerceIn(0f, 0.14f)
-                }
-                1f + (distScale - 1f) * unfocused * pvWeight
-            } else {
-                1f
-            }
             val spatialActive = spatialEnabled && (abs(spatialTiltX) > 0.001f || abs(spatialTiltY) > 0.001f)
-            val spatialMix = if (spatialEnabled) (1f - browseAlpha * 0.65f).coerceIn(0f, 1f) else 0f
+            val spatialMix = spatialMixBase
             val rowDepthZ = emphasis[i] * 1.15f - focusDistance.coerceAtMost(4) * 0.24f
             val spatialRowDx = if (spatialActive) spatialTiltX * 10.5f * d * rowDepthZ * spatialMix else 0f
             val spatialRowDy = if (spatialActive) spatialTiltY * 7.5f * d * rowDepthZ * spatialMix else 0f
@@ -1000,8 +1137,6 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
             }
 
             val rowTiltDeg = if (pvWeight > 0f) pvTiltDegFor(i) * pvWeight else 0f
-            val spatialHeroPop = if (spatialEnabled) 1f + 0.03f * emphasis[i] * spatialMix else 1f
-            val rowScale = scales[i] * walkZoomScale * (1f + (themeSpec.heroScale - 1f) * emphasis[i] * pvWeight) * spatialHeroPop
             val save = canvas.save()
             canvas.translate(baseRowX, baseRowY)
             canvas.scale(rowScale, rowScale, localPivotX, localPivotY)
@@ -1143,41 +1278,10 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
             }
             canvas.restoreToCount(save)
         }
-        val feather = if (centerActiveLine) height * .14f else min(26f * d, height * .24f)
-        if (feather > 0f) {
-            val viewHeight = height.toFloat()
-            val viewWidth = width.toFloat()
-            if (edgeTopShader == null || edgeBottomShader == null ||
-                edgeMaskHeight != viewHeight || edgeMaskFeather != feather
-            ) {
-                edgeTopShader = LinearGradient(
-                    0f, 0f, 0f, feather,
-                    0x00000000,
-                    0xFFFFFFFF.toInt(),
-                    Shader.TileMode.CLAMP,
-                )
-                edgeBottomShader = LinearGradient(
-                    0f, viewHeight - feather, 0f, viewHeight,
-                    0xFFFFFFFF.toInt(),
-                    0x00000000,
-                    Shader.TileMode.CLAMP,
-                )
-                edgeMaskHeight = viewHeight
-                edgeMaskFeather = feather
-            }
-            edgeMaskPaint.xfermode = PorterDstIn
-            edgeMaskPaint.shader = edgeTopShader
-            canvas.drawRect(0f, 0f, viewWidth, feather, edgeMaskPaint)
-            edgeMaskPaint.shader = edgeBottomShader
-            canvas.drawRect(0f, viewHeight - feather, viewWidth, viewHeight, edgeMaskPaint)
-            edgeMaskPaint.xfermode = null
-            edgeMaskPaint.shader = null
-        }
-        canvas.restoreToCount(lyricLayer)
         lastPosition = ms.toLong()
         val keepCityWalkAlive = !lowPowerMode && playing && lyricTheme == LyricTheme.TOKYO_CITYSCAPE && browseAlpha < 0.95f
         if (playing || moving || keepCityWalkAlive || pending.isNotEmpty()) {
-            // 播放/滚动/等待模糊蒙版时挂到共享 60fps 帧驱动；停止后立即退订，不在后台空转。
+            // 播放/滚动/等待模糊蒙版时挂到共享帧驱动；停止后立即退订，不在后台空转。
             ensureFrameSubscription()
         } else {
             cancelFrameSubscription()
@@ -1186,8 +1290,6 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
             }
         }
     }
-
-    private val PorterDstIn = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
 
     /** 低功耗静态行离屏缓存：正文、翻译与音译按统一 ink 绘制一次，之后只做贴图。 */
     private fun staticRowBitmap(index: Int, row: Row): Bitmap? {

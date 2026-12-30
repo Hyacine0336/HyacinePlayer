@@ -1538,26 +1538,22 @@ private fun AnimatedMainTabs(
             val from = displayOrder.indexOf(initialState).takeIf { it >= 0 } ?: initialState
             val to = displayOrder.indexOf(targetState).takeIf { it >= 0 } ?: targetState
             val direction = if (to >= from) 1 else -1
-            // 出画距离从 1/3 收到 1/5、时长 240ms：原来出画太快，观感像掉帧。
-            // 缩放会把页面缩到容器里，两侧露出底色，看起来就是白边；只保留位移+淡入淡出。
-            // 回到「滑动 + 淡入淡出」的版本，并把过渡拉长、模糊加大：
-            // 出画页先保持不透明，等滑走大半再淡出，配合逐帧 blur 把交叠期糊掉，残影就看不出来了。
-            // 与设置页压栈完全同一套：入场 252ms 滑 1/7 + 189ms 淡入，出场 240ms 滑 1/5 + 180ms 淡出。
+            // 纯 GPU 硬件位移 + 轻微缩放 + 强调曲线淡入淡出，移除逐帧全屏 RenderEffect 模糊以降低掉帧与功耗。
             val enter = if (verticalTransition) {
                 slideInVertically(AuraMotion.tabSlideSpring()) { direction * it / 12 } +
-                    fadeIn(tween(220, easing = AuraMotion.EmphasizedDecelerate)) +
-                    scaleIn(AuraMotion.tabSlideSpring(), initialScale = 0.985f)
+                    fadeIn(AuraMotion.quickFade()) +
+                    scaleIn(AuraMotion.tabSlideSpring(), initialScale = 0.988f)
             } else {
                 slideInHorizontally(AuraMotion.tabSlideSpring()) { direction * it / 12 } +
-                    fadeIn(tween(220, easing = AuraMotion.EmphasizedDecelerate)) +
-                    scaleIn(AuraMotion.tabSlideSpring(), initialScale = 0.985f)
+                    fadeIn(AuraMotion.quickFade()) +
+                    scaleIn(AuraMotion.tabSlideSpring(), initialScale = 0.988f)
             }
             val exit = if (verticalTransition) {
                 slideOutVertically(AuraMotion.tabSlideSpring()) { -direction * it / 14 } +
-                    fadeOut(tween(150, easing = AuraMotion.EmphasizedAccelerate))
+                    fadeOut(AuraMotion.quickFadeOut())
             } else {
                 slideOutHorizontally(AuraMotion.tabSlideSpring()) { -direction * it / 14 } +
-                    fadeOut(tween(150, easing = AuraMotion.EmphasizedAccelerate))
+                    fadeOut(AuraMotion.quickFadeOut())
             }
             (enter togetherWith exit).using(SizeTransform(clip = true))
         },
@@ -1566,26 +1562,11 @@ private fun AnimatedMainTabs(
     ) { visibleTab ->
         saveableTabs.SaveableStateProvider(visibleTab) {
             val compositeHome = mochi && visibleTab == BottomNavigationTab.ONLINE.ordinal
-            val tabBlurState = transition.animateFloat(
-                transitionSpec = {
-                    if (targetState == EnterExitState.Visible) {
-                        tween(200, easing = AuraMotion.EmphasizedDecelerate)
-                    } else {
-                        tween(140, easing = AuraMotion.EmphasizedAccelerate)
-                    }
-                },
-                label = "mainTabSoftBlur",
-            ) { state ->
-                if (!transitionBlurEnabled || state == EnterExitState.Visible) 0f else 3.5f
-            }
             Box(
                 Modifier
                     .fillMaxSize()
                     .graphicsLayer {
                         compositingStrategy = if (compositeHome) CompositingStrategy.Offscreen else CompositingStrategy.Auto
-                    }
-                    .hardwareTransitionBlur(enabled = transitionBlurEnabled, maxBlurDp = 3.5f) {
-                        tabBlurState.value
                     },
             ) {
                 AuraWideCenteredBox(Modifier.fillMaxSize(), startInsetOverride = startInsetOverride) { content(visibleTab) }
@@ -1604,7 +1585,6 @@ private fun auraContentPadding(padding: PaddingValues, bottom: Int, extraStart: 
 
 @Composable
 private fun DetailPage(route: String, model: AuraViewModel, back: () -> Unit, open: (String) -> Unit, isActive: Boolean, onEnterOobe: () -> Unit = {}) {
-    var presetTab by rememberSaveable { mutableIntStateOf(0) }
     var cloudTab by rememberSaveable { mutableIntStateOf(0) }
     var widgetTierTab by rememberSaveable { mutableIntStateOf(3) }
     var kugouChartsTab by rememberSaveable { mutableIntStateOf(0) }
@@ -1683,10 +1663,6 @@ private fun DetailPage(route: String, model: AuraViewModel, back: () -> Unit, op
         "kugou_purchased" -> tr("purchased_music", "已购")
         "kugou_login" -> tr("kugou_music", "酷狗概念版")
         "downloads" -> tr("downloaded_music", "已下载的音乐")
-        "audio_effects" -> tr("audio_effects", "音效")
-        "effect_library" -> tr("preset_library", "预设库与调音")
-        "effect_custom" -> tr("custom", "自定义")
-        "effect_online" -> tr("online_presets", "在线预设库")
         "audio_settings" -> tr("audio_settings", "音频")
         "blocked_songs" -> tr("blocked_songs", "已屏蔽的歌曲")
         "artist_album_settings" -> tr("artist_and_album", "艺术家与专辑")
@@ -1939,7 +1915,6 @@ private fun DetailPage(route: String, model: AuraViewModel, back: () -> Unit, op
                     onSearch = { keyboard?.hide() },
                     placeholder = tr("settings_search_hint", "搜索设置项"),
                 )
-                "effect_library" -> SoftGlassHeaderTabs(listOf(tr("builtin_presets", "内置预设"), tr("user_presets", "用户预设")), presetTab) { presetTab = it }
                 "cloud_settings" -> {
                     val cloudTabs = listOf(tr("cloud_tab_general", "通用"), tr("kugou_music", "酷狗概念版"))
                     SoftGlassHeaderTabs(cloudTabs, cloudTab.coerceIn(0, cloudTabs.lastIndex)) {
@@ -2131,12 +2106,8 @@ private fun DetailPage(route: String, model: AuraViewModel, back: () -> Unit, op
             }
             "kugou_purchased" -> CloudPurchasedPage(model, contentPadding, kugouPurchasedTab, isKugou = true)
             "downloads" -> DownloadedMusicPage(model, contentPadding)
-            "audio_effects" -> AudioEffectsPage(model, contentPadding, isActive, open)
-            "effect_library" -> PresetLibraryPage(contentPadding, presetTab, open)
-            "effect_custom" -> CustomEffectsPage(contentPadding)
             "audio_settings" -> AudioPreferencesPage(model, contentPadding, open)
             "blocked_songs" -> BlockedSongsPage(model, contentPadding)
-            "effect_online" -> Box(Modifier.fillMaxSize().padding(contentPadding))
             "artist_album_settings" -> ArtistAlbumSettingsPage(contentPadding)
             "song_credits" -> route.substringAfter(':').takeIf(String::isNotBlank)?.let { songKey ->
                 SongCreditsPage(songKey, model, contentPadding)

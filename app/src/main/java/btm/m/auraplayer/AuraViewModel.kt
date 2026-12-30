@@ -1591,10 +1591,38 @@ class AuraViewModel(application: Application) : AndroidViewModel(application) {
     private fun notifyNotificationControlsChanged() {
         btm.m.auraplayer.playback.PlaybackService.activeInstance?.syncMediaButtonPreferences()
     }
+    private var contentObserverRegistered = false
+    private var downloadsListenerRegistered = false
     init {
         app.notificationControlsBridge = notificationControlsBridge
-        app.contentResolver.registerContentObserver(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, true, observer)
         attachControllerFuture(future)
+        viewModelScope.launch {
+            delay(150L)
+            app.contentResolver.registerContentObserver(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, true, observer)
+            contentObserverRegistered = true
+            downloadsPreferences.registerOnSharedPreferenceChangeListener(downloadsListener)
+            downloadsListenerRegistered = true
+        }
+        viewModelScope.launch {
+            app.kugouSessionReady.collect { ready ->
+                if (!ready) return@collect
+                if (kugouSessionState == KugouSessionState.AUTHENTICATED) return@collect
+                val hasCookie = app.kugouCookie.isNotBlank()
+                kugouSessionState = if (hasCookie) KugouSessionState.STORED_UNVERIFIED else KugouSessionState.GUEST
+                kugouLoggedIn = hasCookie
+                if (hasCookie) {
+                    kugouNickname = app.kugouNickname
+                    kugouSessionNotice = ""
+                    validateSessions()
+                } else {
+                    kugouSessionNotice = when (app.kugouSessionLoadResult) {
+                        is btm.m.auraplayer.data.KugouSessionLoadResult.Corrupted -> "本地登录凭据已损坏，请重新登录"
+                        is btm.m.auraplayer.data.KugouSessionLoadResult.KeyUnavailable -> "安全密钥暂不可用，请重新登录"
+                        else -> ""
+                    }
+                }
+            }
+        }
         viewModelScope.launch {
             btm.m.auraplayer.playback.PlaybackFailureNotifier.events.collect { event ->
                 if (event.fatal) {
@@ -1660,8 +1688,14 @@ class AuraViewModel(application: Application) : AndroidViewModel(application) {
             refreshLibrary()
             refreshDownloadedSongs()
         }
-        downloadsPreferences.registerOnSharedPreferenceChangeListener(downloadsListener)
-        searchHistory = history.searchHistory().take(settings.value.search.historyLimit)
+        viewModelScope.launch(Dispatchers.IO) {
+            val loadedHistory = history.searchHistory().take(settings.value.search.historyLimit)
+            withContext(Dispatchers.Main) {
+                if (searchHistory.isEmpty()) {
+                    searchHistory = loadedHistory
+                }
+            }
+        }
         syncSearchStateToSettings(forceDefaults = true)
         viewModelScope.launch {
             @OptIn(FlowPreview::class)
@@ -3999,8 +4033,14 @@ class AuraViewModel(application: Application) : AndroidViewModel(application) {
     override fun onCleared() {
         reconnectJob?.cancel()
         if (app.notificationControlsBridge === notificationControlsBridge) app.notificationControlsBridge = null
-        downloadsPreferences.unregisterOnSharedPreferenceChangeListener(downloadsListener)
-        app.contentResolver.unregisterContentObserver(observer)
+        if (downloadsListenerRegistered) {
+            downloadsPreferences.unregisterOnSharedPreferenceChangeListener(downloadsListener)
+            downloadsListenerRegistered = false
+        }
+        if (contentObserverRegistered) {
+            app.contentResolver.unregisterContentObserver(observer)
+            contentObserverRegistered = false
+        }
         controller?.removeListener(listener)
         MediaController.releaseFuture(future)
         super.onCleared()

@@ -13,13 +13,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import btm.m.auraplayer.AuraViewModel
-import btm.m.auraplayer.AuraApplication
 import btm.m.auraplayer.R
 import btm.m.auraplayer.data.creditedArtists
 import btm.m.auraplayer.data.isKugou
@@ -38,7 +36,6 @@ import top.yukonga.miuix.kmp.icon.symbol.Merge
 import top.yukonga.miuix.kmp.icon.symbol.Playlist
 import top.yukonga.miuix.kmp.icon.symbol.SearchDevice
 import top.yukonga.miuix.kmp.icon.symbol.Timer
-import top.yukonga.miuix.kmp.icon.symbol.VolumeUp
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
 import top.yukonga.miuix.kmp.preference.ArrowPreference
@@ -63,9 +60,6 @@ internal fun PlayerActionsSheet(
         LocalAuraExpressiveScheme.current?.toPlayerExpressiveColors()
     } else null
     val song = model.current ?: return
-    val appContext = LocalContext.current.applicationContext as AuraApplication
-    val effects = appContext.effects
-    val effectsState by effects.state.collectAsState()
     // Both menus include the actual stream when the catalogue has not arrived yet.
     val levels = model.qualityDetails.ifEmpty { streamQuality(model.streamInfo)?.let(::listOf).orEmpty() }
     var artists by remember(song.key) { mutableStateOf(song.creditedArtists()) }
@@ -94,12 +88,15 @@ internal fun PlayerActionsSheet(
             Spacer(Modifier.height(10.dp))
         }
     }
-    val sheetModifier = if (effectiveExpressive != null) {
-        val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-        Modifier.clip(sheetShape).background(effectiveExpressive.surfaceContainerLow, sheetShape)
-    } else {
-        Modifier.neutralSheetMaterial(menuBackdrop)
-    }
+    val tablet = LocalAuraLayout.current.tablet
+    val sheetModifier = (if (tablet) Modifier.widthIn(max = 540.dp) else Modifier).then(
+        if (effectiveExpressive != null) {
+            val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+            Modifier.clip(sheetShape).background(effectiveExpressive.surfaceContainerLow, sheetShape)
+        } else {
+            Modifier.neutralSheetMaterial(menuBackdrop)
+        },
+    )
     OverlayBottomSheet(show = show, onDismissRequest = dismiss, backgroundColor = Color.Transparent,
         modifier = sheetModifier,
         insideMargin = DpSize(0.dp, 0.dp),
@@ -134,8 +131,8 @@ internal fun PlayerActionsSheet(
             }
             divider()
             val group1Modifier = if (effectiveExpressive != null) Modifier.fillMaxWidth().padding(horizontal = 16.dp) else Modifier.fillMaxWidth()
-            Column(group1Modifier, verticalArrangement = Arrangement.spacedBy(if (effectiveExpressive != null) 2.dp else 0.dp)) {
-                if (song.cloud) {
+            if (song.cloud) {
+                Column(group1Modifier, verticalArrangement = Arrangement.spacedBy(if (effectiveExpressive != null) 2.dp else 0.dp)) {
                     val current = model.streamInfo?.let { stream -> levels.firstOrNull { it.quality.level == stream.level } }
                         ?: levels.firstOrNull { it.quality == model.quality }
                     val summary = current?.let { cloudQualityText(it, model.streamInfo?.takeIf { s -> s.level == it.quality.level }, model.audioFormat, false, song.isKugou) }
@@ -146,12 +143,10 @@ internal fun PlayerActionsSheet(
                             if (model.qualityError) add(DropdownItem(tr("quality_retry", "获取音质失败，点击重试"), onClick = model::refreshQualities))
                             addAll(qualityDropdownItems(levels, current?.quality ?: model.quality, { cloudQualityText(it, isQq = false, isKugou = song.isKugou) }) { model.selectQuality(it.quality) })
                             if (isEmpty()) add(DropdownItem(if (model.qualityLoading) tr("loading", "加载中…") else tr("quality_unavailable", "此歌曲暂无可用音质"), enabled = false))
-                        }), expressive = effectiveExpressive, position = SheetItemPosition.TOP)
+                        }), expressive = effectiveExpressive, position = SheetItemPosition.SINGLE)
                 }
-                action(MiuixIcons.Symbol.VolumeUp.toImageVector(), tr("audio_effects", "音效"), presetName(effectsState.current),
-                    position = if (song.cloud) SheetItemPosition.BOTTOM else SheetItemPosition.SINGLE) { dismiss(); closePlayer(); openPage("audio_effects") }
+                divider()
             }
-            divider()
             Column(group1Modifier, verticalArrangement = Arrangement.spacedBy(if (effectiveExpressive != null) 2.dp else 0.dp)) {
                 val outputName = rememberActiveAudioOutputName(show)
                 action(MiuixIcons.Symbol.SearchDevice.toImageVector(), tr("audio_output", "音频输出"), outputName, position = SheetItemPosition.SINGLE) {

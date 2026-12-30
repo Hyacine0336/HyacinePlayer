@@ -222,7 +222,6 @@ internal fun buildSettingsSearchEntries(
     val sidebarTitle = tr("home_sidebar", "首页侧边栏")
     val artistAlbumTitle = tr("artist_and_album", "艺术家与专辑")
     val widgetTitle = tr("desktop_widgets", "桌面小部件")
-    val audioEffectsTitle = tr("audio_effects", "音效")
     val nowPlayingTitle = tr("now_playing_page", "正在播放界面")
     val lyricsTitle = tr("lyrics", "歌词")
     val lyricLibraryTitle = tr("lyric_library", "歌词库")
@@ -822,44 +821,6 @@ internal fun buildSettingsSearchEntries(
         )
 
         // --- Playback ---
-        add(
-            SettingsSearchEntry(
-                id = "audio_effects",
-                category = SettingsSearchCategory.PLAYBACK,
-                title = audioEffectsTitle,
-                keywords = listOf(
-                    playback,
-                    tr("effect_presets", "音效预设"),
-                    tr("audio_auto_genre_eq", "曲风自动匹配"),
-                    tr("sound_tuning", "调音"),
-                    "eq", "dsp", "equalizer", "均衡器", "混响", "低音", "预设",
-                    "智能eq", "曲风", "自动匹配", "auto genre", "genre eq",
-                ),
-                target = SettingsSearchTarget.Route("audio_effects"),
-            ),
-        )
-        add(
-            SettingsSearchEntry(
-                id = "effect_library",
-                category = SettingsSearchCategory.PLAYBACK,
-                title = tr("preset_library", "预设库与调音"),
-                path = listOf(audioEffectsTitle),
-                keywords = listOf(playback, tr("builtin_presets", "内置预设"), tr("user_presets", "用户预设"), "preset", "eq",
-                    tr("overall_sound_style", "声音整体风格"), tr("system_equalizer", "系统均衡器"), "均衡器"),
-                target = SettingsSearchTarget.Route("effect_library"),
-            ),
-        )
-        add(
-            SettingsSearchEntry(
-                id = "effect_custom",
-                category = SettingsSearchCategory.PLAYBACK,
-                title = tr("custom", "自定义"),
-                summary = tr("preset_custom_summary", "实时调整均衡、动态与空间参数"),
-                path = listOf(audioEffectsTitle),
-                keywords = listOf(playback, "eq", "compressor", "reverb", "均衡器", "压缩器", "空间"),
-                target = SettingsSearchTarget.Route("effect_custom"),
-            ),
-        )
         add(
             SettingsSearchEntry(
                 id = "now_playing_settings",

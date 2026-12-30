@@ -2,6 +2,60 @@
 
 All notable changes to **HyacinePlayer** are documented in this file.
 
+## v1.0.6 (2026-12-30)
+
+### 中文
+
+#### 歌词页动效与防重叠优化
+- 修复 `singing.layout` 行间距未跟随 `lineSpacingScale` 导致的错位重叠，新增可视区域单调防碰撞约束（保留当前演唱行锚点与缩放留白）。
+- 将涟漪错峰步长收敛至 26ms（上限 180ms）并放宽离屏预对齐边距，减少快速切句时的追尾与突然跳入。
+- 正常播放默认跟随 120Hz 帧率，帧间隔 `dt` 改用 `System.nanoTime()` 消除毫秒级抖动。
+- 移除歌词画布每帧全屏 `saveLayer` 与手动 `DST_IN` 遮罩，改用 Android 硬件垂直边缘渐隐，大幅降低 GPU 过绘。
+
+#### 全局自定义字体（含歌词）
+- 设置 → 外观 → 显示与缩放新增「**全局字体**」切换：支持 **跟随系统**、**MiSans**、**HarmonyOS Sans**、**Noto Sans CN**。
+- 系统已内置对应字体时直接秒读零下载；未内置字体支持点击下载并本地永久缓存（含文件头与 `Typeface` 校验），实时预览。
+- 统一打通 MiuiX、Material 3 与 `PlayerLyricView` 歌词画布字体。
+
+#### 平板全宽选项卡与播放页体验升级
+- 平板下 `SoftGlassHeaderTabs`、`MaterialExpressiveSegmentedTabs`、`CloudLibraryTabsCard`、搜索筛选条与酷狗歌单筛选条统一均匀铺满可用宽度；移除平板上 `860dp` 的内容宽度封顶。
+- 优化播放页选项菜单的毛玻璃通透度、折射与顶部高光描边，平板上收口弹窗最大宽度为 `540dp`。
+- 恢复播放页音质胶囊的下拉选择菜单，点击即可刷新并切换云端音质。
+- 加强平板横/竖屏播放页封面比例与控制栏居中布局。
+
+#### 冷启动、动画重构与设置精简
+- 移除设置页、搜索索引、路由与播放页菜单中的「**音效**」入口（保留无损与 USB DAC 独占输出）。
+- 将 Keystore 登录态解密、USB 监听注册、搜索历史读取与内容监听移出主线程首帧，显著改善冷启动卡顿。
+- 移除主标签切换时的全屏 `RenderEffect` 离屏模糊，改用纯 GPU 硬件位移/缩放/淡入淡出，并调轻调快全局弹簧参数。
+
+---
+
+### English
+
+#### Lyrics Motion & Overlap Fixes
+- Fixed `singing.layout` ignoring `lineSpacingScale` and added a monotonic anti-overlap pass preserving the anchored active row and scaled glyph clearance.
+- Tightened ripple stagger to 26ms (capped at 180ms) and widened the offscreen snap margin for smoother transitions.
+- Unlocked native 120Hz lyric playback with `System.nanoTime()` frame deltas to eliminate millisecond jitter.
+- Replaced per-frame full-viewport `saveLayer` + `DST_IN` edge masks with hardware-accelerated vertical fading edges.
+
+#### Global Custom Fonts (Including Lyrics)
+- Added **Global Font** picker in Appearance settings: **System**, **MiSans**, **HarmonyOS Sans**, and **Noto Sans CN**.
+- Uses built-in system font files instantly when present, or downloads and validates fonts to local cache on demand with live preview.
+- Applied uniformly across MiuiX, Material 3, and `PlayerLyricView`.
+
+#### Tablet Full-Width Tabs & Player Polish
+- Made segmented tabs, cloud library tabs, search filters, and Kugou playlist filters span evenly across the full tablet width; removed the `860dp` max-width cap on tablets.
+- Refined the player options sheet frosted glass tint, refraction, and specular rim, capping sheet width at `540dp` on tablets.
+- Restored the interactive audio quality dropdown on the player screen pill.
+- Improved tablet portrait/landscape player cover sizing and control column proportions.
+
+#### Cold Start, Animation Refactor & Cleanup
+- Removed the Sound Effects entry from Settings, search index, routes, and player sheet while preserving lossless and USB DAC Exclusive Mode.
+- Moved Keystore session decryption, USB monitor registration, search history loading, and observers off the cold-start main thread.
+- Replaced full-screen `RenderEffect` blur during main tab switches with pure GPU transforms and crisper spring tuning.
+
+---
+
 ## v1.0.5 (2026-12-30)
 
 ### 中文

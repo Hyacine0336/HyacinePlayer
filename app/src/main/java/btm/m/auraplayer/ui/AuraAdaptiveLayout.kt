@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.Dp
@@ -56,8 +57,8 @@ internal data class AuraLayoutInfo(
     val wide get() = width >= 600f
     /** 横屏且宽屏：横屏侧栏、列表/详情双栏等大屏布局触发条件；竖屏手机恒为 false。 */
     val landscapeWide get() = landscape && wide
-    /** 超宽屏内容可读最大宽度；非宽屏不封顶（Dp.Unspecified → widthIn 视为无限约束）。 */
-    val contentMaxWidth get() = if (wide) 860.dp else Dp.Unspecified
+    /** 超宽屏内容可读最大宽度；平板与非宽屏不封顶（Dp.Unspecified → widthIn 视为无限约束）。 */
+    val contentMaxWidth get() = if (wide && !tablet) 860.dp else Dp.Unspecified
     /** 列表 + 详情左右双栏预留条件；具体页面后续按此开关接入。 */
     val detailTwoPane get() = landscapeWide
 
@@ -95,6 +96,12 @@ internal fun AuraWideCenteredBox(
     content: @Composable () -> Unit,
 ) {
     val layout = LocalAuraLayout.current
+    if (layout.tablet) {
+        Box(modifier.fillMaxSize()) {
+            content()
+        }
+        return
+    }
     // Rail 模式下内容区由页面自身（AuraPage 内部）统一让出导航宽度，这里只负责铺满：
     // 若在这里再 padding 一次，会和页内避让叠加成双倍间距，同时把整页背景也推离屏幕左缘，
     // 导致沉浸横幅与背景无法延伸到悬浮 Rail 下方。
@@ -128,11 +135,18 @@ internal fun AuraAdaptiveLayout(content: @Composable () -> Unit) {
 }
 
 // Native sp retains the system font scale, including nonlinear accessibility scaling.
-internal fun auraTextStyles() = defaultTextStyles(
-    main = TextStyle(fontSize = 15.sp), paragraph = TextStyle(fontSize = 15.sp, lineHeight = 21.sp),
-    body1 = TextStyle(fontSize = 15.sp), body2 = TextStyle(fontSize = 13.sp),
-    button = TextStyle(fontSize = 15.sp), headline1 = TextStyle(fontSize = 15.sp), headline2 = TextStyle(fontSize = 14.sp),
-    title1 = TextStyle(fontSize = 28.sp), title2 = TextStyle(fontSize = 22.sp),
-    title3 = TextStyle(fontSize = 18.sp), title4 = TextStyle(fontSize = 16.sp),
-    footnote1 = TextStyle(fontSize = 12.sp), footnote2 = TextStyle(fontSize = 10.sp),
+internal fun auraTextStyles(fontFamily: FontFamily? = null) = defaultTextStyles(
+    main = TextStyle(fontSize = 15.sp, fontFamily = fontFamily),
+    paragraph = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, fontFamily = fontFamily),
+    body1 = TextStyle(fontSize = 15.sp, fontFamily = fontFamily),
+    body2 = TextStyle(fontSize = 13.sp, fontFamily = fontFamily),
+    button = TextStyle(fontSize = 15.sp, fontFamily = fontFamily),
+    headline1 = TextStyle(fontSize = 15.sp, fontFamily = fontFamily),
+    headline2 = TextStyle(fontSize = 14.sp, fontFamily = fontFamily),
+    title1 = TextStyle(fontSize = 28.sp, fontFamily = fontFamily),
+    title2 = TextStyle(fontSize = 22.sp, fontFamily = fontFamily),
+    title3 = TextStyle(fontSize = 18.sp, fontFamily = fontFamily),
+    title4 = TextStyle(fontSize = 16.sp, fontFamily = fontFamily),
+    footnote1 = TextStyle(fontSize = 12.sp, fontFamily = fontFamily),
+    footnote2 = TextStyle(fontSize = 10.sp, fontFamily = fontFamily),
 )

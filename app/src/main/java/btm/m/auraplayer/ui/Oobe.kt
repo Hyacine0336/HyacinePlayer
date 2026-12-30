@@ -821,11 +821,11 @@ private fun OobeFeaturesPage(
         ),
         OobeFeatureItem(
             artwork = OobeFeatureArtwork.PRO_DSP_USB,
-            badge = tr("oobe_feat_dsp_badge", "音效调节"),
-            title = tr("oobe_feat_dsp_title", "均衡器与 USB 独占"),
+            badge = tr("oobe_feat_dsp_badge", "无损输出"),
+            title = tr("oobe_feat_dsp_title", "高解析与 USB 独占"),
             description = tr(
                 "oobe_feat_dsp_desc",
-                "内置参量均衡器、调音预设和 USB DAC 独占输出，方便按耳机和听感细调。",
+                "支持无损音频直通与 USB DAC 独占输出，减少重采样损耗，保留更纯净的原声细节。",
             ),
             accent = if (isDark) Color(0xFF6EA386) else Color(0xFF568B6E),
         ),

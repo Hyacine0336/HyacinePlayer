@@ -58,6 +58,7 @@ import androidx.compose.material3.FilledTonalButton as M3FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton as M3FilledTonalIconButton
 import androidx.compose.material3.IconButton as M3IconButton
 import androidx.compose.material3.IconButtonDefaults as M3IconButtonDefaults
+import androidx.compose.material3.LocalTextStyle as M3LocalTextStyle
 import androidx.compose.material3.MaterialTheme as M3MaterialTheme
 import androidx.compose.material3.OutlinedTextField as M3OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults as M3OutlinedTextFieldDefaults
@@ -126,6 +127,7 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
@@ -135,6 +137,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import btm.m.auraplayer.AuraApplication
+import btm.m.auraplayer.data.AppFont
+import btm.m.auraplayer.data.AppFontManager
 import btm.m.auraplayer.data.Appearance
 import btm.m.auraplayer.data.AppGlassMaterial
 import btm.m.auraplayer.data.ColorExtractionMode
@@ -328,8 +332,30 @@ internal fun auraMaterial3Shapes(): M3Shapes = M3Shapes(
     extraLarge = RoundedCornerShape(28.dp),
 )
 
-internal fun auraMaterial3Typography(): M3Typography = M3Typography()
+internal fun auraMaterial3Typography(fontFamily: FontFamily? = null): M3Typography {
+    val base = M3Typography()
+    if (fontFamily == null) return base
+    return M3Typography(
+        displayLarge = base.displayLarge.copy(fontFamily = fontFamily),
+        displayMedium = base.displayMedium.copy(fontFamily = fontFamily),
+        displaySmall = base.displaySmall.copy(fontFamily = fontFamily),
+        headlineLarge = base.headlineLarge.copy(fontFamily = fontFamily),
+        headlineMedium = base.headlineMedium.copy(fontFamily = fontFamily),
+        headlineSmall = base.headlineSmall.copy(fontFamily = fontFamily),
+        titleLarge = base.titleLarge.copy(fontFamily = fontFamily),
+        titleMedium = base.titleMedium.copy(fontFamily = fontFamily),
+        titleSmall = base.titleSmall.copy(fontFamily = fontFamily),
+        bodyLarge = base.bodyLarge.copy(fontFamily = fontFamily),
+        bodyMedium = base.bodyMedium.copy(fontFamily = fontFamily),
+        bodySmall = base.bodySmall.copy(fontFamily = fontFamily),
+        labelLarge = base.labelLarge.copy(fontFamily = fontFamily),
+        labelMedium = base.labelMedium.copy(fontFamily = fontFamily),
+        labelSmall = base.labelSmall.copy(fontFamily = fontFamily),
+    )
+}
 
+internal val LocalAppFontFamily = staticCompositionLocalOf<FontFamily?> { null }
+internal val LocalAppTypeface = staticCompositionLocalOf<android.graphics.Typeface?> { null }
 internal val LocalAuraExpressiveScheme = staticCompositionLocalOf<AuraExpressiveScheme?> { null }
 internal val LocalAuraOklabScheme = staticCompositionLocalOf<OklabColorScheme?> { null }
 
@@ -611,11 +637,25 @@ internal fun ProvideAuraAppTheme(
     settings: Appearance,
     previewColor: Int? = null,
     coverArtwork: String = "",
-    textStyles: TextStyles = remember { auraTextStyles() },
+    textStyles: TextStyles? = null,
     content: @Composable () -> Unit,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val app = context.applicationContext as AuraApplication
+    val fontStates by AppFontManager.states.collectAsState()
+    val resolvedFont = fontStates[settings.appFont] ?: remember(context, settings.appFont) {
+        AppFontManager.resolveImmediate(context, settings.appFont)
+    }
+    LaunchedEffect(context, settings.appFont) {
+        if (settings.appFont != AppFont.SYSTEM) {
+            AppFontManager.ensureAvailable(context, settings.appFont)
+        }
+    }
+    val activeFontFamily = resolvedFont.fontFamily
+    val activeTypeface = resolvedFont.typeface
+    val resolvedTextStyles = remember(textStyles, activeFontFamily) {
+        textStyles ?: auraTextStyles(activeFontFamily)
+    }
     val navigationMaterials by app.navigationMaterial.state.collectAsState()
     val softGlassRecipe = navigationMaterials[NavigationStyle.HYPER_OS]
         ?: NavigationMaterialSettings.defaults(NavigationStyle.HYPER_OS)
@@ -686,7 +726,9 @@ internal fun ProvideAuraAppTheme(
             useSystemSeed = settings.color == "system",
             colorTransitionMs = colorTransitionMs,
             controller = controller,
-            textStyles = textStyles,
+            textStyles = resolvedTextStyles,
+            appFontFamily = activeFontFamily,
+            appTypeface = activeTypeface,
         ) {
             content()
         }
@@ -704,6 +746,8 @@ internal fun AuraUiTheme(
     colorTransitionMs: Int = THEME_COLOR_TRANSITION_MS,
     controller: ThemeController,
     textStyles: TextStyles,
+    appFontFamily: FontFamily? = null,
+    appTypeface: android.graphics.Typeface? = null,
     content: @Composable () -> Unit,
 ) {
     val style = when (uiStyle) {
@@ -731,16 +775,24 @@ internal fun AuraUiTheme(
             val base = if (isDark) darkColorScheme() else lightColorScheme()
             val mapped = base.withExpressiveColors(expressiveScheme)
             val m3Scheme = remember(expressiveScheme) { expressiveScheme.toMaterial3ColorScheme() }
+            val m3Typography = remember(appFontFamily) { auraMaterial3Typography(appFontFamily) }
             M3MaterialTheme(
                 colorScheme = m3Scheme,
                 shapes = auraMaterial3Shapes(),
-                typography = auraMaterial3Typography(),
+                typography = m3Typography,
             ) {
                 MiuixTheme(colors = mapped, textStyles = textStyles) {
+                    val baseTextStyle = M3LocalTextStyle.current
+                    val providedTextStyle = remember(baseTextStyle, appFontFamily) {
+                        if (appFontFamily != null) baseTextStyle.copy(fontFamily = appFontFamily) else baseTextStyle
+                    }
                     CompositionLocalProvider(
                         LocalAppUiStyle provides AppUiStyle.MATERIAL,
                         LocalAuraExpressiveScheme provides expressiveScheme,
                         LocalAuraOklabScheme provides oklabScheme,
+                        LocalAppFontFamily provides appFontFamily,
+                        LocalAppTypeface provides appTypeface,
+                        M3LocalTextStyle provides providedTextStyle,
                         androidx.compose.foundation.LocalIndication provides m3Ripple(),
                         content = content,
                     )
@@ -759,10 +811,17 @@ internal fun AuraUiTheme(
             }
             val animatedColors = rememberAnimatedMiuixColors(targetColors, durationMillis = colorTransitionMs)
             MiuixTheme(colors = animatedColors, textStyles = textStyles) {
+                val baseTextStyle = M3LocalTextStyle.current
+                val providedTextStyle = remember(baseTextStyle, appFontFamily) {
+                    if (appFontFamily != null) baseTextStyle.copy(fontFamily = appFontFamily) else baseTextStyle
+                }
                 CompositionLocalProvider(
                     LocalAppUiStyle provides AppUiStyle.HYPER,
                     LocalAuraExpressiveScheme provides expressiveScheme,
                     LocalAuraOklabScheme provides if (isOklab) oklabScheme else null,
+                    LocalAppFontFamily provides appFontFamily,
+                    LocalAppTypeface provides appTypeface,
+                    M3LocalTextStyle provides providedTextStyle,
                     content = content,
                 )
             }
@@ -1159,14 +1218,16 @@ internal fun MaterialExpressiveSegmentedTabs(
 ) {
     if (tabs.isEmpty()) return
     val scheme = rememberActiveExpressiveScheme()
+    val layout = LocalAuraLayout.current
     val haptics = LocalHapticFeedback.current
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp),
+            .padding(horizontal = layout.pageMargin, vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
-        val scrollModifier = if (scrollable) Modifier.horizontalScroll(rememberScrollState()) else Modifier.fillMaxWidth()
+        val useScroll = scrollable && !layout.tablet && maxWidth < (tabs.size * 84).dp
+        val scrollModifier = if (useScroll) Modifier.horizontalScroll(rememberScrollState()) else Modifier.fillMaxWidth()
         Row(
             modifier = Modifier
                 .then(scrollModifier)
@@ -1197,7 +1258,7 @@ internal fun MaterialExpressiveSegmentedTabs(
                     label = "m3eTabCorner",
                 )
                 Box(
-                    modifier = (if (scrollable) Modifier else Modifier.weight(1f))
+                    modifier = (if (useScroll) Modifier else Modifier.weight(1f))
                         .then(pressScaleModifier)
                         .clip(RoundedCornerShape(itemCorner))
                         .background(bgColor)

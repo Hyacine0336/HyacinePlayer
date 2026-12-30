@@ -14,6 +14,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okio.Path.Companion.toOkioPath
@@ -62,6 +64,9 @@ class AuraApplication : Application(), SingletonImageLoader.Factory {
     @Volatile var kugouNickname: String = ""; private set
     @Volatile var kugouAvatar: String = ""; private set
     @Volatile var kugouSessionLoadResult: KugouSessionLoadResult = KugouSessionLoadResult.Empty; private set
+    private val _kugouSessionReady = MutableStateFlow(false)
+    val kugouSessionReady: StateFlow<Boolean> = _kugouSessionReady
+    @Volatile private var kugouSessionMutated = false
     /**
      * 通知栏自定义按钮（收藏 / 播放模式）与界面状态之间的轻量桥：由 AuraViewModel 存活期间注册，
      * 这样在通知栏点按钮时也能走与页面完全一致的收藏/播放模式逻辑并同步界面状态。
@@ -84,28 +89,41 @@ class AuraApplication : Application(), SingletonImageLoader.Factory {
         nowPlaying = btm.m.auraplayer.playback.NowPlayingSettings(this)
         rearPrivilege = btm.m.auraplayer.rear.RearScreenPrivilegeManager(this)
         effects = btm.m.auraplayer.audio.EffectsStore(this)
-        effects.registerProcessUsbMonitor()
         auraMix = btm.m.auraplayer.auramix.AuraMixSettings(this)
         history = LibraryHistory(this)
         lyricBookmarks = LyricBookmarkStore(this)
         listeningProfileStore = ListeningProfileStore(this)
         session = SecureSession(this)
-        val loadedSession = session.loadKugouSession()
-        kugouSessionLoadResult = loadedSession
-        if (loadedSession is KugouSessionLoadResult.Loaded) {
-            kugouCookie = loadedSession.session.cookie
-            kugouUserId = loadedSession.session.userId
-            kugouNickname = loadedSession.session.nickname
-            kugouAvatar = loadedSession.session.avatar
-        }
-        // HyacinePlayer 不保留任何明文凭据副本
-        getSharedPreferences("aura.cloud", MODE_PRIVATE).edit()
-            .remove("kugouCookie")
-            .remove("kugouNickname")
-            .remove("kugouAvatar")
-            .remove("kugouDfid")
-            .apply()
         kugou = KugouApi(this) { kugouCookie }
+        startupScope.launch(Dispatchers.IO) {
+            try {
+                val loadedSession = runCatching { session.loadKugouSession() }
+                    .getOrDefault(KugouSessionLoadResult.Empty)
+                if (!kugouSessionMutated) {
+                    kugouSessionLoadResult = loadedSession
+                    if (loadedSession is KugouSessionLoadResult.Loaded) {
+                        kugouCookie = loadedSession.session.cookie
+                        kugouUserId = loadedSession.session.userId
+                        kugouNickname = loadedSession.session.nickname
+                        kugouAvatar = loadedSession.session.avatar
+                    }
+                }
+                // HyacinePlayer 不保留任何明文凭据副本
+                getSharedPreferences("aura.cloud", MODE_PRIVATE).edit()
+                    .remove("kugouCookie")
+                    .remove("kugouNickname")
+                    .remove("kugouAvatar")
+                    .remove("kugouDfid")
+                    .apply()
+                kugou.notifySessionChanged()
+            } finally {
+                _kugouSessionReady.value = true
+            }
+        }
+        startupScope.launch(Dispatchers.IO) {
+            delay(180L)
+            runCatching { effects.registerProcessUsbMonitor() }
+        }
         I18n.initialize(this, settings.value.language)
         cutoutRing = CutoutRingSettings(this)
         desktopWidget = DesktopWidgetSettings(this)
@@ -179,6 +197,7 @@ class AuraApplication : Application(), SingletonImageLoader.Factory {
             ),
         )
         if (!ok) return false
+        kugouSessionMutated = true
         kugouCookie = clean
         kugouUserId = effectiveId
         kugouNickname = nickname
@@ -186,6 +205,7 @@ class AuraApplication : Application(), SingletonImageLoader.Factory {
         kugouSessionLoadResult = KugouSessionLoadResult.Loaded(
             KugouStoredSession(clean, effectiveId, nickname, avatar),
         )
+        _kugouSessionReady.value = true
         getSharedPreferences("aura.cloud", MODE_PRIVATE).edit()
             .remove("kugouCookie")
             .remove("kugouNickname")
@@ -197,12 +217,14 @@ class AuraApplication : Application(), SingletonImageLoader.Factory {
     }
 
     fun clearKugouSession() {
+        kugouSessionMutated = true
         session.clearKugouSession()
         kugouCookie = ""
         kugouUserId = 0L
         kugouNickname = ""
         kugouAvatar = ""
         kugouSessionLoadResult = KugouSessionLoadResult.Empty
+        _kugouSessionReady.value = true
         getSharedPreferences("aura.cloud", MODE_PRIVATE).edit()
             .remove("kugouCookie")
             .remove("kugouNickname")

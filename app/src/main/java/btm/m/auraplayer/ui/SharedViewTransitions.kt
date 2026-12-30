@@ -926,7 +926,7 @@ internal fun seamlessLightRoute(route: String): Boolean {
 private val SEAMLESS_LIGHT_ROUTES = setOf(
     "theme", "navigation_material", "alive_material", "kugou_login", "floating_lyrics",
     "floating_lyrics_material", "cutout_ring", "rear_screen", "llm_translation",
-    "audio_effects", "effect_library", "effect_custom", "effect_online", "blocked_songs",
+    "blocked_songs",
     "downloads", "aura_sing", "aura_sing_downloads", "aura_sing_cache", "spatial_cover_downloads",
     "spatial_cover_cache", "home_order", "switch_user", "qq_switch_user", "performance_monitor",
     "diagnostics", "crash_logs",

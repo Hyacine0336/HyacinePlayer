@@ -104,6 +104,7 @@ import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
+import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
 import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -1801,7 +1802,11 @@ private fun rememberFullPlayerMetrics(
     val usesStageDock = coverflowActive && landscape
     val compactWindow = isCompactPlayerWindow(w, h, isMultiWindow)
     val compactScale = if (compactWindow) (h.value / 640f).coerceIn(0.78f, 1.0f) else 1f
-    val (portraitColX, portraitColW) = portraitControlColumnRange(w, w * (if (compactWindow) .055f else .058f * PlayerPaddingScale))
+    val (portraitColX, portraitColW) = portraitControlColumnRange(
+        w,
+        w * (if (compactWindow) .055f else .058f * PlayerPaddingScale),
+        tablet = tablet,
+    )
     val tabletMetadataHeight = with(density) { maxOf(48.dp, 56.sp.toDp() * .86f) }
     val tabletProgressFooterHeight = with(density) { maxOf(24.dp, 16.sp.toDp() + 4.dp) }
     val landscapeGeom = remember(
@@ -1842,11 +1847,12 @@ private fun rememberFullPlayerMetrics(
     val coverSize = if (landscapeGeom != null) {
         landscapeGeom.heroCoverSize
     } else {
-        minOf(
+        val rawPortraitCover = minOf(
             w - normalMargin * 2,
             (h - effectiveStatus - portraitNav) * (if (compactWindow) .40f else .46f),
             (seekCeiling - coverY - titleGap - titleToSeek).coerceAtLeast(1.dp),
-        ).coerceAtLeast(1.dp)
+        )
+        (if (tablet) minOf(rawPortraitCover, 440.dp) else rawPortraitCover).coerceAtLeast(1.dp)
     }
     val coverInset = playerCoverInset(w, coverSize, normalMargin)
     val coverX = normalMargin + coverInset
@@ -2967,6 +2973,7 @@ private fun PlayerLyricAndroidView(
     modifier: Modifier = Modifier,
 ) {
     val uiScale = model.settings.value.uiScale
+    val appTypeface = btm.m.auraplayer.ui.LocalAppTypeface.current
     key(uiScale) {
         var lyricViewRef by remember { mutableStateOf<PlayerLyricView?>(null) }
         LaunchedEffect(active, lyricsOpen, lyricViewRef) {
@@ -2979,6 +2986,7 @@ private fun PlayerLyricAndroidView(
                 PlayerLyricView(context, uiScale).also { lyricViewRef = it }
             },
             update = {
+                it.setAppTypeface(appTypeface)
                 val lyricTilt = if (appearance.spatialLyrics) {
                     scaleSpatialParallaxTilt(spatialTilt(), appearance.spatialLyricsSensitivity)
                 } else {
@@ -3729,8 +3737,7 @@ internal fun PlayerProgressSection(
             val usbStatus by model.app.effects.usbStatus.collectAsState()
             val usbExclusivePrefix = if (usbStatus is UsbExclusiveStatus.Active) "${tr("player_usb_exclusive_badge", "USB 独占")} · " else ""
             if (appearance.showAudioInfo && song.cloud) {
-                // Quality is display-only now. The old dropdown both refreshed
-                // and changed the stream; keep the badge but remove the trigger.
+                val levels = model.qualityDetails.ifEmpty { streamQuality(model.streamInfo)?.let(::listOf).orEmpty() }
                 val badgeShape = if (expressive != null) RoundedCornerShape(50.dp) else RoundedCornerShape(50)
                 val badgeBg = when {
                     expressive != null -> expressive.tertiaryContainer
@@ -3740,24 +3747,63 @@ internal fun PlayerProgressSection(
                     expressive != null -> expressive.onTertiaryContainer
                     else -> timeColor
                 }
-                Box(
-                    Modifier
-                        .align(Alignment.Center)
-                        .padding(horizontal = 52.dp)
-                        .clip(badgeShape)
-                        .background(badgeBg)
-                        .padding(horizontal = if (expressive != null) 11.dp else 9.dp, vertical = 2.dp),
-                ) {
-                    Text(
-                        usbExclusivePrefix + qualityName(actualQuality ?: model.quality, false, song.isKugou),
-                        color = badgeFg,
-                        fontSize = 11.sp,
-                        lineHeight = 13.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        fontWeight = FontWeight.SemiBold,
+                val entry = DropdownEntry(buildList {
+                    if (model.qualityError) {
+                        add(DropdownItem(tr("quality_retry", "获取音质失败，点击重试"), onClick = model::refreshQualities))
+                    }
+                    addAll(
+                        qualityDropdownItems(
+                            levels,
+                            actualQuality ?: model.quality,
+                            { cloudQualityText(it, isQq = false, isKugou = song.isKugou) },
+                        ) { model.selectQuality(it.quality) },
                     )
-                }
+                    if (isEmpty()) {
+                        add(
+                            DropdownItem(
+                                if (model.qualityLoading) tr("loading", "加载中…") else tr("quality_unavailable", "此歌曲暂无可用音质"),
+                                enabled = false,
+                            ),
+                        )
+                    }
+                })
+                GlassIconDropdownMenu(
+                    entry = entry,
+                    backdrop = backdrop,
+                    modifier = Modifier.align(Alignment.Center).padding(horizontal = 52.dp),
+                    onExpandedChange = { expanded ->
+                        onQualityMenuExpanded(expanded)
+                        if (expanded) model.refreshQualities()
+                    },
+                    trigger = { toggle, enabled ->
+                        Row(
+                            modifier = Modifier
+                                .clip(badgeShape)
+                                .background(badgeBg)
+                                .clickable(enabled = enabled, onClick = toggle)
+                                .padding(horizontal = if (expressive != null) 11.dp else 9.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                usbExclusivePrefix + qualityName(actualQuality ?: model.quality, false, song.isKugou),
+                                modifier = Modifier.weight(1f, fill = false),
+                                color = badgeFg,
+                                fontSize = 11.sp,
+                                lineHeight = 13.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Icon(
+                                imageVector = MiuixIcons.Symbol.ChevronForward.toImageVector(),
+                                contentDescription = null,
+                                tint = badgeFg.copy(alpha = 0.78f),
+                                modifier = Modifier.size(12.dp).rotate(90f),
+                            )
+                        }
+                    },
+                )
             } else if (appearance.showAudioInfo) {
                 Box(
                     Modifier

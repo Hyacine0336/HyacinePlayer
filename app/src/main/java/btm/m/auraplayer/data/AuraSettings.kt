@@ -438,6 +438,7 @@ data class Appearance(
     val navigationOffsetDp: Int = 0,
     val uiScalePreset: UiScalePreset = UiScalePreset.PERCENT_105,
     val customUiScalePercentHundredths: Int = DEFAULT_UI_SCALE_PERCENT * 100,
+    val appFont: AppFont = AppFont.SYSTEM,
     val labels: String = "icon_and_text",
     val predictive: Boolean = true,
     val maxBackProgress: Float = .9f,
@@ -615,6 +616,7 @@ class AuraSettings(context: Context) {
             uiScalePreset = UiScalePreset.fromPreference(prefs.getString("uiScalePreset", null)),
             customUiScalePercentHundredths = prefs.getInt("customUiScalePercentHundredths", DEFAULT_UI_SCALE_PERCENT * 100)
                 .coerceIn(UI_SCALE_PERCENT_HUNDREDTHS_RANGE),
+            appFont = AppFont.fromPreference(prefs.getString("appFont", null)),
             labels = prefs.getString("labels", "icon_and_text")!!,
             predictive = prefs.getBoolean("predictive", true),
             maxBackProgress = prefs.getFloat("backMaximum", .9f).coerceIn(.1f, 1f),
@@ -730,6 +732,7 @@ class AuraSettings(context: Context) {
             .putInt("navigationOffsetDp", v.navigationOffsetDp)
             .putString("uiScalePreset", v.uiScalePreset.name)
             .putInt("customUiScalePercentHundredths", v.customUiScalePercentHundredths)
+            .putString("appFont", v.appFont.prefValue)
             .putBoolean("predictive", v.predictive).putFloat("backMaximum", v.maxBackProgress)
             .putBoolean("seamlessAnimationEnabled", v.seamlessAnimationEnabled)
             .putFloat("seamlessSpeed", v.seamlessSpeed).putFloat("seamlessDim", v.seamlessDim)

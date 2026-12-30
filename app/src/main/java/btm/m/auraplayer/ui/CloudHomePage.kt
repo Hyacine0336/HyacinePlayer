@@ -1038,29 +1038,43 @@ private fun KugouPlaylistFilterRow(
         tr("collected_short", "收藏"),
     )
     val shape = RoundedCornerShape(999.dp)
-    LazyRow(
-        contentPadding = contentPadding,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        itemsIndexed(labels) { index, label ->
-            val selected = index == selectedIndex
-            val interaction = remember { MutableInteractionSource() }
-            Box(
-                modifier = Modifier
-                    .pressScaleInDraw(interaction)
-                    .clip(shape)
-                    .background(if (selected) activeBg else inactiveBg)
-                    .clickable(interactionSource = interaction, indication = null) { onSelect(index) }
-                    .padding(horizontal = 12.dp, vertical = 5.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = label,
-                    color = if (selected) activeFg else inactiveFg,
-                    fontSize = 12.sp,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                    maxLines = 1,
-                )
+    val renderPill: @Composable (Int, String, Modifier) -> Unit = { index, label, itemModifier ->
+        val selected = index == selectedIndex
+        val interaction = remember { MutableInteractionSource() }
+        Box(
+            modifier = itemModifier
+                .pressScaleInDraw(interaction)
+                .clip(shape)
+                .background(if (selected) activeBg else inactiveBg)
+                .clickable(interactionSource = interaction, indication = null) { onSelect(index) }
+                .padding(horizontal = 12.dp, vertical = 5.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = label,
+                color = if (selected) activeFg else inactiveFg,
+                fontSize = 12.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                maxLines = 1,
+            )
+        }
+    }
+    if (LocalAuraLayout.current.tablet) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(contentPadding),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            labels.forEachIndexed { index, label ->
+                renderPill(index, label, Modifier.weight(1f))
+            }
+        }
+    } else {
+        LazyRow(
+            contentPadding = contentPadding,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            itemsIndexed(labels) { index, label ->
+                renderPill(index, label, Modifier)
             }
         }
     }

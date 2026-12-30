@@ -92,7 +92,7 @@ internal fun SoftGlassHeaderTabs(
                 MaterialExpressiveSegmentedTabs(
                     tabs = tabs,
                     selected = selected,
-                    scrollable = scrollable,
+                    scrollable = scrollable && !LocalAuraLayout.current.tablet,
                     onSelected = onSelected,
                 )
                 return
@@ -160,8 +160,12 @@ internal fun SoftGlassHeaderTabs(
             )
     } else Modifier.background(if (!advancedMaterial) surfaceTint.copy(alpha = 1f) else surfaceTint, shape)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val inset = pillInset ?: LocalAuraLayout.current.pageMargin
-        val tabsWidth = ((maxWidth - inset * 2).coerceAtLeast(0.dp) * widthScale).coerceAtMost(maxWidth) * finalWidthScale
+        val layout = LocalAuraLayout.current
+        val inset = pillInset ?: layout.pageMargin
+        val effectiveWidthScale = if (layout.tablet) 1f else widthScale
+        val effectiveFinalWidthScale = if (layout.tablet) 1f else finalWidthScale
+        val tabsWidth = ((maxWidth - inset * 2).coerceAtLeast(0.dp) * effectiveWidthScale).coerceAtMost(maxWidth) * effectiveFinalWidthScale
+        val useScroll = scrollable && !layout.tablet && tabsWidth < (tabs.size * 84).dp
         BoxWithConstraints(Modifier.align(Alignment.Center).width(tabsWidth).padding(vertical = 8.dp)) {
         val softShadow = if (forceSoft && !usesAliveGlass()) {
             Modifier.materialSurfaceShadow(
@@ -177,7 +181,7 @@ internal fun SoftGlassHeaderTabs(
                 .then(glass),
         )
         Row(
-            Modifier.fillMaxWidth().height(53.dp * 0.93f * 0.97f * 0.92f).padding(4.dp).then(if (scrollable) Modifier.horizontalScroll(rememberScrollState()) else Modifier),
+            Modifier.fillMaxWidth().height(53.dp * 0.93f * 0.97f * 0.92f).padding(4.dp).then(if (useScroll) Modifier.horizontalScroll(rememberScrollState()) else Modifier),
             horizontalArrangement = Arrangement.spacedBy(0.dp),
         ) {
             tabs.forEachIndexed { index, label ->
@@ -194,7 +198,7 @@ internal fun SoftGlassHeaderTabs(
                     label = "tabText$index",
                 )
                 Box(
-                    (if (scrollable) Modifier.width(80.dp) else Modifier.weight(1f))
+                    (if (useScroll) Modifier.width(80.dp) else Modifier.weight(1f))
                         .pressScale(interaction, pressedScale = .97f)
                         .fillMaxHeight()
                         .clip(shape)

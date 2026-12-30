@@ -19,9 +19,9 @@ final class LyricMotion {
     static void ripple(LyricFocus singing, float[] base, float[] height, long[] aimAt,
                        float[] nextAim, long now, float to, float anchor, float bandTop,
                        int focus, int previousCount) {
-        float delay = 0f, step = 50f;
+        float delay = 0f, step = 26f;
         for (int i = 0; i < base.length; i++) {
-            aimAt[i] = now + Math.round(singing.count > 1 || previousCount > 1 ? 0f : delay);
+            aimAt[i] = now + Math.round(singing.count > 1 || previousCount > 1 ? 0f : Math.min(180f, delay));
             nextAim[i] = to;
             float y = anchor + singing.position(i, base) - to;
             if (y + height[i] >= bandTop) {

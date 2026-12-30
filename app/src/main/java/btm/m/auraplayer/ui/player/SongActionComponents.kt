@@ -3,6 +3,7 @@ package btm.m.auraplayer.ui.player
 import android.content.SharedPreferences
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -11,8 +12,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -51,14 +54,17 @@ internal fun sheetForeground(): Color =
 
 /** Same sampling and edge light as glass dialogs, with a neutral surface in either theme. */
 @Composable
-internal fun Modifier.neutralSheetMaterial(backdrop: Backdrop?): Modifier {
-    val shape = RoundedCornerShape(topStart = 40.dp, topEnd = 40.dp)
+internal fun Modifier.neutralSheetMaterial(
+    backdrop: Backdrop?,
+    shape: Shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+): Modifier {
     val light = MiuixTheme.colorScheme.surface.luminance() > .5f
+    val solidSurface = if (light) Color(0xFFF6F7FA) else Color(0xFF181A20)
     Modifier.aliveAwareGlassSurface(
-        backdrop, shape, if (light) Color(0xFFF5F5F5) else Color(0xFF202022),
+        backdrop, shape, solidSurface, modifier = this.clip(shape),
     )?.let { return it }
     if (usesHyperGlass()) {
-        return hyperGlassSurface(
+        return this.clip(shape).hyperGlassSurface(
             backdrop,
             shape,
             material = GlassBottomSheetDefaults.material(),
@@ -67,19 +73,39 @@ internal fun Modifier.neutralSheetMaterial(backdrop: Backdrop?): Modifier {
             fill = GlassBottomSheetDefaults.containerColor(),
         )
     }
-    if (usesSoftGlass()) return softGlassSurface(backdrop, shape, thick = true)
-    val solidSurface = if (light) Color(0xFFF5F5F5) else Color(0xFF202022)
-    val tint = solidSurface.copy(alpha = .80f)
-    val overlay = if (usesMochiGlass()) tint.copy(alpha = .30f) else tint
-    return if (backdrop == null || !LocalAdvancedMaterialEnabled.current) {
-        clip(shape).background(if (!LocalAdvancedMaterialEnabled.current) solidSurface else tint, shape)
-    } else drawLiquidGlassBackdrop(
-        backdrop = backdrop, shape = { shape },
-        effects = { vibrancy(); blur(8.dp.toPx()); lens(14.dp.toPx(), 22.dp.toPx(), chromaticAberration = true) },
-        highlight = { Highlight.Default.copy(alpha = .55f) },
-        onDrawSurface = { drawRect(overlay) },
-        thick = true,
+    if (usesSoftGlass()) return this.clip(shape).softGlassSurface(backdrop, shape, thick = true)
+    val tint = if (light) Color(0xFFF6F7FA).copy(alpha = 0.68f) else Color(0xFF181A20).copy(alpha = 0.54f)
+    val overlay = if (usesMochiGlass()) tint.copy(alpha = if (light) 0.42f else 0.34f) else tint
+    val hairline = Modifier.border(
+        width = 0.8.dp,
+        brush = Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = if (light) 0.65f else 0.24f),
+                Color.Transparent,
+            ),
+        ),
+        shape = shape,
     )
+    return if (backdrop == null || !LocalAdvancedMaterialEnabled.current) {
+        this.clip(shape)
+            .background(if (!LocalAdvancedMaterialEnabled.current) solidSurface else tint, shape)
+            .then(hairline)
+    } else {
+        this.clip(shape)
+            .drawLiquidGlassBackdrop(
+                backdrop = backdrop,
+                shape = { shape },
+                effects = {
+                    vibrancy()
+                    blur(20.dp.toPx())
+                    lens(12.dp.toPx(), 18.dp.toPx(), chromaticAberration = true)
+                },
+                highlight = { Highlight.Default.copy(alpha = if (light) 0.72f else 0.48f) },
+                onDrawSurface = { drawRect(overlay) },
+                thick = true,
+            )
+            .then(hairline)
+    }
 }
 
 internal fun streamQuality(stream: StreamInfo?): CloudQuality? {
