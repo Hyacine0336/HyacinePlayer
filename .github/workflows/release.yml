@@ -142,7 +142,7 @@ jobs:
           if [ -s "$NOTES_FILE" ]; then
             if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
               gh release upload "$RELEASE_TAG" "$ASSET_DIR"/* --clobber
-              gh release edit "$RELEASE_TAG" --notes-file "$NOTES_FILE" --title "HyacinePlayer $RELEASE_TAG"
+              gh release edit "$RELEASE_TAG" --draft=false --notes-file "$NOTES_FILE" --title "HyacinePlayer $RELEASE_TAG"
             else
               gh release create "$RELEASE_TAG" "$ASSET_DIR"/* \
                 --title "HyacinePlayer $RELEASE_TAG" \
@@ -151,7 +151,7 @@ jobs:
           else
             if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
               gh release upload "$RELEASE_TAG" "$ASSET_DIR"/* --clobber
-              gh release edit "$RELEASE_TAG" --title "HyacinePlayer $RELEASE_TAG"
+              gh release edit "$RELEASE_TAG" --draft=false --title "HyacinePlayer $RELEASE_TAG"
             else
               gh release create "$RELEASE_TAG" "$ASSET_DIR"/* \
                 --title "HyacinePlayer $RELEASE_TAG" \
