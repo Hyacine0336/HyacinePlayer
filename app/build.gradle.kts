@@ -44,8 +44,8 @@ android {
         applicationId = "btm.m.hyacineplayer"
         minSdk = 33
         targetSdk = 37
-        versionCode = 4000008
-        versionName = "1.0.6.1"
+        versionCode = 4000009
+        versionName = "1.0.6.2"
         manifestPlaceholders["appLabel"] = "HyacinePlayer"
         buildConfigField("String", "BUILD_DATE", "\"$buildDate\"")
         ndk {

@@ -369,36 +369,6 @@ internal fun buildSettingsSearchEntries(
                 target = SettingsSearchTarget.Route("appearance_settings"),
             ),
         )
-        if (settings.appGlassMaterial == AppGlassMaterial.GLASS) {
-            add(
-                SettingsSearchEntry(
-                    id = "liquid_glass_version",
-                    category = SettingsSearchCategory.APPEARANCE,
-                    title = tr("liquid_glass_version", "Liquid Glass 版本"),
-                    summary = settings.liquidGlassVersion.number.toString(),
-                    path = listOf(appearance),
-                    target = SettingsSearchTarget.Route("appearance_settings"),
-                ),
-            )
-        }
-        add(
-            SettingsSearchEntry(
-                id = "settings_icon_style",
-                category = SettingsSearchCategory.APPEARANCE,
-                title = tr("settings_icon_style", "设置首页图标样式"),
-                path = listOf(appearance),
-                keywords = listOf(
-                    appearance,
-                    tr("settings_icon_style_none", "不显示"),
-                    tr("settings_icon_style_element", "元素"),
-                    tr("settings_icon_style_rounded", "圆角"),
-                    tr("settings_icon_style_circle", "圆形"),
-                    tr("settings_icon_style_hollow", "镂空"),
-                    "icon", "style", "图标", "样式",
-                ),
-                target = SettingsSearchTarget.Route("appearance_settings"),
-            ),
-        )
         if (navMaterialVisible) {
             add(
                 SettingsSearchEntry(
@@ -440,16 +410,6 @@ internal fun buildSettingsSearchEntries(
         )
         add(
             SettingsSearchEntry(
-                id = "bottom_navigation_content",
-                category = SettingsSearchCategory.APPEARANCE,
-                title = tr("bottom_navigation_content", "底部导航栏内容"),
-                path = listOf(appearance),
-                keywords = listOf(appearance, features, "tab", "tabs", "导航", "底栏"),
-                target = SettingsSearchTarget.Route("appearance_settings"),
-            ),
-        )
-        add(
-            SettingsSearchEntry(
                 id = "nav_vertical_offset",
                 category = SettingsSearchCategory.APPEARANCE,
                 title = tr("nav_vertical_offset", "底部导航栏垂直偏移"),
@@ -486,44 +446,12 @@ internal fun buildSettingsSearchEntries(
         )
         add(
             SettingsSearchEntry(
-                id = "back_maximum",
-                category = SettingsSearchCategory.APPEARANCE,
-                title = tr("back_maximum", "预测性返回动画最大进度"),
-                path = listOf(appearance),
-                keywords = listOf(appearance, tr("predictive_back", "预测性返回动画"), "back", "progress"),
-                target = SettingsSearchTarget.Route("appearance_settings"),
-            ),
-        )
-        add(
-            SettingsSearchEntry(
                 id = "seamless_animation_enabled",
                 category = SettingsSearchCategory.APPEARANCE,
                 title = tr("seamless_animation_enabled", "一镜展开动画"),
                 summary = tr("seamless_animation_enabled_summary", "关闭后页面切换恢复为滑动 + 淡入的经典效果"),
-                path = listOf(appearance, tr("theme", "主题")),
-                keywords = listOf(appearance, tr("theme", "主题"), "seamless", "animation", "一镜展开", "转场", "动画", "经典", "滑动"),
-                target = SettingsSearchTarget.Route("theme"),
-            ),
-        )
-        add(
-            SettingsSearchEntry(
-                id = "seamless_backdrop_blur",
-                category = SettingsSearchCategory.APPEARANCE,
-                title = tr("seamless_backdrop_blur", "展开背景模糊"),
-                summary = tr("seamless_backdrop_blur_summary", "一镜展开/收起时对底层页面做渐变模糊；关闭可降低绘制负载"),
-                path = listOf(appearance, tr("seamless_animation", "一镜展开动画")),
-                keywords = listOf(appearance, "seamless", "blur", "background", "一镜展开", "背景模糊", "模糊", "展开"),
-                target = SettingsSearchTarget.Route("appearance_settings"),
-            ),
-        )
-        add(
-            SettingsSearchEntry(
-                id = "limit_idle_refresh60",
-                category = SettingsSearchCategory.APPEARANCE,
-                title = tr("limit_idle_refresh60", "静止时限制 60Hz"),
-                summary = tr("limit_idle_refresh60_summary", "仅一镜转场期间使用高刷，转场结束立即释放；开启后其余时间限制为 60Hz 省电，关闭则跟随系统"),
-                path = listOf(appearance, tr("seamless_animation", "一镜展开动画")),
-                keywords = listOf(appearance, "60hz", "120hz", "refresh", "refresh rate", "刷新率", "耗电", "省电", "一镜展开"),
+                path = listOf(appearance),
+                keywords = listOf(appearance, "seamless", "animation", "一镜展开", "转场", "动画", "经典", "滑动"),
                 target = SettingsSearchTarget.Route("appearance_settings"),
             ),
         )
@@ -551,32 +479,11 @@ internal fun buildSettingsSearchEntries(
         )
         add(
             SettingsSearchEntry(
-                id = "seamless_tilt",
-                category = SettingsSearchCategory.APPEARANCE,
-                title = tr("seamless_tilt", "3D 透视倾斜"),
-                summary = tr("seamless_tilt_summary", "展开/收起时卡片带轻量 3D 倾斜；关闭可进一步降低绘制负载"),
-                path = listOf(appearance),
-                keywords = listOf(appearance, "seamless", "tilt", "3d", "一镜展开", "动画", "倾斜"),
-                target = SettingsSearchTarget.Route("appearance_settings"),
-            ),
-        )
-        add(
-            SettingsSearchEntry(
                 id = "seamless_speed",
                 category = SettingsSearchCategory.APPEARANCE,
                 title = tr("seamless_speed", "动画速率"),
                 path = listOf(appearance),
                 keywords = listOf(appearance, "seamless", "speed", "一镜展开", "动画", "速率", "速度"),
-                target = SettingsSearchTarget.Route("appearance_settings"),
-            ),
-        )
-        add(
-            SettingsSearchEntry(
-                id = "seamless_dim",
-                category = SettingsSearchCategory.APPEARANCE,
-                title = tr("seamless_dim", "背景压暗"),
-                path = listOf(appearance),
-                keywords = listOf(appearance, "seamless", "dim", "scrim", "一镜展开", "压暗", "背景"),
                 target = SettingsSearchTarget.Route("appearance_settings"),
             ),
         )
@@ -700,20 +607,6 @@ internal fun buildSettingsSearchEntries(
                     "sidebar", "侧边栏", "听歌统计",
                 ),
                 target = SettingsSearchTarget.Route("home_sidebar_settings"),
-            ),
-        )
-        add(
-            SettingsSearchEntry(
-                id = "artist_album_settings",
-                category = SettingsSearchCategory.FEATURES,
-                title = artistAlbumTitle,
-                keywords = listOf(
-                    features,
-                    tr("artists", "艺术家"),
-                    tr("albums", "专辑"),
-                    "artist", "album", "歌手", "多歌手", "分隔符",
-                ),
-                target = SettingsSearchTarget.Route("artist_album_settings"),
             ),
         )
         add(
@@ -857,13 +750,11 @@ internal fun buildSettingsSearchEntries(
                     tr("player_interface_theme", "界面主题"),
                     tr("player_glass_effect", "玻璃效果"),
                     tr("player_blur_amount", "模糊程度"),
-                    tr("player_special_effect", "特殊效果"),
                     tr("player_lyrics_awake", "显示歌词时屏幕常亮"),
                     tr("player_lyrics_immersive", "歌词自动沉浸"),
                     tr("player_lyric_double_tap_seek", "双击歌词跳转"),
                     tr("player_previous_restart_current", "上一首先回到开头"),
                     tr("player_smart_source_switch", "智能换源"),
-                    tr("experimental_features", "实验性功能"),
                     "player", "lyrics", "cover", "封面", "歌词", "背景", "动效", "沉浸",
                 ),
                 target = SettingsSearchTarget.Route("now_playing_settings"),
@@ -963,24 +854,6 @@ internal fun buildSettingsSearchEntries(
                 target = SettingsSearchTarget.Route("blocked_songs"),
             ),
         )
-        add(
-            SettingsSearchEntry(
-                id = "cutout_ring",
-                category = SettingsSearchCategory.DEVICE_EXTENSIONS,
-                title = cutoutRingTitle,
-                summary = cutoutSummary,
-                keywords = listOf(
-                    playback,
-                    tr("settings_group_device_extensions", "桌面与设备扩展"),
-                    tr("cutout_ring_group_display", "显示内容与行为"),
-                    tr("cutout_ring_group_appearance", "外观与颜色"),
-                    tr("cutout_ring_group_geometry", "位置与形状"),
-                    "cutout", "ring", "camera", "挖孔", "光环", "进度环",
-                ),
-                target = SettingsSearchTarget.Route("cutout_ring"),
-            ),
-        )
-
         // --- Information ---
         add(
             SettingsSearchEntry(
@@ -1031,20 +904,6 @@ internal fun buildSettingsSearchEntries(
                 path = listOf(softwareUpdateTitle),
                 keywords = listOf(information, "changelog", "release notes", "更新"),
                 target = SettingsSearchTarget.Route("update_log"),
-            ),
-        )
-        add(
-            SettingsSearchEntry(
-                id = "donate",
-                category = SettingsSearchCategory.INFORMATION,
-                title = tr("donate", "捐赠"),
-                keywords = listOf(
-                    information,
-                    tr("afdian", "爱发电"),
-                    tr("wechat_reward", "微信赞赏码"),
-                    "sponsor", "support", "赞赏", "支持",
-                ),
-                target = SettingsSearchTarget.Route("donate"),
             ),
         )
     }

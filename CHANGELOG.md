@@ -2,6 +2,36 @@
 
 All notable changes to **HyacinePlayer** are documented in this file.
 
+## v1.0.6.2 (2026-12-30)
+
+### 中文
+
+#### 内置字体与字重修复
+- **内置三套字体**：直接将 `MiSansVF.ttf`、`NotoSansSC-VF.ttf` 以及 `HarmonyOS Sans SC`（Thin / Light / Regular / Medium / Bold / Black 六档字重）打包进 APK，切换字体即点即用，不再联网下载。
+- **修复字重重复叠加**：为可变字体与多字重静态字体构建独立 `FontFamily` 后，不再叠加第二次 `TextStyle.fontWeight` 偏移；歌词画布也同步按目标字重加载精确的内置字体实例。
+
+#### 播放页精简与 Coverflow 切换补全
+- **封面主题收敛**：正在播放界面仅保留「**方形**」与「**Coverflow**」两种主题，自动迁移旧的平铺/黑胶配置，并清理了雪雨特效、切歌封面动画、3D 视差、歌词背景主题、实验性空间封面/歌词、ColorOS 锁屏歌词等冗余选项。
+- **补全 Coverflow 视图切换**：开启 Coverflow 下的三页左右滑动切换（播放列表 | 封面 | 歌词）— 滑动封面轮播区可切歌，滑动下方控制区或歌词/列表页可切换视图；补上居中封面的双指缩小进入播放列表手势，并为顶部三点指示器预留充足间距。
+
+#### 全局设置项精简
+- 清理了主题页重复项、导航栏多余版本/图标样式开关、一镜展开细碎开关、搜索页外观微调与冗余开关、侧边栏圆角模糊滑块、横幅玻璃参数子面板、酷狗本地服务占位项以及 USB 音量条偏移微调项，并同步更新设置搜索索引。
+
+### English
+
+#### Bundled Fonts & Font Weight Fix
+- **Bundled 3 font families in the APK**: `MiSansVF.ttf`, `NotoSansSC-VF.ttf`, and 6 static weights of `HarmonyOS Sans SC` (Thin to Black) are now packaged directly in `assets/fonts/` for instant offline switching.
+- **Fixed double-shifted font weights**: Avoids applying a second `TextStyle.fontWeight` offset when a bundled `FontFamily` already carries the adjusted weight, and updates `PlayerLyricView` to resolve exact variable/static weights directly from assets.
+
+#### Now Playing Cleanup & Coverflow Switching
+- **Streamlined cover themes**: Kept only **Square** and **Coverflow** (migrating legacy Tiled/Vinyl configs to Square) and removed weather effects, cover switch animations, 3D parallax, lyric background themes, experimental spatial cover/lyrics, and ColorOS lockscreen lyrics options.
+- **Fixed Coverflow view switching**: Enabled horizontal swiping across Playlist | Cover | Lyrics in Coverflow mode (the carousel band keeps spinning albums while the lower control area and Lyrics/Queue views switch pages), added two-finger pinch-in on the centered Coverflow card to jump to Playlist, and increased top header spacing for the 3-dot indicator.
+
+#### Settings Cleanup
+- Removed duplicate theme toggles, unused icon/glass-version switches, minor seamless-animation toggles, search appearance sliders, sidebar geometry/blur sliders, banner glass micro-sliders, the placeholder Kugou local-service row, and USB volume HUD offset sliders; synced Settings Search accordingly.
+
+---
+
 ## v1.0.6.1 (2026-12-30)
 
 ### 中文

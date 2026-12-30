@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package btm.m.auraplayer.ui.player
 
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import android.os.Build
@@ -82,7 +84,7 @@ internal fun resolveActiveCoverTheme(
     isLandscape: Boolean,
     landscapeAutoCoverflow: Boolean,
 ): CoverTheme = when {
-    coverTheme != CoverTheme.SQUARE -> coverTheme
+    coverTheme == CoverTheme.COVERFLOW -> CoverTheme.COVERFLOW
     isLandscape && landscapeAutoCoverflow -> CoverTheme.COVERFLOW
     else -> CoverTheme.SQUARE
 }
@@ -127,7 +129,7 @@ internal fun computeCoverflowMetrics(
         val dockBottomPadding = if (availableHeight < 660.dp) 12.dp else 18.dp
         // Reserve space matching Portrait SQUARE's Title + Seek + Transport + Volume + BottomActions layout.
         val dockReserve = (if (includeVolumeInDock) 318.dp else 274.dp) + dockBottomPadding
-        val topHeaderReserve = if (availableHeight < 660.dp) 48.dp else 62.dp
+        val topHeaderReserve = if (availableHeight < 660.dp) 58.dp else 72.dp
         val carouselBudget = (availableHeight - topHeaderReserve - dockReserve).coerceAtLeast(180.dp)
         val reflectionRatio = 0.22f
         val maxCardFromHeight = (carouselBudget - 10.dp).coerceAtLeast(140.dp) / (1f + reflectionRatio)
@@ -744,6 +746,7 @@ internal data class CoverThemeStageParams(
     val onDragActiveChange: (Boolean) -> Unit = {},
     val onCoverLongPress: () -> Unit = {},
     val onCoverflowExit: () -> Unit = {},
+    val onPinchCommitQueue: () -> Unit = {},
     val headerBackVisible: Boolean = true,
 )
 
@@ -1251,6 +1254,25 @@ internal fun PlayerCoverflowStage(
                     Box(
                         modifier = Modifier
                             .size(metrics.cardSize)
+                            .pointerInput(isCentered, interactive, lyricsOpen, queueOpen) {
+                                if (isCentered && interactive && !lyricsOpen && !queueOpen) {
+                                    awaitEachGesture {
+                                        var cumulativeZoom = 1f
+                                        var committed = false
+                                        do {
+                                            val event = awaitPointerEvent()
+                                            if (event.changes.size >= 2) {
+                                                cumulativeZoom *= event.calculateZoom()
+                                                if (!committed && cumulativeZoom < 0.84f) {
+                                                    committed = true
+                                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    params.onPinchCommitQueue()
+                                                }
+                                            }
+                                        } while (event.changes.any { it.pressed })
+                                    }
+                                }
+                            }
                             .pointerInput(isCentered, interactive) {
                                 if (isCentered && interactive) {
                                     detectTapGestures(onLongPress = { params.onCoverLongPress() })

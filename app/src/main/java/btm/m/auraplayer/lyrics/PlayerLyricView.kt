@@ -243,6 +243,8 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
     private var builtHorizontalInsetDp = -1f
     private var lyricTheme: LyricTheme = LyricTheme.BLUR
     private var builtLyricTheme: LyricTheme = LyricTheme.BLUR
+    private var appFont: btm.m.auraplayer.data.AppFont = btm.m.auraplayer.data.AppFont.SYSTEM
+    private var builtAppFont: btm.m.auraplayer.data.AppFont = btm.m.auraplayer.data.AppFont.SYSTEM
     private var appTypeface: Typeface? = null
     private var builtAppTypeface: Typeface? = null
     private var appFontWeightOffset: Int = 0
@@ -400,6 +402,19 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
         timestampPaint.typeface = themedTypeface(themeSpec.subWeight, themeSpec.italicSub)
         masks.evictAll()
         staticRowCache.evictAll()
+        rebuild()
+        invalidate()
+    }
+
+    fun setAppFont(font: btm.m.auraplayer.data.AppFont, weightOffset: Int = 0) {
+        if (appFont == font && appFontWeightOffset == weightOffset) return
+        appFont = font
+        appTypeface = null
+        appFontWeightOffset = weightOffset
+        timestampPaint.typeface = themedTypeface(themeSpec.subWeight, themeSpec.italicSub)
+        staticRowCache.evictAll()
+        masks.evictAll()
+        pending.clear()
         rebuild()
         invalidate()
     }
@@ -643,12 +658,19 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
         typefaceOverride: Typeface? = appTypeface,
         weightOffsetOverride: Int = appFontWeightOffset,
     ): Typeface {
-        val base = if (themeSpec.fontFamilyName == "default") {
-            typefaceOverride ?: Typeface.DEFAULT
-        } else {
-            Typeface.create(themeSpec.fontFamilyName, Typeface.NORMAL)
-        }
         val resolvedWeight = (weight + weightOffsetOverride).coerceIn(100, 900)
+        if (themeSpec.fontFamilyName == "default") {
+            if (typefaceOverride != null) {
+                return Typeface.create(typefaceOverride, resolvedWeight, italic)
+            }
+            return btm.m.auraplayer.data.AppFontManager.typefaceForWeight(
+                context = context,
+                font = appFont,
+                targetWeight = resolvedWeight,
+                italic = italic,
+            )
+        }
+        val base = Typeface.create(themeSpec.fontFamilyName, Typeface.NORMAL)
         return Typeface.create(base, resolvedWeight, italic)
     }
 
@@ -732,13 +754,14 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
         val spacing = lineSpacingScale; val insetDp = horizontalInsetDp
         val activeTheme = lyricTheme
         val activeSpec = themeSpec
+        val activeAppFont = appFont
         val activeAppTypeface = appTypeface
         val activeWeightOffset = appFontWeightOffset
         val centerActive = centerActiveLine
         // Retain the layout and appearance when the same content is attached again unchanged.
         if (source === lines && builtWidth == width && builtMode == mode && builtScale == scale &&
             builtBgScale == bgScale && builtLineSpacing == spacing && builtHorizontalInsetDp == insetDp &&
-            builtLyricTheme == activeTheme && builtAppTypeface == activeAppTypeface &&
+            builtLyricTheme == activeTheme && builtAppFont == activeAppFont && builtAppTypeface == activeAppTypeface &&
             builtAppFontWeightOffset == activeWeightOffset
         ) return
         val gen = ++generation
@@ -786,7 +809,7 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
             maskBlend.reset(prepared.keys)
             builtWidth = targetWidth; builtMode = mode; builtScale = scale; builtBgScale = bgScale
             builtLineSpacing = spacing; builtHorizontalInsetDp = insetDp; builtLyricTheme = activeTheme
-            builtAppTypeface = activeAppTypeface; builtAppFontWeightOffset = activeWeightOffset
+            builtAppFont = activeAppFont; builtAppTypeface = activeAppTypeface; builtAppFontWeightOffset = activeWeightOffset
             heights = FloatArray(rows.size) { rows[it].height }
             var y = 0f
             base = FloatArray(rows.size) { i -> y.also { y += heights[i] + rowGapPx } }

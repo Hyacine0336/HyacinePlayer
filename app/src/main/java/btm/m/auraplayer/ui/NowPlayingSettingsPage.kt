@@ -37,15 +37,8 @@ fun NowPlayingSettingsPage(padding: PaddingValues, open: (String) -> Unit = {}) 
     val glassBlur by fullScreen.animateFloat(transitionSpec = { tween(220) }, label = "blur") { if (it) 0f else 8f }
     val materialSetting = updateTransition(state.theme == PlayerTheme.MATERIAL, label = "player-material-setting")
     val materialBlur by materialSetting.animateFloat(transitionSpec = { tween(220) }, label = "blur") { if (it) 0f else 8f }
-    var pendingLyricTheme by remember { mutableStateOf<LyricTheme?>(null) }
-    var pendingSpatialNotice by remember { mutableStateOf(false) }
-    var pendingSpatialCoverNotice by remember { mutableStateOf(false) }
-    val lyricThemeItems = lyricThemeLabels()
-    val selectedDepthModel = SpatialDepthModel.byId(state.spatialCoverDepthModel)
-    val selectedMattingModel = SpatialMattingModel.byId(state.spatialCoverMattingModel)
-    val spatialModelsReady = remember(context, selectedDepthModel, selectedMattingModel, state.spatialCover) {
-        SpatialModelStore.readySelectionSummary(context, selectedDepthModel, selectedMattingModel)
-    }
+    val activeCoverTheme = if (state.coverTheme == CoverTheme.COVERFLOW) CoverTheme.COVERFLOW else CoverTheme.SQUARE
+    val coverThemes = listOf(CoverTheme.SQUARE, CoverTheme.COVERFLOW)
     WheelLazyColumn(pageContentModifier(), contentPadding = padding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Group(tr("appearance", "外观")) {
@@ -125,88 +118,29 @@ fun NowPlayingSettingsPage(padding: PaddingValues, open: (String) -> Unit = {}) 
                 ) { value ->
                     store.update { it.copy(showBufferedProgress = value) }
                 }
-                GlassDropdownPreference(tr("player_special_effect", "特殊效果"),
-                    playerWeatherLabels(),
-                    state.weather.ordinal, backdrop = LocalToolbarBackdrop.current) { index -> store.update { it.copy(weather = PlayerWeather.entries[index]) } }
-                GlassDropdownPreference(tr("player_cover_animation", "切歌时的封面动画"),
-                    listOf(tr("default", "默认"), tr("player_cover_card", "卡片"), tr("player_theme_blur", "模糊"), tr("player_cover_cover", "覆盖"),
-                        tr("player_cover_page", "翻页"), tr("player_cover_stack", "堆叠"), tr("player_cover_vertical_flip", "垂直翻转"), tr("player_cover_horizontal_flip", "水平翻转")),
-                    state.coverAnimation.ordinal, backdrop = LocalToolbarBackdrop.current) { index -> store.update { it.copy(coverAnimation = CoverAnimation.entries[index]) } }
                 GlassDropdownPreference(
                     tr("player_cover_theme", "封面主题"),
                     listOf(
                         tr("player_cover_theme_square", "方形"),
                         tr("player_cover_theme_coverflow", "Coverflow"),
-                        tr("player_cover_theme_tiled", "平铺"),
-                        tr("player_cover_theme_vinyl", "黑胶"),
                     ),
-                    state.coverTheme.ordinal,
+                    coverThemes.indexOf(activeCoverTheme).coerceAtLeast(0),
                     backdrop = LocalToolbarBackdrop.current,
                 ) { index ->
-                    store.update { it.copy(coverTheme = CoverTheme.entries[index]) }
+                    store.update { it.copy(coverTheme = coverThemes[index]) }
                 }
-                BlurAnimatedVisibility(state.coverTheme == CoverTheme.COVERFLOW, label = "player-coverflow-parallax-setting") {
-                    Column {
-                        SwitchPreference(
-                            title = tr("player_coverflow_parallax", "Coverflow 3D 体感视差"),
-                            summary = tr("player_coverflow_parallax_summary", "倾斜手机时，封面会跟着轻微偏转做出立体效果，不需要下载模型"),
-                            checked = state.coverflowParallax,
-                        ) { value -> store.update { it.copy(coverflowParallax = value) } }
-                        ParallaxSensitivitySlider(
-                            visible = state.coverflowParallax,
-                            label = "player-coverflow-parallax-sensitivity-setting",
-                            title = tr("player_parallax_tilt_sensitivity", "倾斜灵敏度"),
-                            value = state.coverflowParallaxSensitivity,
-                        ) { snapped ->
-                            store.update { it.copy(coverflowParallaxSensitivity = snapped) }
-                        }
-                    }
-                }
-                BlurAnimatedVisibility(state.coverTheme == CoverTheme.TILED, label = "player-tiled-dwell-setting") {
-                    Column {
-                        SliderPreference(
-                            title = tr("player_tiled_switch_dwell", "停留播放时长"),
-                            value = state.tiledSwitchDwellSeconds,
-                            range = 0.1f..5.0f,
-                            valueText = "${"%.1f".format(state.tiledSwitchDwellSeconds)} s",
-                            steps = 48,
-                            defaultValue = 2.0f,
-                        ) { value ->
-                            val snapped = ((value * 10f).roundToInt().coerceIn(1, 50)) / 10f
-                            store.update { it.copy(tiledSwitchDwellSeconds = snapped) }
-                        }
-                        SwitchPreference(
-                            title = tr("player_tiled_parallax", "平铺 3D 体感视差"),
-                            summary = tr("player_tiled_parallax_summary", "倾斜手机时，中间封面和背景封面墙会产生前后错落的视差，不需要下载模型"),
-                            checked = state.tiledParallax,
-                        ) { value -> store.update { it.copy(tiledParallax = value) } }
-                        ParallaxSensitivitySlider(
-                            visible = state.tiledParallax,
-                            label = "player-tiled-parallax-sensitivity-setting",
-                            title = tr("player_parallax_tilt_sensitivity", "倾斜灵敏度"),
-                            value = state.tiledParallaxSensitivity,
-                        ) { snapped ->
-                            store.update { it.copy(tiledParallaxSensitivity = snapped) }
-                        }
-                    }
-                }
-                BlurAnimatedVisibility(state.coverTheme == CoverTheme.SQUARE, label = "player-immersive-cover-setting") {
+                BlurAnimatedVisibility(activeCoverTheme == CoverTheme.SQUARE, label = "player-immersive-cover-setting") {
                     SwitchPreference(
                         title = tr("player_immersive_cover", "沉浸式封面"),
                         summary = tr("player_immersive_cover_summary", "让方形封面撑满播放器上半屏并与背景自然融合"),
                         checked = state.immersiveCover,
-                        enabled = state.coverTheme == CoverTheme.SQUARE,
+                        enabled = activeCoverTheme == CoverTheme.SQUARE,
                     ) { value ->
-                        if (state.coverTheme == CoverTheme.SQUARE) {
+                        if (activeCoverTheme == CoverTheme.SQUARE) {
                             store.update { it.copy(immersiveCover = value) }
                         }
                     }
                 }
-                SwitchPreference(
-                    title = tr("player_apple_music_animated_cover", "Apple Music 动态封面"),
-                    summary = tr("player_apple_music_animated_cover_summary", "拿到动态封面时自动改用沉浸式全幅显示，关闭则保持普通封面样式"),
-                    checked = state.appleMusicAnimatedCover,
-                ) { value -> store.update { it.copy(appleMusicAnimatedCover = value) } }
                 SwitchPreference(
                     title = tr("player_landscape_coverflow", "横屏自动进入 Coverflow"),
                     summary = tr("player_landscape_coverflow_summary", "横屏打开播放页时，自动切换到左右排开的 Coverflow 封面视图"),
@@ -265,81 +199,15 @@ fun NowPlayingSettingsPage(padding: PaddingValues, open: (String) -> Unit = {}) 
                     smartSourceSwitch = value
                     playbackPreferences.smartSourceSwitch = value
                 }
-                SwitchPreference(
-                    title = tr("player_lyric_size_in_more", "在「更多」中调整歌词大小"),
-                    summary = tr("player_lyric_size_in_more_summary", "将歌词大小从歌词选项移到「更多」面板，以下拉菜单选择"),
-                    checked = state.lyricSizeInMoreSheet,
-                ) { value -> store.update { it.copy(lyricSizeInMoreSheet = value) } }
-            }
-        }
-        item {
-            Group(tr("player_display_power", "显示与功耗")) {
-                SwitchPreference(
-                    title = tr("player_immersive_low_power", "沉浸歌词低功耗"),
-                    summary = tr("player_immersive_low_power_summary", "进入沉浸歌词后降低亮度并限制到 30Hz，同时关掉模糊、发光和逐字动效来省电；关闭后恢复完整动效并按下方刷新率运行"),
-                    checked = state.immersiveLowPower,
-                ) { value -> store.update { it.copy(immersiveLowPower = value) } }
-                GlassDropdownPreference(
-                    title = tr("player_immersive_refresh_rate", "沉浸歌词刷新率"),
-                    items = IMMERSIVE_REFRESH_RATE_OPTIONS.map { "${it}Hz" },
-                    selectedIndex = IMMERSIVE_REFRESH_RATE_OPTIONS.indexOf(state.immersiveRefreshRateHz).coerceAtLeast(0),
-                    backdrop = LocalToolbarBackdrop.current,
-                ) { index ->
-                    store.update { it.copy(immersiveRefreshRateHz = IMMERSIVE_REFRESH_RATE_OPTIONS[index]) }
-                }
             }
         }
         item {
             Group(tr("lyrics", "歌词")) {
-                GlassDropdownPreference(
-                    tr("player_lyric_theme", "歌词背景主题"),
-                    lyricThemeItems,
-                    state.lyricTheme.ordinal,
-                    backdrop = LocalToolbarBackdrop.current,
-                ) { index ->
-                    val picked = LyricTheme.entries[index]
-                    if (shouldPromptLyricThemePowerNotice(picked, state.lyricThemePowerNoticeDismissed)) {
-                        pendingLyricTheme = picked
-                    } else {
-                        store.update { it.copy(lyricTheme = picked) }
-                    }
-                }
-                BlurAnimatedVisibility(
-                    visible = state.lyricTheme == LyricTheme.TOKYO_CITYSCAPE,
-                    label = "player-tokyo-scene-time-setting",
-                ) {
-                    GlassDropdownPreference(
-                        tr("lyric_theme_tokyo_time", "东京景色时段"),
-                        tokyoSceneTimeLabels(),
-                        state.tokyoSceneTime.ordinal,
-                        backdrop = LocalToolbarBackdrop.current,
-                    ) { index ->
-                        store.update { it.copy(tokyoSceneTime = TokyoSceneTime.entries[index]) }
-                    }
-                }
-                BlurAnimatedVisibility(
-                    visible = state.lyricTheme == LyricTheme.TOKYO_CITYSCAPE,
-                    label = "player-tokyo-scene-landmark-setting",
-                ) {
-                    GlassDropdownPreference(
-                        tr("lyric_theme_tokyo_landmark", "东京景色"),
-                        tokyoSceneLandmarkLabels(),
-                        state.tokyoSceneLandmark.ordinal,
-                        backdrop = LocalToolbarBackdrop.current,
-                    ) { index ->
-                        store.update { it.copy(tokyoSceneLandmark = TokyoSceneLandmark.entries[index]) }
-                    }
-                }
                 SwitchPreference(
                     title = tr("player_bluetooth_lyrics", "蓝牙歌词"),
                     summary = tr("player_bluetooth_lyrics_summary", "把当前歌词行发送到蓝牙耳机/车机的歌曲标题上，艺术家保留「歌手 - 歌名」"),
                     checked = state.bluetoothLyrics,
                 ) { value -> store.update { it.copy(bluetoothLyrics = value) } }
-                SwitchPreference(
-                    title = tr("player_coloros_lyrics", "ColorOS 锁屏歌词"),
-                    summary = tr("player_coloros_lyrics_summary", "将整首歌词发给系统，方便 ColorOS 锁屏和流体云显示逐字歌词；只在切歌或歌词变动时更新一次"),
-                    checked = state.colorOsLyrics,
-                ) { value -> store.update { it.copy(colorOsLyrics = value) } }
                 SwitchPreference(
                     title = tr("player_lyrics_awake", "显示歌词时屏幕常亮"),
                     summary = tr("player_lyrics_awake_summary", "停留在歌词界面时不自动息屏"),
@@ -386,131 +254,7 @@ fun NowPlayingSettingsPage(padding: PaddingValues, open: (String) -> Unit = {}) 
                 }
             }
         }
-        item {
-            Group(tr("experimental_features", "实验性功能")) {
-                SwitchPreference(
-                    title = tr("player_spatial_lyrics", "空间歌词效果"),
-                    summary = tr("player_spatial_lyrics_summary", "倾斜手机时歌词会随角度产生前后分层和轻微晃动，会更耗电"),
-                    checked = state.spatialLyrics,
-                ) { value ->
-                    if (shouldPromptSpatialLyricsPowerNotice(value, state.spatialLyricsPowerNoticeDismissed)) {
-                        pendingSpatialNotice = true
-                    } else {
-                        store.update { it.copy(spatialLyrics = value) }
-                    }
-                }
-                ParallaxSensitivitySlider(
-                    visible = state.spatialLyrics,
-                    label = "player-spatial-lyrics-sensitivity-setting",
-                    title = tr("player_parallax_tilt_sensitivity", "倾斜灵敏度"),
-                    value = state.spatialLyricsSensitivity,
-                ) { snapped ->
-                    store.update { it.copy(spatialLyricsSensitivity = snapped) }
-                }
-                SwitchPreference(
-                    title = tr("player_spatial_cover", "空间封面效果"),
-                    summary = tr("player_spatial_cover_summary", "用本地模型把专辑封面分成前景和背景，倾斜手机时呈现立体景深；需要先下载模型"),
-                    checked = state.spatialCover,
-                ) { value ->
-                    if (shouldPromptSpatialCoverPowerNotice(value, state.spatialCoverPowerNoticeDismissed)) {
-                        pendingSpatialCoverNotice = true
-                    } else {
-                        store.update { it.copy(spatialCover = value) }
-                    }
-                }
-                BlurAnimatedVisibility(
-                    visible = state.spatialCover,
-                    label = "player-spatial-cover-setting",
-                ) {
-                    Column {
-                        TiltSensitivitySlider(
-                            title = tr("player_parallax_tilt_sensitivity", "倾斜灵敏度"),
-                            value = state.spatialCoverSensitivity,
-                        ) { snapped ->
-                            store.update { it.copy(spatialCoverSensitivity = snapped) }
-                        }
-                        GlassDropdownPreference(
-                            tr("player_spatial_depth_model", "空间渲染模型"),
-                            SpatialDepthModel.entries.map { it.displayName },
-                            SpatialDepthModel.entries.indexOf(selectedDepthModel).coerceAtLeast(0),
-                            backdrop = LocalToolbarBackdrop.current,
-                        ) { index ->
-                            store.update { it.copy(spatialCoverDepthModel = SpatialDepthModel.entries[index].id) }
-                        }
-                        GlassDropdownPreference(
-                            tr("player_spatial_matting_model", "抠图模型"),
-                            SpatialMattingModel.entries.map { it.displayName },
-                            SpatialMattingModel.entries.indexOf(selectedMattingModel).coerceAtLeast(0),
-                            backdrop = LocalToolbarBackdrop.current,
-                        ) { index ->
-                            store.update { it.copy(spatialCoverMattingModel = SpatialMattingModel.entries[index].id) }
-                        }
-                        SwitchPreference(
-                            title = tr("hardware_acceleration", "硬件加速"),
-                            summary = tr(
-                                "spatial_hw_accel_summary",
-                                "优先使用手机的 NPU/GPU 和多核 CPU 加速处理；出现兼容问题时可关掉改用普通 CPU 模式",
-                            ),
-                            checked = state.spatialCoverHardwareAcceleration,
-                        ) { enabled ->
-                            store.update { it.copy(spatialCoverHardwareAcceleration = enabled) }
-                        }
-                        Preference(
-                            title = tr("spatial_model_downloads", "模型下载"),
-                            summary = if (spatialModelsReady) {
-                                tr("spatial_models_ready_summary", "运行库与当前所选模型已下载就绪")
-                            } else {
-                                tr("spatial_models_missing_summary", "运行库或所选模型尚未下载，点击前往下载")
-                            },
-                        ) { open("spatial_cover_downloads") }
-                        Preference(
-                            title = tr("spatial_cover_cache_title", "空间封面数据缓存"),
-                            summary = tr("spatial_cover_cache_page_summary", "查看、全屏预览或管理本地已生成的空间封面缓存"),
-                        ) { open("spatial_cover_cache") }
-                    }
-                }
-            }
-        }
     }
-    LyricThemePowerWarningDialog(
-        pendingTheme = pendingLyricTheme,
-        onDismiss = { pendingLyricTheme = null },
-        onConfirm = { chosen, dontShowAgain ->
-            store.update {
-                it.copy(
-                    lyricTheme = chosen,
-                    lyricThemePowerNoticeDismissed = it.lyricThemePowerNoticeDismissed || dontShowAgain,
-                )
-            }
-            pendingLyricTheme = null
-        },
-    )
-    SpatialLyricsPowerWarningDialog(
-        show = pendingSpatialNotice,
-        onDismiss = { pendingSpatialNotice = false },
-        onConfirm = { dontShowAgain ->
-            store.update {
-                it.copy(
-                    spatialLyrics = true,
-                    spatialLyricsPowerNoticeDismissed = it.spatialLyricsPowerNoticeDismissed || dontShowAgain,
-                )
-            }
-            pendingSpatialNotice = false
-        },
-    )
-    SpatialCoverPowerWarningDialog(
-        show = pendingSpatialCoverNotice,
-        onDismiss = { pendingSpatialCoverNotice = false },
-        onConfirm = { dontShowAgain ->
-            store.update {
-                it.copy(
-                    spatialCover = true,
-                    spatialCoverPowerNoticeDismissed = it.spatialCoverPowerNoticeDismissed || dontShowAgain,
-                )
-            }
-            pendingSpatialCoverNotice = false
-        },
-    )
 }
 
 internal fun lyricThemeLabels(): List<String> = listOf(

@@ -57,37 +57,31 @@ class AppFontTest {
     }
 
     @Test
-    fun selectMiSansZipEntriesPrefersVariableFontAndSkipsUnsafeOrMetadataEntries() {
-        val withVf = selectMiSansZipEntries(
-            listOf(
-                "__MACOSX/MiSans/._MiSansVF.ttf",
-                "MiSans/ttf/MiSans-Regular.ttf",
-                "MiSans/ttf/MiSans-Medium.ttf",
-                "MiSans/vf/MiSansVF.ttf",
-            ),
-        )
-        assertTrue(withVf.isUsable)
-        assertEquals("MiSans/vf/MiSansVF.ttf", withVf.variableEntry)
-        assertNull(withVf.regularEntry)
+    fun bundledFontAssetPathsAndHarmonyWeightsAreValid() {
+        assertNull(bundledFontAssetPath(AppFont.SYSTEM))
+        assertEquals("fonts/MiSansVF.ttf", bundledFontAssetPath(AppFont.MISANS))
+        assertEquals("fonts/NotoSansSC-VF.ttf", bundledFontAssetPath(AppFont.NOTO_SANS_CN))
+        assertEquals("fonts/HarmonyOS_Sans_SC_Thin.ttf", harmonyWeightAssetPath(100))
+        assertEquals("fonts/HarmonyOS_Sans_SC_Light.ttf", harmonyWeightAssetPath(300))
+        assertEquals("fonts/HarmonyOS_Sans_SC_Regular.ttf", harmonyWeightAssetPath(400))
+        assertEquals("fonts/HarmonyOS_Sans_SC_Medium.ttf", harmonyWeightAssetPath(500))
+        assertEquals("fonts/HarmonyOS_Sans_SC_Bold.ttf", harmonyWeightAssetPath(700))
+        assertEquals("fonts/HarmonyOS_Sans_SC_Black.ttf", harmonyWeightAssetPath(850))
 
-        val staticOnly = selectMiSansZipEntries(
-            listOf(
-                "../evil/MiSansVF.ttf",
-                "/abs/MiSansVF.ttf",
-                "MiSans/._MiSans-Regular.ttf",
-                "MiSans/ttf/MiSans-Regular.ttf",
-                "MiSans/ttf/MiSans-Medium.ttf",
-            ),
+        val assetsDir = java.io.File("src/main/assets")
+        val requiredPaths = listOf(
+            "fonts/MiSansVF.ttf",
+            "fonts/NotoSansSC-VF.ttf",
+            "fonts/HarmonyOS_Sans_SC_Thin.ttf",
+            "fonts/HarmonyOS_Sans_SC_Light.ttf",
+            "fonts/HarmonyOS_Sans_SC_Regular.ttf",
+            "fonts/HarmonyOS_Sans_SC_Medium.ttf",
+            "fonts/HarmonyOS_Sans_SC_Bold.ttf",
+            "fonts/HarmonyOS_Sans_SC_Black.ttf",
         )
-        assertTrue(staticOnly.isUsable)
-        assertNull(staticOnly.variableEntry)
-        assertEquals("MiSans/ttf/MiSans-Regular.ttf", staticOnly.regularEntry)
-        assertEquals("MiSans/ttf/MiSans-Medium.ttf", staticOnly.mediumEntry)
-
-        val empty = selectMiSansZipEntries(
-            listOf("MiSans/README.txt", "../../MiSansVF.ttf", "C:\\Windows\\MiSansVF.ttf"),
-        )
-        assertFalse(empty.isUsable)
+        requiredPaths.forEach { rel ->
+            assertTrue("Missing bundled font: $rel", isValidFontFile(assetsDir.resolve(rel)))
+        }
     }
 
     @Test

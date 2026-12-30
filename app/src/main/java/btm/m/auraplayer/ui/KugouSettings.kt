@@ -168,14 +168,6 @@ internal fun LazyListScope.kugouCloudItems(model: AuraViewModel, open: (String) 
             Preference(tr("home_section_order", "首页排序")) { open("home_order:kugou") }
         }
     }
-    item(key = "kugou_service") {
-        Group(tr("local_service", "本地服务")) {
-            Preference(
-                tr("kugou_local_service", "酷狗接口服务"),
-                tr("kugou_local_service_summary", "内置 127.0.0.1 本地服务；签名、设备注册与二维码登录都在本机完成"),
-            ) { }
-        }
-    }
     item(key = "kugou_tips") {
         Group(tr("kugou_tips_group", "说明")) {
             Text(

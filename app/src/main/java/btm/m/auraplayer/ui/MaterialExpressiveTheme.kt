@@ -362,6 +362,7 @@ internal fun auraMaterial3Typography(
     )
 }
 
+internal val LocalAppFont = staticCompositionLocalOf { AppFont.SYSTEM }
 internal val LocalAppFontFamily = staticCompositionLocalOf<FontFamily?> { null }
 internal val LocalAppFontWeightOffset = staticCompositionLocalOf { 0 }
 internal val LocalAppTypeface = staticCompositionLocalOf<android.graphics.Typeface?> { null }
@@ -655,18 +656,14 @@ internal fun ProvideAuraAppTheme(
     val resolvedFont = fontStates[settings.appFont] ?: remember(context, settings.appFont) {
         AppFontManager.resolveImmediate(context, settings.appFont)
     }
-    LaunchedEffect(context, settings.appFont) {
-        if (settings.appFont != AppFont.SYSTEM) {
-            AppFontManager.ensureAvailable(context, settings.appFont)
-        }
-    }
     val weightOffset = settings.appFontWeightOffset
-    val activeFontFamily = remember(resolvedFont, weightOffset) {
-        AppFontManager.fontFamilyForWeightOffset(resolvedFont, weightOffset)
+    val activeFontFamily = remember(context, settings.appFont, weightOffset) {
+        AppFontManager.fontFamilyForWeightOffset(context, settings.appFont, weightOffset)
     }
+    val styleWeightOffset = if (activeFontFamily != null) 0 else weightOffset
     val activeTypeface = resolvedFont.typeface
-    val resolvedTextStyles = remember(textStyles, activeFontFamily, weightOffset) {
-        textStyles ?: auraTextStyles(activeFontFamily, weightOffset)
+    val resolvedTextStyles = remember(textStyles, activeFontFamily, styleWeightOffset) {
+        textStyles ?: auraTextStyles(activeFontFamily, styleWeightOffset)
     }
     val navigationMaterials by app.navigationMaterial.state.collectAsState()
     val softGlassRecipe = navigationMaterials[NavigationStyle.HYPER_OS]
@@ -739,6 +736,7 @@ internal fun ProvideAuraAppTheme(
             colorTransitionMs = colorTransitionMs,
             controller = controller,
             textStyles = resolvedTextStyles,
+            appFont = settings.appFont,
             appFontFamily = activeFontFamily,
             appFontWeightOffset = weightOffset,
             appTypeface = activeTypeface,
@@ -759,6 +757,7 @@ internal fun AuraUiTheme(
     colorTransitionMs: Int = THEME_COLOR_TRANSITION_MS,
     controller: ThemeController,
     textStyles: TextStyles,
+    appFont: AppFont = AppFont.SYSTEM,
     appFontFamily: FontFamily? = null,
     appFontWeightOffset: Int = 0,
     appTypeface: android.graphics.Typeface? = null,
@@ -789,8 +788,9 @@ internal fun AuraUiTheme(
             val base = if (isDark) darkColorScheme() else lightColorScheme()
             val mapped = base.withExpressiveColors(expressiveScheme)
             val m3Scheme = remember(expressiveScheme) { expressiveScheme.toMaterial3ColorScheme() }
-            val m3Typography = remember(appFontFamily, appFontWeightOffset) {
-                auraMaterial3Typography(appFontFamily, appFontWeightOffset)
+            val styleWeightOffset = if (appFontFamily != null) 0 else appFontWeightOffset
+            val m3Typography = remember(appFontFamily, styleWeightOffset) {
+                auraMaterial3Typography(appFontFamily, styleWeightOffset)
             }
             M3MaterialTheme(
                 colorScheme = m3Scheme,
@@ -799,11 +799,11 @@ internal fun AuraUiTheme(
             ) {
                 MiuixTheme(colors = mapped, textStyles = textStyles) {
                     val baseTextStyle = M3LocalTextStyle.current
-                    val providedTextStyle = remember(baseTextStyle, appFontFamily, appFontWeightOffset) {
-                        if (appFontFamily != null || appFontWeightOffset != 0) {
+                    val providedTextStyle = remember(baseTextStyle, appFontFamily, styleWeightOffset) {
+                        if (appFontFamily != null || styleWeightOffset != 0) {
                             baseTextStyle.copy(
                                 fontFamily = appFontFamily ?: baseTextStyle.fontFamily,
-                                fontWeight = shiftFontWeight(baseTextStyle.fontWeight, appFontWeightOffset),
+                                fontWeight = shiftFontWeight(baseTextStyle.fontWeight, styleWeightOffset),
                             )
                         } else baseTextStyle
                     }
@@ -811,6 +811,7 @@ internal fun AuraUiTheme(
                         LocalAppUiStyle provides AppUiStyle.MATERIAL,
                         LocalAuraExpressiveScheme provides expressiveScheme,
                         LocalAuraOklabScheme provides oklabScheme,
+                        LocalAppFont provides appFont,
                         LocalAppFontFamily provides appFontFamily,
                         LocalAppFontWeightOffset provides appFontWeightOffset,
                         LocalAppTypeface provides appTypeface,
@@ -831,14 +832,15 @@ internal fun AuraUiTheme(
             } else {
                 controller.currentColors()
             }
+            val styleWeightOffset = if (appFontFamily != null) 0 else appFontWeightOffset
             val animatedColors = rememberAnimatedMiuixColors(targetColors, durationMillis = colorTransitionMs)
             MiuixTheme(colors = animatedColors, textStyles = textStyles) {
                 val baseTextStyle = M3LocalTextStyle.current
-                val providedTextStyle = remember(baseTextStyle, appFontFamily, appFontWeightOffset) {
-                    if (appFontFamily != null || appFontWeightOffset != 0) {
+                val providedTextStyle = remember(baseTextStyle, appFontFamily, styleWeightOffset) {
+                    if (appFontFamily != null || styleWeightOffset != 0) {
                         baseTextStyle.copy(
                             fontFamily = appFontFamily ?: baseTextStyle.fontFamily,
-                            fontWeight = shiftFontWeight(baseTextStyle.fontWeight, appFontWeightOffset),
+                            fontWeight = shiftFontWeight(baseTextStyle.fontWeight, styleWeightOffset),
                         )
                     } else baseTextStyle
                 }
@@ -846,6 +848,7 @@ internal fun AuraUiTheme(
                     LocalAppUiStyle provides AppUiStyle.HYPER,
                     LocalAuraExpressiveScheme provides expressiveScheme,
                     LocalAuraOklabScheme provides if (isOklab) oklabScheme else null,
+                    LocalAppFont provides appFont,
                     LocalAppFontFamily provides appFontFamily,
                     LocalAppFontWeightOffset provides appFontWeightOffset,
                     LocalAppTypeface provides appTypeface,

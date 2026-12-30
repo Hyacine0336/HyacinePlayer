@@ -210,6 +210,10 @@ class NowPlayingSettings(context: Context) {
         val raw = prefs.getString("config", "{}") ?: "{}"
         var decoded = NowPlayingCodec.decode(raw)
         var shouldPersist = false
+        if (decoded.coverTheme == CoverTheme.TILED || decoded.coverTheme == CoverTheme.VINYL) {
+            decoded = decoded.copy(coverTheme = CoverTheme.SQUARE)
+            shouldPersist = true
+        }
         // 回退上一版误加的一次性默认开启迁移：被它改成 true 的配置恢复为默认关闭。
         if (prefs.getBoolean("migration.single_tap_default_on", false)) {
             if (decoded.singleTapPlaysOnlySong) decoded = decoded.copy(singleTapPlaysOnlySong = false)

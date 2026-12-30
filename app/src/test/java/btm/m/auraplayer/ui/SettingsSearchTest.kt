@@ -38,4 +38,13 @@ class SettingsSearchTest {
         assertTrue(filterSettingsSearchEntries(all, "HyperLyrics").isEmpty())
         assertTrue(filterSettingsSearchEntries(all, "HLEnhanced").isEmpty())
     }
+
+    @Test
+    fun search_excludesCleanedUpSettings() {
+        val all = entries()
+        assertTrue(filterSettingsSearchEntries(all, "挖孔光环").isEmpty())
+        assertTrue(filterSettingsSearchEntries(all, "捐赠").isEmpty())
+        assertTrue(filterSettingsSearchEntries(all, "艺术家与专辑").isEmpty())
+        assertTrue(filterSettingsSearchEntries(all, "空间封面").isEmpty())
+    }
 }

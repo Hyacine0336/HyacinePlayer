@@ -27,12 +27,16 @@ class PlayerCoverflowTest {
             resolveActiveCoverTheme(CoverTheme.COVERFLOW, isLandscape = false, landscapeAutoCoverflow = false),
         )
         assertEquals(
-            CoverTheme.TILED,
+            CoverTheme.SQUARE,
             resolveActiveCoverTheme(CoverTheme.TILED, isLandscape = false, landscapeAutoCoverflow = true),
         )
         assertEquals(
-            CoverTheme.TILED,
+            CoverTheme.COVERFLOW,
             resolveActiveCoverTheme(CoverTheme.TILED, isLandscape = true, landscapeAutoCoverflow = true),
+        )
+        assertEquals(
+            CoverTheme.SQUARE,
+            resolveActiveCoverTheme(CoverTheme.VINYL, isLandscape = false, landscapeAutoCoverflow = false),
         )
     }
 

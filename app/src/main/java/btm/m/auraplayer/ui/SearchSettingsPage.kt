@@ -132,30 +132,6 @@ internal fun SearchSettingsPage(model: AuraViewModel, padding: PaddingValues) {
         contentPadding = padding,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item(key = "appearance") {
-            Group(tr("appearance", "外观")) {
-                SearchBackgroundSlider(
-                    title = tr("search_fullscreen_background_blur", "全屏背景模糊"),
-                    value = search.fullScreenBlurPercent,
-                ) { value ->
-                    updateSearch { it.copy(fullScreenBlurPercent = value) }
-                }
-                SearchBackgroundSlider(
-                    title = tr("search_fullscreen_background_opacity", "全屏背景不透明度"),
-                    value = search.fullScreenOpacityPercent,
-                ) { value ->
-                    updateSearch { it.copy(fullScreenOpacityPercent = value) }
-                }
-                SearchBackgroundSlider(
-                    title = tr("search_fullscreen_background_darken", "全屏背景压暗"),
-                    value = search.fullScreenDarkenPercent,
-                    range = SEARCH_BACKGROUND_DARKEN_PERCENT_RANGE,
-                ) { value ->
-                    updateSearch { it.copy(fullScreenDarkenPercent = value) }
-                }
-            }
-        }
-
         item(key = "scope") {
             Group(tr("search_settings_scope", "搜索内容与来源")) {
                 GlassMultiSelectDropdownPreference(
@@ -235,18 +211,6 @@ internal fun SearchSettingsPage(model: AuraViewModel, padding: PaddingValues) {
                         updateSearch { it.copy(localFields = toggleLocalSearchField(it.localFields, target)) }
                     }
                     SwitchPreference(
-                        title = tr("search_multi_keyword", "多关键词分词匹配"),
-                        summary = tr("search_multi_keyword_summary", "使用空格分隔多个关键词时，同时匹配全部关键词"),
-                        checked = search.multiKeyword,
-                        onCheckedChange = { checked -> updateSearch { it.copy(multiKeyword = checked) } },
-                    )
-                    SwitchPreference(
-                        title = tr("search_ignore_case", "忽略大小写"),
-                        summary = tr("search_ignore_case_summary", "匹配英文歌曲、艺术家与文件名时不区分字母大小写"),
-                        checked = search.ignoreCase,
-                        onCheckedChange = { checked -> updateSearch { it.copy(ignoreCase = checked) } },
-                    )
-                    SwitchPreference(
                         title = tr("search_prioritize_title", "优先展示标题匹配"),
                         summary = tr("search_prioritize_title_summary", "在本地歌曲结果中，标题命中的曲目优先排在前面"),
                         checked = search.prioritizeTitleMatch,
@@ -288,23 +252,6 @@ internal fun SearchSettingsPage(model: AuraViewModel, padding: PaddingValues) {
                     checked = search.closeOnPlay,
                     onCheckedChange = { checked -> updateSearch { it.copy(closeOnPlay = checked) } },
                 )
-                SwitchPreference(
-                    title = tr("search_show_result_more", "显示结果快捷菜单"),
-                    summary = tr("search_show_result_more_summary", "在歌曲搜索结果右上角显示更多操作按钮（下载、加入队列、收藏等）"),
-                    checked = search.showResultMore,
-                    onCheckedChange = { checked -> updateSearch { it.copy(showResultMore = checked) } },
-                )
-                SliderPreference(
-                    title = tr("search_debounce_ms", "实时搜索防抖延迟"),
-                    value = search.debounceMs.toFloat(),
-                    range = SEARCH_DEBOUNCE_MS_RANGE.first.toFloat()..SEARCH_DEBOUNCE_MS_RANGE.last.toFloat(),
-                    valueText = "${search.debounceMs} ms",
-                    steps = (SEARCH_DEBOUNCE_MS_RANGE.last - SEARCH_DEBOUNCE_MS_RANGE.first) / 50 - 1,
-                    defaultValue = 300f,
-                ) { value ->
-                    val snapped = ((value.roundToInt() + 25) / 50) * 50
-                    updateSearch { it.copy(debounceMs = snapped) }
-                }
             }
         }
 

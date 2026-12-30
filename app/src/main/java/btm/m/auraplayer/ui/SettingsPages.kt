@@ -231,11 +231,6 @@ fun SettingsPage(
                     summary = tr("home_sidebar_entry_summary", "听歌统计与侧边栏开关"),
                     startAction = iconSlot(MiuixIcons.Symbol.Sidebar.toImageVector(), hyperPurple),
                 ) { open("home_sidebar_settings") }
-                Preference(
-                    title = tr("artist_and_album", "艺术家与专辑"),
-                    summary = tr("artist_album_entry_summary", "歌手分隔符、封面和列表样式"),
-                    startAction = iconSlot(MiuixIcons.Symbol.SharedMembers.toImageVector(), hyperRed),
-                ) { open("artist_album_settings") }
             }
         }
         item {
@@ -544,7 +539,7 @@ fun ThemePage(model: AuraViewModel, padding: PaddingValues) {
     val listState = rememberLazyListState()
     HandleSettingsHighlightScroll(listState) { targetId ->
         when (targetId) {
-            "theme_interface_style", "disable_advanced_material", "seamless_animation_enabled" -> 0
+            "disable_advanced_material" -> 0
             "color_extraction_mode" -> 1
             else -> null
         }
@@ -552,30 +547,12 @@ fun ThemePage(model: AuraViewModel, padding: PaddingValues) {
     WheelLazyColumn(pageContentModifier(), state = listState, contentPadding = padding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Group(tr("theme", "主题与风格")) {
-                val styleOptions = listOf(
-                    tr("style_hyper", "HyperOS（MiuiX 风格）"),
-                    tr("style_material", "Material 3（Google 风格）"),
-                )
-                val styleValues = listOf("hyper", "material")
-                SettingsHighlightItem("theme_interface_style") {
-                    GlassDropdownPreference(tr("interface_style", "界面风格"), styleOptions,
-                        styleValues.indexOf(value.uiStyle).coerceAtLeast(0), backdrop = LocalToolbarBackdrop.current) { index ->
-                        model.updateSettings { it.copy(uiStyle = styleValues[index]) }
-                    }
-                }
                 SettingsHighlightItem("disable_advanced_material") {
                     SwitchPreference(
                         tr("disable_advanced_material", "关闭玻璃与流光效果"),
                         tr("disable_advanced_material_summary", "开启后统一改为纯色界面，更省电也更清爽"),
                         value.disableAdvancedMaterial,
                     ) { checked -> model.updateSettings { it.copy(disableAdvancedMaterial = checked) } }
-                }
-                SettingsHighlightItem("seamless_animation_enabled") {
-                    SwitchPreference(
-                        tr("seamless_animation_enabled", "一镜展开动画"),
-                        tr("seamless_animation_enabled_summary", "关闭后页面切换恢复为滑动 + 淡入的经典效果"),
-                        value.seamlessAnimationEnabled,
-                    ) { checked -> model.updateSettings { it.copy(seamlessAnimationEnabled = checked) } }
                 }
             }
         }
@@ -616,12 +593,6 @@ fun ThemePage(model: AuraViewModel, padding: PaddingValues) {
                         GlassDropdownPreference(tr("palette", "调色盘"), listOf(tr("palette_tonal", "柔和彩调"), tr("palette_neutral", "中性"), tr("palette_vibrant", "鲜艳"),
                             tr("palette_expressive", "丰富表现"), tr("palette_rainbow", "彩虹"), tr("palette_fruit", "水果沙拉"), tr("palette_mono", "单色"), tr("palette_fidelity", "保真"), tr("palette_content", "内容")),
                             value.palette.coerceIn(0, 8), backdrop = LocalToolbarBackdrop.current) { index -> model.updateSettings { it.copy(palette = index) } }
-                        AnimatedVisibility(value.colorExtractionMode == btm.m.auraplayer.data.ColorExtractionMode.MONET,
-                            enter = fadeIn(tween(180)) + scaleIn(tween(180), initialScale = .96f),
-                            exit = fadeOut(tween(140)) + scaleOut(tween(140), targetScale = .96f)) {
-                            GlassDropdownPreference(tr("color_spec", "色彩规范"), listOf(tr("spec_2021", "经典（2021）"), tr("spec_2025", "丰富表现（2025）")),
-                                value.colorSpec.coerceIn(0, 1), backdrop = LocalToolbarBackdrop.current) { index -> model.updateSettings { it.copy(colorSpec = index) } }
-                        }
                         AnimatedVisibility(value.color == "custom",
                             enter = fadeIn(tween(180)) + scaleIn(tween(180), initialScale = .96f),
                             exit = fadeOut(tween(140)) + scaleOut(tween(140), targetScale = .96f)) {
@@ -677,33 +648,6 @@ fun ThemePage(model: AuraViewModel, padding: PaddingValues) {
                         },
                     )
                 }
-            }
-        }
-        item {
-            Group(tr("nav_title_display", "导航页标题")) {
-                val titleModes = listOf(
-                    btm.m.auraplayer.data.NavigationTitleMode.COLLAPSED,
-                    btm.m.auraplayer.data.NavigationTitleMode.NORMAL,
-                    btm.m.auraplayer.data.NavigationTitleMode.HIDDEN,
-                )
-                val titleLabels = listOf(
-                    tr("nav_title_collapsed", "收缩"),
-                    tr("nav_title_normal", "正常"),
-                    tr("nav_title_hidden", "隐藏"),
-                )
-                GlassDropdownPreference(
-                    tr("nav_title_mode", "标题显示"),
-                    titleLabels,
-                    titleModes.indexOf(value.navigationTitleMode).coerceAtLeast(0),
-                    backdrop = LocalToolbarBackdrop.current,
-                ) { index ->
-                    model.updateSettings { it.copy(navigationTitleMode = titleModes[index]) }
-                }
-            }
-        }
-        if (value.colorExtractionMode == btm.m.auraplayer.data.ColorExtractionMode.MONET && value.colorSpec == 1) item {
-            SeamlessCard(Modifier.fillMaxWidth(), cornerRadius = 22.5.dp, insideMargin = PaddingValues(16.dp)) {
-                Text(tr("spec_summary", "2025 规范适用于柔和彩调、中性、鲜艳和丰富表现，其余调色盘使用 2021 规范。"), style = MiuixTheme.textStyles.body2)
             }
         }
     }
@@ -762,12 +706,6 @@ private fun LazyListScope.cloudGeneralItems(model: AuraViewModel) {
             ) { index ->
                 model.changeCellularQuality(cellularOptions[index])
             }
-            SwitchPreference(
-                title = tr("wifi_only_motion_cover", "仅在 Wi-Fi 下加载动态封面"),
-                summary = tr("wifi_only_motion_cover_summary", "避免使用移动数据时下载大体积动态封面视频"),
-                checked = model.wifiOnlyMotionCover,
-                onCheckedChange = model::changeWifiOnlyMotionCover,
-            )
             val preloadOptions = btm.m.auraplayer.playback.NextTrackPreloadPolicy.entries
             val preloadLabels = listOf(
                 tr("next_track_preload_off", "关闭"),

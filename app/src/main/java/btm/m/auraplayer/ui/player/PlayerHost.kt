@@ -1526,12 +1526,27 @@ private fun FullPlayer(model: AuraViewModel, progress: Float, expansion: State<F
             Modifier
                 .fillMaxSize()
                 .playerHorizontalPageGesture(
-                    enabled = swipeEnabled && !collapsed && !coverflowForced && !m.coverflowActive && !m.landscape,
+                    enabled = swipeEnabled && !collapsed && !coverflowForced && !m.landscape,
                     currentPageOffset = pageOffset,
                     shouldIgnoreDown = { pos ->
                         val topPx = with(density) { (m.seekY - 24.dp).toPx() }
                         val botPx = with(density) { (m.seekY + 58.dp).toPx() }
-                        pos.y in topPx..botPx
+                        if (pos.y in topPx..botPx) return@playerHorizontalPageGesture true
+                        if (m.coverflowActive && !lyricsOpen && !queueOpen) {
+                            val cfMetrics = computeCoverflowMetrics(
+                                width = m.w,
+                                height = m.h,
+                                leftInset = m.effectiveLeftInset,
+                                topInset = m.effectiveStatus,
+                                rightInset = m.effectiveRightInset,
+                                bottomInset = m.effectiveBottomInset,
+                                showVolume = appearance.showVolume,
+                            )
+                            val cfTopPx = with(density) { (m.effectiveStatus + cfMetrics.carouselTopPadding).toPx() }
+                            val cfBotPx = with(density) { (m.effectiveStatus + cfMetrics.carouselTopPadding + cfMetrics.cardSize + 8.dp + cfMetrics.reflectionHeight).toPx() }
+                            if (pos.y in cfTopPx..cfBotPx) return@playerHorizontalPageGesture true
+                        }
+                        false
                     },
                     onStart = onHorizontalSwipeStart,
                     onUpdate = onHorizontalSwipeDelta,
@@ -1605,6 +1620,7 @@ private fun FullPlayer(model: AuraViewModel, progress: Float, expansion: State<F
                     onDragActiveChange = onDragActiveChangeCb,
                     onCoverLongPress = onCoverLongPress,
                     onCoverflowExit = onCoverflowExit,
+                    onPinchCommitQueue = { onSelectPage(-1) },
                     headerBackVisible = headerBackVisible,
                 )
             }
@@ -1798,7 +1814,7 @@ private fun rememberFullPlayerMetrics(
     } else {
         resolveActiveCoverTheme(appearance.coverTheme, landscape, appearance.landscapeAutoCoverflow)
     }
-    val coverflowActive = activeCoverTheme == CoverTheme.COVERFLOW || activeCoverTheme == CoverTheme.TILED
+    val coverflowActive = activeCoverTheme == CoverTheme.COVERFLOW
     val squareCardFullscreen = fullscreen && !coverflowActive
     val usesStageDock = coverflowActive && landscape
     val compactWindow = isCompactPlayerWindow(w, h, isMultiWindow)
@@ -2238,7 +2254,7 @@ private fun FullPlayerArtworkLayer(
             onLongClick = { if (!m.shareActive) onCoverLongPress() },
             animation = appearance.coverAnimation,
             animate = active && !lowPower && m.e > .99f && m.coverflowReveal < 0.5f,
-            vinylSpin = appearance.coverTheme == CoverTheme.VINYL,
+            vinylSpin = false,
             spinActive = model.playing && !lowPower && m.coverflowReveal < 0.5f &&
                 ((active && m.e > .99f) || m.e < .45f),
             transitionKey = song.key,
@@ -2389,7 +2405,7 @@ private fun FullPlayerArtworkLayer(
             onLongClick = { if (!m.shareActive) onCoverLongPress() },
             animation = appearance.coverAnimation,
             animate = animateCover,
-            vinylSpin = appearance.coverTheme == CoverTheme.VINYL,
+            vinylSpin = false,
             spinActive = spinCover,
             transitionKey = song.key,
             slideDistancePx = portraitSlideDistancePx,
@@ -2432,6 +2448,7 @@ private fun FullPlayerCoverThemeStageLayer(
     onDragActiveChange: (Boolean) -> Unit,
     onCoverLongPress: () -> Unit,
     onCoverflowExit: () -> Unit,
+    onPinchCommitQueue: () -> Unit = {},
     headerBackVisible: Boolean,
 ) {
     val metrics by rememberUpdatedState(m)
@@ -2497,6 +2514,7 @@ private fun FullPlayerCoverThemeStageLayer(
         onDragActiveChange = onDragActiveChange,
         onCoverLongPress = onCoverLongPress,
         onCoverflowExit = onCoverflowExit,
+        onPinchCommitQueue = onPinchCommitQueue,
         headerBackVisible = headerBackVisible,
     )
     when (m.activeCoverTheme) {
@@ -2975,7 +2993,7 @@ private fun PlayerLyricAndroidView(
     modifier: Modifier = Modifier,
 ) {
     val uiScale = model.settings.value.uiScale
-    val appTypeface = btm.m.auraplayer.ui.LocalAppTypeface.current
+    val appFont = btm.m.auraplayer.ui.LocalAppFont.current
     val appFontWeightOffset = btm.m.auraplayer.ui.LocalAppFontWeightOffset.current
     key(uiScale) {
         var lyricViewRef by remember { mutableStateOf<PlayerLyricView?>(null) }
@@ -2989,7 +3007,7 @@ private fun PlayerLyricAndroidView(
                 PlayerLyricView(context, uiScale).also { lyricViewRef = it }
             },
             update = {
-                it.setAppFont(appTypeface, appFontWeightOffset)
+                it.setAppFont(appFont, appFontWeightOffset)
                 val lyricTilt = if (appearance.spatialLyrics) {
                     scaleSpatialParallaxTilt(spatialTilt(), appearance.spatialLyricsSensitivity)
                 } else {

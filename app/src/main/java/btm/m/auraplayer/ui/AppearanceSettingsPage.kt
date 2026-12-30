@@ -49,7 +49,6 @@ import btm.m.auraplayer.data.APP_FONT_WEIGHT_OFFSET_RANGE
 import btm.m.auraplayer.data.APP_FONT_WEIGHT_OFFSET_STEP
 import btm.m.auraplayer.data.AppFont
 import btm.m.auraplayer.data.AppFontManager
-import btm.m.auraplayer.data.AppFontSource
 import btm.m.auraplayer.data.AppGlassMaterial
 import btm.m.auraplayer.data.DEFAULT_SEAMLESS_DIM
 import btm.m.auraplayer.data.DEFAULT_UI_SCALE_PERCENT
@@ -174,7 +173,6 @@ fun AppearanceSettingsPage(
                         tr("theme_color_summary", "取色模式、强调色与调色盘"),
                     ) { open("theme") }
                 }
-                InlineSettingControl(InlineSettingKey.SETTINGS_ICON_STYLE, model)
             }
         }
         item(key = "appearance_material") {
@@ -203,9 +201,6 @@ fun AppearanceSettingsPage(
                         model.app.navigationMaterial.save()
                     }
                     InlineSettingControl(InlineSettingKey.NAVIGATION_STYLE, model)
-                    if (value.appGlassMaterial == AppGlassMaterial.GLASS) {
-                        InlineSettingControl(InlineSettingKey.LIQUID_GLASS_VERSION, model)
-                    }
                     BlurAnimatedVisibility(
                         visible = navigation in NavigationMaterialSettings.styles,
                         label = "nav-material-setting",
@@ -227,7 +222,6 @@ fun AppearanceSettingsPage(
         item(key = "appearance_gestures_and_display") {
             Group(tr("appearance_gestures_and_display", "手势与显示")) {
                 InlineSettingControl(InlineSettingKey.PREDICTIVE_BACK, model)
-                InlineSettingControl(InlineSettingKey.BACK_MAXIMUM, model)
                 InlineSettingControl(InlineSettingKey.ADAPT_IRREGULAR_COVERS, model)
                 InlineSettingControl(InlineSettingKey.SELECT_LANGUAGE, model)
             }
@@ -301,83 +295,27 @@ private fun SeamlessAnimationControls(model: AuraViewModel) {
             )
         }
     }
-    SettingsHighlightItem("seamless_backdrop_blur") {
-        SeamlessCard(
-            Modifier.fillMaxWidth(),
-            cornerRadius = 22.5.dp,
-            insideMargin = PaddingValues(0.dp),
-        ) {
-            SwitchPreference(
-                title = tr("seamless_backdrop_blur", "展开背景模糊"),
-                summary = tr("seamless_backdrop_blur_summary", "一镜展开/收起时对底层页面做渐变模糊；关闭可降低绘制负载"),
-                checked = settings.seamlessBackdropBlur,
-                onCheckedChange = { checked ->
-                    model.updateSettings { it.copy(seamlessBackdropBlur = checked) }
+    BlurAnimatedVisibility(
+        visible = settings.seamlessAnimationEnabled,
+        label = "seamless-speed-setting",
+    ) {
+        SettingsHighlightItem("seamless_speed") {
+            var draftSpeed by remember(settings.seamlessSpeed) { mutableFloatStateOf(settings.seamlessSpeed) }
+            EditableSliderPreference(
+                title = tr("seamless_speed", "动画速率"),
+                value = draftSpeed,
+                valueText = String.format(Locale.US, "%.2fx", draftSpeed),
+                valueRange = SEAMLESS_SPEED_RANGE,
+                steps = 0,
+                defaultValue = 1f,
+                onValueChange = { draftSpeed = (it * 20f).roundToInt() / 20f },
+                onValueChangeFinished = {
+                    if (draftSpeed != settings.seamlessSpeed) {
+                        model.updateSettings { it.copy(seamlessSpeed = draftSpeed) }
+                    }
                 },
             )
         }
-    }
-    SettingsHighlightItem("limit_idle_refresh60") {
-        SeamlessCard(
-            Modifier.fillMaxWidth(),
-            cornerRadius = 22.5.dp,
-            insideMargin = PaddingValues(0.dp),
-        ) {
-            SwitchPreference(
-                title = tr("limit_idle_refresh60", "静止时限制 60Hz"),
-                summary = tr("limit_idle_refresh60_summary", "仅一镜转场期间使用高刷，转场结束立即释放；开启后其余时间限制为 60Hz 省电，关闭则跟随系统"),
-                checked = settings.limitIdleRefresh60,
-                onCheckedChange = { checked -> model.updateSettings { it.copy(limitIdleRefresh60 = checked) } },
-            )
-        }
-    }
-    SettingsHighlightItem("seamless_tilt") {
-        SeamlessCard(
-            Modifier.fillMaxWidth(),
-            cornerRadius = 22.5.dp,
-            insideMargin = PaddingValues(0.dp),
-        ) {
-            SwitchPreference(
-                title = tr("seamless_tilt", "3D 透视倾斜"),
-                summary = tr("seamless_tilt_summary", "展开/收起时卡片带轻量 3D 倾斜；关闭可进一步降低绘制负载"),
-                checked = settings.seamlessTilt,
-                onCheckedChange = { checked -> model.updateSettings { it.copy(seamlessTilt = checked) } },
-            )
-        }
-    }
-    SettingsHighlightItem("seamless_speed") {
-        var draftSpeed by remember(settings.seamlessSpeed) { mutableFloatStateOf(settings.seamlessSpeed) }
-        EditableSliderPreference(
-            title = tr("seamless_speed", "动画速率"),
-            value = draftSpeed,
-            valueText = String.format(Locale.US, "%.2fx", draftSpeed),
-            valueRange = SEAMLESS_SPEED_RANGE,
-            steps = 0,
-            defaultValue = 1f,
-            onValueChange = { draftSpeed = (it * 20f).roundToInt() / 20f },
-            onValueChangeFinished = {
-                if (draftSpeed != settings.seamlessSpeed) {
-                    model.updateSettings { it.copy(seamlessSpeed = draftSpeed) }
-                }
-            },
-        )
-    }
-    SettingsHighlightItem("seamless_dim") {
-        var draftDim by remember(settings.seamlessDim) { mutableFloatStateOf(settings.seamlessDim) }
-        EditableSliderPreference(
-            title = tr("seamless_dim", "背景压暗"),
-            value = draftDim,
-            valueText = "${(draftDim * 100f).roundToInt()}%",
-            valueRange = SEAMLESS_DIM_RANGE,
-            steps = 0,
-            defaultValue = DEFAULT_SEAMLESS_DIM,
-            onValueChange = { draftDim = (it * 100f).roundToInt() / 100f },
-            onValueChangeFinished = {
-                if (draftDim != settings.seamlessDim) {
-                    model.updateSettings { it.copy(seamlessDim = draftDim) }
-                }
-            },
-        )
     }
 }
 
@@ -438,86 +376,19 @@ private fun UiScalePreference(model: AuraViewModel) {
 @Composable
 private fun AppFontPreference(model: AuraViewModel) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val settings = model.settings.value
-    val fontStates by AppFontManager.states.collectAsState()
     val fonts = AppFont.entries
     val selectedIndex = fonts.indexOf(settings.appFont).coerceAtLeast(0)
-
-    LaunchedEffect(context) {
-        withContext(Dispatchers.IO) {
-            fonts.forEach { font -> AppFontManager.resolveImmediate(context, font) }
-        }
-    }
-
-    fun statusBadge(font: AppFont): String {
-        if (font == AppFont.SYSTEM) return ""
-        val state = fontStates[font]
-        return when (state?.source) {
-            AppFontSource.SYSTEM_FILE -> tr("font_status_system_file", "系统内置")
-            AppFontSource.CACHED_FILE -> tr("font_status_cached", "已就绪")
-            AppFontSource.DOWNLOADING -> {
-                val pct = (state.progress * 100f).roundToInt().coerceIn(0, 100)
-                tr("font_status_downloading", "下载中 $pct%")
-            }
-            AppFontSource.ERROR -> tr("font_status_error", "下载失败")
-            AppFontSource.NOT_DOWNLOADED, null -> tr("font_status_download", "点击下载")
-            AppFontSource.SYSTEM_DEFAULT -> ""
-        }
-    }
-
-    val activeState = fontStates[settings.appFont]
-    val pendingDownload = fontStates.values.firstOrNull { it.source == AppFontSource.DOWNLOADING }
-    val activeError = fontStates[settings.appFont]?.takeIf { it.source == AppFontSource.ERROR }
-        ?: fontStates.values.firstOrNull { it.source == AppFontSource.ERROR }
 
     Column {
         GlassDropdownPreference(
             title = tr("app_font_title", "全局字体"),
-            items = fonts.map { font ->
-                val badge = statusBadge(font)
-                if (badge.isEmpty()) font.displayName else "${font.displayName}（$badge）"
-            },
+            items = fonts.map { it.displayName },
             selectedIndex = selectedIndex,
             showValueOnEnd = true,
             backdrop = LocalToolbarBackdrop.current,
         ) { index ->
-            val chosen = fonts[index]
-            if (chosen == AppFont.SYSTEM) {
-                model.updateSettings { it.copy(appFont = chosen) }
-                return@GlassDropdownPreference
-            }
-            val current = fontStates[chosen]
-            if (current?.source == AppFontSource.SYSTEM_FILE || current?.source == AppFontSource.CACHED_FILE) {
-                model.updateSettings { it.copy(appFont = chosen) }
-                return@GlassDropdownPreference
-            }
-            scope.launch {
-                val resolved = AppFontManager.ensureAvailable(context, chosen)
-                if (resolved.source == AppFontSource.SYSTEM_FILE || resolved.source == AppFontSource.CACHED_FILE) {
-                    model.updateSettings { it.copy(appFont = chosen) }
-                }
-            }
-        }
-        val statusText = when {
-            pendingDownload != null -> {
-                val pct = (pendingDownload.progress * 100f).roundToInt().coerceIn(0, 100)
-                "${pendingDownload.font.displayName} 正在下载 $pct%，完成后自动切换"
-            }
-            activeError != null -> "${activeError.font.displayName}：${activeError.errorMessage ?: "下载失败，请重试"}"
-            else -> null
-        }
-        if (statusText != null) {
-            Text(
-                text = statusText,
-                style = MiuixTheme.textStyles.footnote1,
-                color = if (activeError != null && pendingDownload == null) {
-                    MiuixTheme.colorScheme.error
-                } else {
-                    MiuixTheme.colorScheme.primary
-                },
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
-            )
+            model.updateSettings { it.copy(appFont = fonts[index]) }
         }
         val savedWeightOffset = settings.appFontWeightOffset
         var draftWeightOffset by remember(savedWeightOffset) { mutableIntStateOf(savedWeightOffset) }
@@ -552,9 +423,10 @@ private fun AppFontPreference(model: AuraViewModel) {
                 },
             )
         }
-        val previewFontFamily = remember(activeState, draftWeightOffset) {
-            activeState?.let { AppFontManager.fontFamilyForWeightOffset(it, draftWeightOffset) }
-        } ?: LocalAppFontFamily.current
+        val previewFontFamily = remember(context, settings.appFont, draftWeightOffset) {
+            AppFontManager.fontFamilyForWeightOffset(context, settings.appFont, draftWeightOffset)
+        }
+        val previewStyleOffset = if (previewFontFamily != null) 0 else draftWeightOffset
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -568,7 +440,7 @@ private fun AppFontPreference(model: AuraViewModel) {
                 text = tr("app_font_preview_title", "HyacinePlayer · 字重预览"),
                 style = MiuixTheme.textStyles.title4.copy(
                     fontFamily = previewFontFamily,
-                    fontWeight = FontWeight(adjustedFontWeight(600, draftWeightOffset)),
+                    fontWeight = FontWeight(adjustedFontWeight(600, previewStyleOffset)),
                 ),
                 color = MiuixTheme.colorScheme.onSurface,
                 maxLines = 1,
@@ -577,7 +449,7 @@ private fun AppFontPreference(model: AuraViewModel) {
                 text = tr("app_font_preview_text", "声随心动，字如其声 0123456789"),
                 style = MiuixTheme.textStyles.body2.copy(
                     fontFamily = previewFontFamily,
-                    fontWeight = FontWeight(adjustedFontWeight(400, draftWeightOffset)),
+                    fontWeight = FontWeight(adjustedFontWeight(400, previewStyleOffset)),
                 ),
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 maxLines = 2,
