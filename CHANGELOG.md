@@ -19,7 +19,11 @@ All notable changes to **HyacinePlayer** are documented in this file.
 - **点击即拉 + 列表先出**：点击歌单当帧立刻发起请求，不再等待页面转场或元数据补全；列表先秒出，缺失封面/时长/标题的条目改为后台并发静默补齐，且不再在列表阶段阻塞查 `lyricRef`。
 - **200 首大页与后台自动静默预拉**：歌单单页容量从 `50` 提升至 `200`，多数歌单一次请求直接拉完；超过 200 首的大歌单首屏秒出后，后台以 2 路并发静默补拉剩余曲目，告别「一批一批转圈」。
 - **本地磁盘快照 SWR 秒开**：复用 `cloud-metadata` 缓存轻量曲目快照，再进常听歌单 / 「我喜欢」实现秒开，后台静默校验更新；下拉刷新强制走最新网络。
-- **细节修复**：缓存已命中的有效歌单 ID 避免重复试探；修复「我喜欢」多页加载时 `reversed()` 翻转已渲染首页的问题。
+- **细节修复**：缓存已命中的有效歌单 ID 避免重复试探；修复多页云端歌单与「我喜欢」的顺序错乱问题（维护原始页序后统一合并倒序，新增 `prefetching` 锁防止自动补拉与后台预取并发抢页，区分自有歌单 `200` / 公开歌单 `100` 页大小并按显式 `nextPage` 递增，快照缓存键升级至 `v2` 自动忽略旧乱序快照）。
+
+#### 歌单页搜索收起与动效
+- 将歌单页常驻顶部的大搜索框收起到右上角圆形搜索图标（紧邻更多菜单），释放封面与标题展示空间。
+- 点击搜索图标后从右上角弹簧缩放并纵向展开搜索框、自动聚焦弹起键盘（兼容 HyperOS 毛玻璃与 Material 3）；点取消或返回键平滑收回并收起键盘。
 
 ### English
 
@@ -36,7 +40,11 @@ All notable changes to **HyacinePlayer** are documented in this file.
 - **Launch on tap + render first**: Starts fetching on the tap frame and renders tracks immediately without blocking on `lyricRef` or serial metadata calls; missing artwork/duration/titles enrich concurrently in the background.
 - **200-song pages + silent background prefetch**: Raised page size from `50` to `200` and silently prefetches remaining pages (2-way concurrent waves) so large playlists finish loading without manual paging pauses.
 - **SWR disk snapshot cache**: Persists lightweight track snapshots under `cloud-metadata` for instant repeat opens with silent background revalidation; pull-to-refresh always fetches fresh data.
-- **Fixes**: Caches the resolved playlist ID to skip redundant probing, and fixes multi-page merging on "Liked Songs" so later pages no longer reverse already-rendered page 1.
+- **Fixes**: Caches the resolved playlist ID to skip redundant probing, and fixes multi-page song ordering across "Liked Songs" (`specialType == 5`) and regular cloud playlists (maintains canonical raw page order before global reversal, adds a `prefetching` guard preventing UI auto-load from racing background prefetch, uses explicit `nextPage` with `200` own / `100` public page sizes, and bumps the SWR snapshot cache prefix to `v2` so legacy scrambled snapshots are discarded automatically).
+
+#### Collapsible Playlist Search Bar
+- Collapsed the persistent header search bar on the playlist page into a circular search icon in the top-right action bar (beside the `...` menu), freeing hero cover space.
+- Tapping it unfolds the search bar from the top-right with a spring scale/fade/expand animation and auto-focuses the input (supporting both HyperOS glass and Material 3); cancel or back smoothly collapses it and hides the keyboard.
 
 ---
 

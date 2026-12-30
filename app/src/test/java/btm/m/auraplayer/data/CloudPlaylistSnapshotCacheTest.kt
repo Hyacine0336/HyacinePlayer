@@ -86,8 +86,57 @@ class CloudPlaylistSnapshotCacheTest {
             snapshotCache.write("p2", listOf(song), total = 1, expectedCount = 1)
             snapshotCache.clearAll()
             assertNull(snapshotCache.read("p2", expectedCount = 1))
+
+            // Verify KEY_PREFIX is v2 and clearAll also purges legacy v1 snapshots
+            assertTrue(CloudPlaylistSnapshotCache.KEY_PREFIX.contains(":v2:"))
+            val legacyKey = "kugou:playlist_snapshot:v1:legacy"
+            meta.write(legacyKey, CloudPlaylistSnapshotCache.encodeSnapshot(listOf(song), 1, 1, clock))
+            assertNotNull(meta.read(legacyKey, stale = true))
+            snapshotCache.clearAll()
+            assertNull(meta.read(legacyKey, stale = true))
         } finally {
             dir.deleteRecursively()
         }
+    }
+
+    @Test
+    fun `mergePlaylistPageOrder keeps normal playlists in strict ascending page order with dedup`() {
+        fun s(i: Int) = Song(id = i.toLong(), title = "Song $i", artist = "A", album = "B", uri = "kugou://track?hash=H$i", cloud = true)
+        val p1 = (1..200).map(::s)
+        val p2 = listOf(s(200)) + (201..400).map(::s) // duplicate 200 across boundary
+        val p3 = (401..500).map(::s)
+
+        val (raw1, disp1) = mergePlaylistPageOrder(emptyList(), p1, reverseOrder = false)
+        val (raw2, disp2) = mergePlaylistPageOrder(raw1, p2, reverseOrder = false)
+        val (raw3, disp3) = mergePlaylistPageOrder(raw2, p3, reverseOrder = false)
+
+        assertEquals(200, disp1.size)
+        assertEquals(400, disp2.size)
+        assertEquals(500, disp3.size)
+        assertEquals(raw3, disp3)
+        assertEquals((1..500).map { "Song $it" }, disp3.map { it.title })
+    }
+
+    @Test
+    fun `mergePlaylistPageOrder keeps liked playlist globally newest-first across multiple pages`() {
+        fun s(i: Int) = Song(id = i.toLong(), title = "Song $i", artist = "A", album = "B", uri = "kugou://track?hash=H$i", cloud = true)
+        val p1 = (1..200).map(::s)
+        val p2 = (201..400).map(::s)
+        val p3 = (401..500).map(::s)
+
+        val (raw1, disp1) = mergePlaylistPageOrder(emptyList(), p1, reverseOrder = true)
+        val (raw2, disp2) = mergePlaylistPageOrder(raw1, p2, reverseOrder = true)
+        val (raw3, disp3) = mergePlaylistPageOrder(raw2, p3, reverseOrder = true)
+
+        assertEquals("Song 200", disp1.first().title)
+        assertEquals("Song 400", disp2.first().title)
+        assertEquals(500, disp3.size)
+        // Must be strictly monotonic [500, 499, ..., 401, 400, ..., 1], never [200..1, 400..201]
+        assertEquals("Song 500", disp3[0].title)
+        assertEquals("Song 401", disp3[99].title)
+        assertEquals("Song 400", disp3[100].title)
+        assertEquals("Song 201", disp3[299].title)
+        assertEquals("Song 200", disp3[300].title)
+        assertEquals("Song 1", disp3.last().title)
     }
 }

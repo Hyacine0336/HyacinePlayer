@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -104,6 +105,7 @@ import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop as rememberMiuixLayerBac
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
+import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.icon.symbol.UploadCloud
 import top.yukonga.miuix.kmp.symbol.toImageVector
@@ -1796,8 +1798,9 @@ private fun DetailPage(route: String, model: AuraViewModel, back: () -> Unit, op
     val seamlessSettled = LocalSeamlessSettled.current
     val playlistHeroTheme = if (playlistPage) rememberHomeBannerTheme(playlistCoverUri, enabled = seamlessSettled) else null
     var playlistAddSongs by remember(effectiveCollection?.key) { mutableStateOf(false) }
-    var playlistSearchQuery by rememberSaveable { mutableStateOf("") }
-    var playlistSearchExpanded by rememberSaveable { mutableStateOf(false) }
+    var playlistSearchQuery by rememberSaveable(effectiveCollection?.key) { mutableStateOf("") }
+    var playlistSearchExpanded by rememberSaveable(effectiveCollection?.key) { mutableStateOf(false) }
+    val playlistSearchVisible = playlistSearchExpanded || playlistSearchQuery.isNotEmpty()
     var settingsSearchQuery by rememberSaveable { mutableStateOf("") }
     var settingsSearchExpanded by rememberSaveable { mutableStateOf(false) }
     val playlistDisplayedTracks = remember(playlistSortedTracks, playlistSearchQuery) {
@@ -1857,6 +1860,22 @@ private fun DetailPage(route: String, model: AuraViewModel, back: () -> Unit, op
             } else if (page == "kugou_purchased") {
                 GlassToolbarIconButton(MiuixIcons.Symbol.Refresh.toImageVector(), tr("refresh", "刷新")) { model.refreshKugou() }
             } else if (playlistPage && effectiveCollection != null) {
+                AnimatedVisibility(
+                    visible = !playlistSearchVisible,
+                    enter = fadeIn(AuraMotion.quickFade(200)) +
+                        scaleIn(AuraMotion.scalePopSpring(), initialScale = 0.78f) +
+                        expandHorizontally(AuraMotion.settle(), expandFrom = Alignment.End),
+                    exit = fadeOut(AuraMotion.quickFadeOut(120)) +
+                        scaleOut(tween(140, easing = AuraMotion.EmphasizedAccelerate), targetScale = 0.78f) +
+                        shrinkHorizontally(AuraMotion.settle(), shrinkTowards = Alignment.End),
+                ) {
+                    GlassToolbarIconButton(
+                        MiuixIcons.Symbol.Search.toImageVector(),
+                        tr("search", "搜索"),
+                    ) {
+                        playlistSearchExpanded = true
+                    }
+                }
                 PlaylistToolbarMenu(
                     model = model,
                     isLocalUserPlaylist = isLocalUserPlaylist,
@@ -1960,16 +1979,40 @@ private fun DetailPage(route: String, model: AuraViewModel, back: () -> Unit, op
                                 onSelected = { model.changeListeningRankPeriod(it == 0) },
                             )
                         }
-                        PlaylistHeaderSearchBar(
-                            query = playlistSearchQuery,
-                            expanded = playlistSearchExpanded,
-                            onQueryChange = { playlistSearchQuery = it },
-                            onExpandedChange = { expanded ->
-                                playlistSearchExpanded = expanded
-                                if (!expanded) playlistSearchQuery = ""
-                            },
-                            onSearch = { keyboard?.hide() },
-                        )
+                        AnimatedVisibility(
+                            visible = playlistSearchVisible,
+                            enter = expandVertically(
+                                animationSpec = AuraMotion.standard(),
+                                expandFrom = Alignment.Top,
+                            ) + fadeIn(AuraMotion.quickFade(200)) + scaleIn(
+                                animationSpec = AuraMotion.scalePopSpring(),
+                                initialScale = 0.92f,
+                                transformOrigin = TransformOrigin(0.90f, 0f),
+                            ),
+                            exit = shrinkVertically(
+                                animationSpec = AuraMotion.settle(),
+                                shrinkTowards = Alignment.Top,
+                            ) + fadeOut(AuraMotion.quickFadeOut(140)) + scaleOut(
+                                animationSpec = AuraMotion.settle(),
+                                targetScale = 0.92f,
+                                transformOrigin = TransformOrigin(0.90f, 0f),
+                            ),
+                        ) {
+                            PlaylistHeaderSearchBar(
+                                query = playlistSearchQuery,
+                                expanded = playlistSearchExpanded,
+                                onQueryChange = { playlistSearchQuery = it },
+                                onExpandedChange = { expanded ->
+                                    playlistSearchExpanded = expanded
+                                    if (!expanded) {
+                                        playlistSearchQuery = ""
+                                        keyboard?.hide()
+                                    }
+                                },
+                                onSearch = { keyboard?.hide() },
+                                autoFocus = true,
+                            )
+                        }
                     }
                 }
             }

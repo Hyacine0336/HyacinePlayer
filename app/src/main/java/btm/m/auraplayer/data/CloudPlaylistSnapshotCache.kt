@@ -30,7 +30,8 @@ internal class CloudPlaylistSnapshotCache(
     )
 
     companion object {
-        const val KEY_PREFIX = "kugou:playlist_snapshot:v1:"
+        const val KEY_PREFIX = "kugou:playlist_snapshot:v2:"
+        private const val LEGACY_KEY_PREFIX = "kugou:playlist_snapshot:"
         const val MAX_SNAPSHOT_SONGS = 2000
 
         internal fun encodeSnapshot(
@@ -131,6 +132,6 @@ internal class CloudPlaylistSnapshotCache(
     }
 
     fun clearAll() {
-        cache.removePrefix(KEY_PREFIX)
+        cache.removePrefix(LEGACY_KEY_PREFIX)
     }
 }

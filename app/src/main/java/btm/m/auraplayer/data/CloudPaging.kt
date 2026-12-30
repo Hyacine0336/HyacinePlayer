@@ -5,6 +5,18 @@ import kotlinx.coroutines.Job
 
 data class CloudPage<T>(val items: List<T>, val nextOffset: Int, val hasMore: Boolean, val total: Int? = null)
 
+internal fun mergePlaylistPageOrder(
+    existingRaw: List<Song>,
+    incomingPageItems: List<Song>,
+    reverseOrder: Boolean,
+): Pair<List<Song>, List<Song>> {
+    val existingKeys = existingRaw.mapTo(HashSet(existingRaw.size)) { it.key }
+    val addedRaw = incomingPageItems.distinctBy { it.key }.filterNot { it.key in existingKeys }
+    val updatedRaw = if (addedRaw.isEmpty()) existingRaw else existingRaw + addedRaw
+    val displayed = if (reverseOrder) updatedRaw.reversed() else updatedRaw
+    return updatedRaw to displayed
+}
+
 /** Shared by the visible collection and its playback queue, including after the page is closed. */
 class CloudPlaylistContent(playlist: CloudPlaylist, val source: String = "playlist", val remoteId: String = "") {
     /** 歌单元信息；收藏/取消收藏后同步 count，避免再进页面时因计数不一致被当成过期缓存扔掉。 */
@@ -12,6 +24,7 @@ class CloudPlaylistContent(playlist: CloudPlaylist, val source: String = "playli
         internal set
     var songs by mutableStateOf<List<Song>>(emptyList()); internal set
     var loading by mutableStateOf(false); internal set
+    var prefetching by mutableStateOf(false); internal set
     var failed by mutableStateOf(false); internal set
     var hasMore by mutableStateOf(true); internal set
     var total by mutableIntStateOf(playlist.count); internal set
@@ -27,6 +40,9 @@ class CloudPlaylistContent(playlist: CloudPlaylist, val source: String = "playli
     internal var loadedAt = 0L
     internal var job: Job? = null
     internal var resolvedListSource: Pair<Boolean, String>? = null
+    internal var resolvedPageSize: Int = 0
+    internal var rawSongs: List<Song> = emptyList()
+    internal var nextPage: Int = 1
     internal var prefetchJob: Job? = null
     internal var enrichJob: Job? = null
     internal var fromDiskSnapshot: Boolean = false

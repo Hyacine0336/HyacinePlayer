@@ -949,10 +949,20 @@ internal fun PlaylistHeaderSearchBar(
     onExpandedChange: (Boolean) -> Unit,
     onSearch: () -> Unit,
     placeholder: String = tr("playlist_search_hint", "搜索歌单内歌曲、歌手或专辑"),
+    autoFocus: Boolean = false,
 ) {
     if (LocalAppUiStyle.current == AppUiStyle.MATERIAL) {
         val scheme = rememberActiveExpressiveScheme()
         val focusManager = LocalFocusManager.current
+        val keyboard = LocalSoftwareKeyboardController.current
+        val focusRequester = remember { FocusRequester() }
+        LaunchedEffect(autoFocus, expanded) {
+            if (autoFocus && expanded) {
+                delay(48)
+                runCatching { focusRequester.requestFocus() }
+                keyboard?.show()
+            }
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -967,7 +977,11 @@ internal fun PlaylistHeaderSearchBar(
                     .height(48.dp)
                     .clip(CircleShape)
                     .background(scheme.surfaceContainerHigh, CircleShape)
-                    .clickable { if (!expanded) onExpandedChange(true) }
+                    .clickable {
+                        if (!expanded) onExpandedChange(true)
+                        runCatching { focusRequester.requestFocus() }
+                        keyboard?.show()
+                    }
                     .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -990,9 +1004,12 @@ internal fun PlaylistHeaderSearchBar(
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = {
                         focusManager.clearFocus()
+                        keyboard?.hide()
                         onSearch()
                     }),
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .focusRequester(focusRequester),
                     decorationBox = { inner ->
                         Box(contentAlignment = Alignment.CenterStart) {
                             if (query.isEmpty()) {
@@ -1018,6 +1035,7 @@ internal fun PlaylistHeaderSearchBar(
                 MaterialExpressiveButton(
                     onClick = {
                         focusManager.clearFocus()
+                        keyboard?.hide()
                         onQueryChange("")
                         onExpandedChange(false)
                     },
@@ -1033,6 +1051,13 @@ internal fun PlaylistHeaderSearchBar(
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(autoFocus, expanded) {
+        if (autoFocus && expanded) {
+            delay(48)
+            runCatching { focusRequester.requestFocus() }
+            keyboard?.show()
+        }
+    }
     val animationScope = rememberCoroutineScope()
     val highlight = remember(animationScope) {
         InteractiveHighlight(animationScope) { size, offset ->
@@ -1491,10 +1516,10 @@ internal fun CollectionPage(
             model.refreshCloudContent(c)
         }
     }
-    LaunchedEffect(seamlessSettled, cloud, searchActive, cloud?.songs?.size, cloud?.loading, cloud?.hasMore, cloud?.failed) {
+    LaunchedEffect(seamlessSettled, cloud, searchActive, cloud?.songs?.size, cloud?.loading, cloud?.prefetching, cloud?.hasMore, cloud?.failed) {
         if (!seamlessSettled) return@LaunchedEffect
         delay(200)
-        if (cloud != null && shouldAutoLoadRemainingPlaylistTracks(
+        if (cloud != null && !cloud.prefetching && shouldAutoLoadRemainingPlaylistTracks(
                 searchActive = searchActive,
                 hasMore = cloud.hasMore,
                 loading = cloud.loading,
@@ -1506,9 +1531,9 @@ internal fun CollectionPage(
         }
     }
     // 歌单页落地后顺序补拉剩余页，避免 700 首歌单长期只显示/播放前几十首。
-    LaunchedEffect(seamlessSettled, cloud, cloud?.songs?.size, cloud?.loading, cloud?.hasMore, cloud?.failed) {
+    LaunchedEffect(seamlessSettled, cloud, cloud?.songs?.size, cloud?.loading, cloud?.prefetching, cloud?.hasMore, cloud?.failed) {
         val c = cloud ?: return@LaunchedEffect
-        if (!seamlessSettled || c.loading || c.failed || !c.hasMore) return@LaunchedEffect
+        if (!seamlessSettled || c.loading || c.prefetching || c.failed || !c.hasMore) return@LaunchedEffect
         if (c.source == "playlist") {
             delay(300)
             model.loadMoreCloudSongsFor(c)
