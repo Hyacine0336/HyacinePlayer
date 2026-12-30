@@ -26,6 +26,11 @@ class CloudPlaylistContent(playlist: CloudPlaylist, val source: String = "playli
     internal var offset = 0
     internal var loadedAt = 0L
     internal var job: Job? = null
+    internal var resolvedListSource: Pair<Boolean, String>? = null
+    internal var prefetchJob: Job? = null
+    internal var enrichJob: Job? = null
+    internal var fromDiskSnapshot: Boolean = false
+    internal var revalidating: Boolean = false
 }
 
 data class CatalogAlbum(

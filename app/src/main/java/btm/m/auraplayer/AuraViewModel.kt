@@ -31,6 +31,8 @@ import kotlinx.coroutines.flow.*
 
 internal const val HEARTBEAT_PLAYBACK_MODE = 3
 internal const val ROAMING_PLAYBACK_MODE = 4
+private const val KUGOU_PLAYLIST_PAGE_SIZE = 200
+private const val KUGOU_PLAYLIST_AUTO_PREFETCH_MAX_PAGES = 10
 
 enum class KugouSessionState {
     GUEST,
@@ -2959,24 +2961,179 @@ class AuraViewModel(application: Application) : AndroidViewModel(application) {
             "cloud:${playlist.id}"
         }
 
+    private val playlistSnapshotCache by lazy { CloudPlaylistSnapshotCache(app) }
+
     fun openCloudPlaylist(playlist: CloudPlaylist) {
         if (!cloudEnabled || playlist.provider != PROVIDER_KUGOU) return
         val contentKey = contentKey(playlist)
+        val snapshotKey = collectionKeyOf(playlist)
         cloudContents[contentKey]?.let { old ->
-            if (!old.loading && (old.playlist.count != playlist.count ||
+            if (!old.loading && !old.revalidating && (old.playlist.count != playlist.count ||
                     old.loadedAt > 0 && System.currentTimeMillis() - old.loadedAt > CloudMetadataCache.FRESH_MS)) {
+                old.prefetchJob?.cancel()
+                old.enrichJob?.cancel()
                 cloudContents.remove(contentKey)
             }
         }
         val content = cloudContents.getOrPut(contentKey) { CloudPlaylistContent(playlist) }
         while (cloudContents.size > 8) {
             val old = cloudContents.entries.firstOrNull { it.value !== content && it.value !== cloudQueue } ?: break
-            old.value.job?.cancel(); cloudContents.remove(old.key)
+            old.value.job?.cancel()
+            old.value.prefetchJob?.cancel()
+            old.value.enrichJob?.cancel()
+            cloudContents.remove(old.key)
         }
         pushCollection(MusicCollection(collectionKeyOf(playlist), playlist.name, "", content.songs, playlist.artwork), content)
         if (content.songs.isEmpty() && !content.loading) {
             if (content.failed || !content.hasMore) {
                 content.failed = false; content.hasMore = true; content.offset = 0
+            }
+            val generation = cloudGeneration
+            viewModelScope.launch {
+                val snapshot = withContext(Dispatchers.IO) {
+                    playlistSnapshotCache.read(snapshotKey, playlist.count)
+                }
+                if (generation != cloudGeneration) return@launch
+                if (snapshot != null && snapshot.songs.isNotEmpty() && content.songs.isEmpty() && !content.loading) {
+                    content.songs = snapshot.songs
+                    content.total = maxOf(snapshot.total, snapshot.songs.size)
+                    content.loadedAt = snapshot.savedAtMs
+                    content.fromDiskSnapshot = true
+                    content.hasMore = false
+                    registerSongs(snapshot.songs)
+                    if (!snapshot.isFresh) {
+                        revalidatePlaylistFromNetwork(content, generation)
+                    }
+                } else if (content.songs.isEmpty() && !content.loading) {
+                    loadCloudSongs(content)
+                }
+            }
+        }
+    }
+
+    private fun revalidatePlaylistFromNetwork(content: CloudPlaylistContent, generation: Int) {
+        if (content.revalidating || content.source != "playlist") return
+        val remoteId = content.remoteId.ifBlank { content.playlist.remoteId }.ifBlank { content.playlist.id.toString() }
+        val key = collectionKeyOf(content.playlist)
+        content.revalidating = true
+        viewModelScope.launch {
+            try {
+                val firstPage = kugouPlaylistPage(content, remoteId, refresh = true, pageOverride = 1, pageSize = KUGOU_PLAYLIST_PAGE_SIZE)
+                ensureActive()
+                if (generation != cloudGeneration) return@launch
+                if (firstPage.items.isNotEmpty()) {
+                    val ordered = if (content.playlist.specialType == 5) firstPage.items.distinctBy { it.key }.reversed() else firstPage.items.distinctBy { it.key }
+                    content.songs = ordered
+                    content.offset = firstPage.nextOffset
+                    content.loadedAt = System.currentTimeMillis()
+                    content.hasMore = firstPage.hasMore
+                    content.fromDiskSnapshot = false
+                    firstPage.total?.let { content.total = it }
+                    if (firstPage.total == null) content.total = maxOf(content.total, ordered.size)
+                    registerSongs(ordered)
+                    if (!firstPage.hasMore) {
+                        persistPlaylistSnapshot(key, ordered, content.total, content.playlist.count)
+                    } else {
+                        prefetchRemainingPlaylistPages(content, generation)
+                    }
+                    schedulePlaylistEnrich(content, ordered, key, generation)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // 静默校验失败时保留已秒开的磁盘快照，不影响用户浏览与播放。
+            } finally {
+                content.revalidating = false
+            }
+        }
+    }
+
+    private fun persistPlaylistSnapshot(key: String, songs: List<Song>, total: Int, expectedCount: Int) {
+        if (songs.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            playlistSnapshotCache.write(key, songs, total, expectedCount)
+        }
+    }
+
+    private fun schedulePlaylistEnrich(
+        content: CloudPlaylistContent,
+        candidates: List<Song>,
+        snapshotKey: String,
+        generation: Int,
+    ) {
+        if (content.source != "playlist" || candidates.isEmpty()) return
+        content.enrichJob?.cancel()
+        content.enrichJob = viewModelScope.launch {
+            val patches = withContext(Dispatchers.IO) {
+                runCatching { app.kugou.enrichSongsFast(candidates) }.getOrDefault(emptyMap())
+            }
+            if (generation != cloudGeneration || patches.isEmpty()) return@launch
+            val updated = content.songs.map { patches[it.key] ?: it }
+            content.songs = updated
+            registerSongs(patches.values.toList())
+            if (!content.hasMore) {
+                persistPlaylistSnapshot(snapshotKey, updated, content.total, content.playlist.count)
+            }
+        }
+    }
+
+    private fun prefetchRemainingPlaylistPages(content: CloudPlaylistContent, generation: Int) {
+        if (content.source != "playlist" || !content.hasMore || content.prefetchJob?.isActive == true) return
+        val remoteId = content.remoteId.ifBlank { content.playlist.remoteId }.ifBlank { content.playlist.id.toString() }
+        val key = collectionKeyOf(content.playlist)
+        val pageSize = KUGOU_PLAYLIST_PAGE_SIZE
+        content.prefetchJob = viewModelScope.launch {
+            var nextPage = (content.offset / pageSize) + 1
+            val maxPages = KUGOU_PLAYLIST_AUTO_PREFETCH_MAX_PAGES
+            val newlyAdded = ArrayList<Song>()
+            while (isActive && generation == cloudGeneration && content.hasMore && nextPage <= maxPages) {
+                val pagesToFetch = if (content.total > nextPage * pageSize) {
+                    listOf(nextPage, nextPage + 1).filter { it <= maxPages }
+                } else {
+                    listOf(nextPage)
+                }
+                val fetched = withContext(Dispatchers.IO) {
+                    pagesToFetch.map { p ->
+                        async {
+                            runCatching {
+                                kugouPlaylistPage(content, remoteId, refresh = false, pageOverride = p, pageSize = pageSize)
+                            }.getOrNull()
+                        }
+                    }.awaitAll()
+                }
+                if (generation != cloudGeneration) return@launch
+                var anyPage = false
+                var reachedEnd = false
+                for (result in fetched) {
+                    if (result == null) { reachedEnd = true; break }
+                    anyPage = true
+                    val existing = content.songs.mapTo(hashSetOf()) { it.key }
+                    val added = result.items.distinctBy { it.key }.filterNot { it.key in existing }
+                    val orderedAdded = if (content.playlist.specialType == 5) added.reversed() else added
+                    if (orderedAdded.isNotEmpty()) {
+                        content.songs = content.songs + orderedAdded
+                        newlyAdded.addAll(orderedAdded)
+                        registerSongs(orderedAdded)
+                    }
+                    result.total?.let { content.total = it }
+                    content.offset = maxOf(content.offset, result.nextOffset)
+                    if (!result.hasMore || result.items.isEmpty()) {
+                        reachedEnd = true
+                        content.hasMore = false
+                        break
+                    }
+                }
+                if (!anyPage || reachedEnd) {
+                    if (reachedEnd) content.hasMore = false
+                    break
+                }
+                nextPage += pagesToFetch.size
+            }
+            if (generation == cloudGeneration && content.songs.isNotEmpty()) {
+                persistPlaylistSnapshot(key, content.songs, content.total, content.playlist.count)
+                if (newlyAdded.isNotEmpty()) {
+                    schedulePlaylistEnrich(content, newlyAdded, key, generation)
+                }
             }
         }
     }
@@ -3003,7 +3160,13 @@ class AuraViewModel(application: Application) : AndroidViewModel(application) {
         val old = destination.cloud ?: return
         if (!force && old.loading) return
         val content = CloudPlaylistContent(old.playlist, old.source, old.remoteId)
-        if (old.source == "playlist") cloudContents[contentKey(old.playlist)] = content
+        if (old.source == "playlist") {
+            val key = contentKey(old.playlist)
+            cloudContents[key] = content
+            playlistSnapshotCache.remove(collectionKeyOf(old.playlist))
+        }
+        old.prefetchJob?.cancel()
+        old.enrichJob?.cancel()
         if (old !== cloudQueue) old.job?.cancel()
         destination.cloud = content
         if (destination.id == activeCollectionId) cloudCollection = content
@@ -3017,8 +3180,15 @@ class AuraViewModel(application: Application) : AndroidViewModel(application) {
         content: CloudPlaylistContent,
         remoteId: String,
         refresh: Boolean = false,
+        pageOverride: Int? = null,
+        pageSize: Int = KUGOU_PLAYLIST_PAGE_SIZE,
     ): CloudPage<Song> {
-        val page = content.offset / 50 + 1
+        val page = pageOverride ?: (content.offset / pageSize + 1)
+        content.resolvedListSource?.let { (isOwnList, cachedId) ->
+            val direct = if (isOwnList) app.kugou.ownPlaylistSongs(cachedId, page, pageSize, refresh = refresh, enrich = false)
+            else app.kugou.playlistSongs(cachedId, page, pageSize, refresh = refresh, enrich = false)
+            if (direct.items.isNotEmpty() || !refresh) return direct.toSongPage()
+        }
         val likedListId = if (content.playlist.provider == PROVIDER_KUGOU && content.playlist.specialType == 5) {
             kugouLikedListId.takeIf { it.isNotBlank() } ?: KUGOU_LIKED_FALLBACK_LIST_ID
         } else null
@@ -3038,9 +3208,12 @@ class AuraViewModel(application: Application) : AndroidViewModel(application) {
             .forEach { candidates += false to it }
         var last: CloudPage<Song>? = null
         for ((isOwnList, id) in candidates) {
-            val result = if (isOwnList) app.kugou.ownPlaylistSongs(id, page, 50, refresh = refresh)
-            else app.kugou.playlistSongs(id, page, 50, refresh = refresh)
-            if (result.items.isNotEmpty()) return result.toSongPage()
+            val result = if (isOwnList) app.kugou.ownPlaylistSongs(id, page, pageSize, refresh = refresh, enrich = false)
+            else app.kugou.playlistSongs(id, page, pageSize, refresh = refresh, enrich = false)
+            if (result.items.isNotEmpty()) {
+                content.resolvedListSource = isOwnList to id
+                return result.toSongPage()
+            }
             if (last == null) last = result.toSongPage()
         }
         return last ?: CloudPage(emptyList(), 0, false, 0)
@@ -3100,17 +3273,29 @@ class AuraViewModel(application: Application) : AndroidViewModel(application) {
                 val (newSongs, mergedSongs) = withContext(Dispatchers.Default) {
                     val existing = content.songs.mapTo(hashSetOf()) { it.key }
                     val added = page.items.distinctBy { it.key }.filterNot { it.key in existing }
-                    val combined = content.songs + added
-                    val merged = if (content.playlist.specialType == 5) combined.reversed() else combined
-                    added to merged
+                    val orderedAdded = if (content.playlist.specialType == 5) added.reversed() else added
+                    val merged = content.songs + orderedAdded
+                    orderedAdded to merged
                 }
                 content.songs = mergedSongs
                 content.offset = page.nextOffset
                 content.loadedAt = System.currentTimeMillis()
                 content.hasMore = page.hasMore
+                content.fromDiskSnapshot = false
                 page.total?.let { content.total = it }
                 if (page.total == null) content.total = maxOf(content.total, content.songs.size)
                 registerSongs(newSongs)
+                if (content.source == "playlist") {
+                    val snapshotKey = collectionKeyOf(content.playlist)
+                    if (!content.hasMore && content.songs.isNotEmpty()) {
+                        persistPlaylistSnapshot(snapshotKey, content.songs, content.total, content.playlist.count)
+                    } else if (content.hasMore && content.prefetchJob?.isActive != true) {
+                        prefetchRemainingPlaylistPages(content, generation)
+                    }
+                    if (newSongs.isNotEmpty()) {
+                        schedulePlaylistEnrich(content, newSongs, snapshotKey, generation)
+                    }
+                }
                 if (content.source == "album" && !page.hasMore && content.songs.isNotEmpty()) {
                     albumTracksCache[content.playlist.provider to content.playlist.id] = content.songs
                     val update = mapOf(content.playlist.id to content.songs)
@@ -3975,6 +4160,7 @@ class AuraViewModel(application: Application) : AndroidViewModel(application) {
     fun forgetCloudMetadataCache(categories: Set<CloudCacheCategory>) {
         if (CloudCacheCategory.METADATA in categories) {
             cloudContents.clear()
+            playlistSnapshotCache.clearAll()
             lyricRepository.clear()
         }
     }

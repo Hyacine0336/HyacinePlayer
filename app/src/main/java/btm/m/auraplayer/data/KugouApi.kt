@@ -4,6 +4,9 @@ import android.content.Context
 import android.util.Log
 import com.md3music.premium.KugouApiService
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -1218,6 +1221,7 @@ class KugouApi internal constructor(
         page: Int,
         pageSize: Int,
         refresh: Boolean = false,
+        enrich: Boolean = true,
     ): CloudPage<KugouSong> {
         if (globalCollectionId.isBlank()) return emptyPage(page, pageSize)
         val json = get(
@@ -1229,8 +1233,9 @@ class KugouApi internal constructor(
             ),
             noCache = refresh,
         ) ?: return emptyPage(page, pageSize)
-        val page = json.songPage(page, pageSize)
-        return page.copy(items = fillMissingTitles(enrichTracks(page.items)))
+        val loadedPage = json.songPage(page, pageSize)
+        if (!enrich) return loadedPage
+        return loadedPage.copy(items = enrichPlaylistTracksFast(loadedPage.items))
     }
 
     /** 「我喜欢」歌单（specialType 5 的来源）。优先 is_def == 2 的默认歌单，其次按系统名匹配。 */
@@ -1581,22 +1586,75 @@ class KugouApi internal constructor(
     /** 自己的歌单只能走 listid 接口（需要登录态）。 */
     /** 批量歌曲详情：/audio 支持 hash 逗号拼接，一次补齐歌单行缺失的元数据。 */
     suspend fun songsDetails(hashes: List<String>): Map<String, KugouSong> {
-        val ids = hashes.distinct().filter { it.isNotBlank() }.take(50)
+        val ids = hashes.distinct().filter { it.isNotBlank() }.take(100)
         if (ids.isEmpty()) return emptyMap()
         val out = HashMap<String, KugouSong>()
-        // 上游把详情放在 data[] / data.info[] / data{hash:{...}} 三种形状都出现过，
-        // 之前只认前两种，拿不到就整列标题、封面、时长全空。
-        for (chunk in ids.chunked(20)) {
-            val json = get("/audio", mapOf("hash" to chunk.joinToString(","))) ?: continue
-            val rows = ArrayList<JSONObject>()
-            collectSongRows(json, rows)
-            for (row in rows) {
-                val song = parseSong(row) ?: continue
-                val prev = out[song.hash]
-                out[song.hash] = if (prev == null) song else prev.mergeFrom(song)
+        // 并发分片请求（每批最多 3 路并发），显著缩短歌单元数据补全耗时。
+        val batches = ids.chunked(20).chunked(3)
+        coroutineScope {
+            for (batch in batches) {
+                val results = batch.map { chunk ->
+                    async(Dispatchers.IO) {
+                        val json = get("/audio", mapOf("hash" to chunk.joinToString(","))) ?: return@async emptyList<KugouSong>()
+                        val rows = ArrayList<JSONObject>()
+                        collectSongRows(json, rows)
+                        rows.mapNotNull(::parseSong)
+                    }
+                }.awaitAll()
+                for (songs in results) {
+                    for (song in songs) {
+                        val prev = out[song.hash]
+                        out[song.hash] = if (prev == null) song else prev.mergeFrom(song)
+                    }
+                }
             }
         }
         return out
+    }
+
+    /** 后台并发补全列表中缺失封面/时长/标题的歌曲，不阻塞歌单首屏渲染（也不查播放期才用的 lyricRef）。 */
+    suspend fun enrichSongsFast(songs: List<Song>): Map<String, Song> {
+        val need = songs.filter {
+            it.kugouHash.isNotBlank() && (
+                it.duration <= 0L || it.artwork.isBlank() || it.title.isBlank() ||
+                    it.title == "未知歌曲" || it.artist == "未知歌手" || it.kugouAlbumAudioId.isBlank()
+                )
+        }
+        if (need.isEmpty()) return emptyMap()
+        val details = songsDetails(need.map { it.kugouHash })
+        if (details.isEmpty()) return emptyMap()
+        val out = HashMap<String, Song>(need.size)
+        for (orig in need) {
+            val d = details[orig.kugouHash] ?: continue
+            val mapped = d.toSong()
+            val merged = orig.copy(
+                title = orig.title.takeIf { it.isNotBlank() && it != "未知歌曲" } ?: mapped.title,
+                artist = orig.artist.takeIf { it.isNotBlank() && it != "未知歌手" } ?: mapped.artist,
+                album = orig.album.ifBlank { mapped.album },
+                duration = if (orig.duration > 0L) orig.duration else mapped.duration,
+                artwork = orig.artwork.ifBlank { mapped.artwork },
+                artistId = if (orig.artistId > 0L) orig.artistId else mapped.artistId,
+                albumId = if (orig.albumId > 0L) orig.albumId else mapped.albumId,
+                uri = if (orig.kugouAlbumAudioId.isNotBlank()) orig.uri else mapped.uri.ifBlank { orig.uri },
+                albumRemoteId = orig.albumRemoteId.ifBlank { mapped.albumRemoteId },
+            )
+            if (merged != orig) out[orig.key] = merged
+        }
+        return out
+    }
+
+    private suspend fun enrichPlaylistTracksFast(items: List<KugouSong>): List<KugouSong> {
+        val need = items.filter {
+            it.durationMs <= 0L || it.albumAudioId.isBlank() || it.artwork.isBlank() ||
+                it.title.isBlank() || it.title == "未知歌曲" || it.artist == "未知歌手" || it.titleSuspect
+        }
+        val enriched = if (need.isEmpty()) {
+            items
+        } else {
+            val details = songsDetails(need.map { it.hash })
+            if (details.isEmpty()) items else items.map { row -> details[row.hash]?.let { row.mergeFrom(it) } ?: row }
+        }
+        return fillMissingTitles(enriched)
     }
 
     /** 递归找出所有带 hash 的节点，兼容任意封套层数。 */
@@ -1624,9 +1682,15 @@ class KugouApi internal constructor(
             .distinct().take(6)
         if (albumIds.isEmpty()) return items
         val byHash = HashMap<String, KugouSong>()
-        for (id in albumIds) {
-            runCatching { albumSongs(id, 1, 200).items }.getOrDefault(emptyList())
-                .forEach { byHash[it.hash] = it }
+        coroutineScope {
+            for (batch in albumIds.chunked(3)) {
+                val results = batch.map { id ->
+                    async(Dispatchers.IO) {
+                        runCatching { albumSongs(id, 1, 200).items }.getOrDefault(emptyList())
+                    }
+                }.awaitAll()
+                results.forEach { list -> list.forEach { byHash[it.hash] = it } }
+            }
         }
         if (byHash.isEmpty()) return items
         return items.map { row -> byHash[row.hash]?.let { row.mergeFrom(it) } ?: row }
@@ -1649,7 +1713,8 @@ class KugouApi internal constructor(
         page: Int,
         pageSize: Int,
         refresh: Boolean = false,
-    ): CloudPage<KugouSong> = ownPlaylistSongsOrNull(listId, page, pageSize, refresh) ?: emptyPage(page, pageSize)
+        enrich: Boolean = true,
+    ): CloudPage<KugouSong> = ownPlaylistSongsOrNull(listId, page, pageSize, refresh, enrich) ?: emptyPage(page, pageSize)
 
     /**
      * 同 [ownPlaylistSongs]，但请求本身失败（断网 / 本地服务不可用 / 上游报错）时返回 null，
@@ -1660,6 +1725,7 @@ class KugouApi internal constructor(
         page: Int,
         pageSize: Int,
         refresh: Boolean = false,
+        enrich: Boolean = true,
     ): CloudPage<KugouSong>? {
         if (listId.isBlank()) return null
         val json = get(
@@ -1667,8 +1733,9 @@ class KugouApi internal constructor(
             mapOf("listid" to listId, "page" to "$page", "pagesize" to "$pageSize"),
             noCache = refresh,
         ) ?: return null
-        val page = json.songPage(page, pageSize)
-        return page.copy(items = fillMissingTitles(enrichTracks(page.items)))
+        val loadedPage = json.songPage(page, pageSize)
+        if (!enrich) return loadedPage
+        return loadedPage.copy(items = enrichPlaylistTracksFast(loadedPage.items))
     }
 
     suspend fun recommendedPlaylists(page: Int = 1, pageSize: Int = 30): List<KugouPlaylist> {

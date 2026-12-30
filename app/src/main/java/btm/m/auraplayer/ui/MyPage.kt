@@ -62,17 +62,19 @@ import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.AiScan
 import top.yukonga.miuix.kmp.icon.symbol.Album1
 import top.yukonga.miuix.kmp.icon.symbol.BookmarkSelected
+import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
+import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.icon.symbol.CloudFill
 import top.yukonga.miuix.kmp.icon.symbol.ContactsCircle
 import top.yukonga.miuix.kmp.icon.symbol.Download
-import top.yukonga.miuix.kmp.icon.symbol.ExpandLess
-import top.yukonga.miuix.kmp.icon.symbol.ExpandMore1
+import top.yukonga.miuix.kmp.icon.symbol.Edit
 import top.yukonga.miuix.kmp.icon.symbol.FavoritesFill
 import top.yukonga.miuix.kmp.icon.symbol.Music1
 import top.yukonga.miuix.kmp.icon.symbol.Notes
 import top.yukonga.miuix.kmp.icon.symbol.Playlist
 import top.yukonga.miuix.kmp.icon.symbol.Recent
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.icon.symbol.Remove1
 import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.icon.symbol.Sort1
@@ -481,22 +483,22 @@ private fun MyShortcutsCard(
                 )
                 Box(
                     modifier = Modifier
-                        .pressScale(customizeInteraction, pressedScale = 0.94f)
+                        .size(32.dp)
+                        .pressScale(customizeInteraction, pressedScale = 0.90f)
                         .clip(CircleShape)
                         .background(MiuixTheme.colorScheme.surfaceContainerHigh)
                         .clickable(
                             interactionSource = customizeInteraction,
                             indication = null,
                             onClick = onCustomize,
-                        )
-                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = tr("customize", "自定义"),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    Image(
+                        imageVector = MiuixIcons.Symbol.Edit.toImageVector(),
+                        contentDescription = tr("customize", "自定义"),
+                        modifier = Modifier.size(16.dp),
+                        colorFilter = ColorFilter.tint(MiuixTheme.colorScheme.onSurfaceVariantSummary),
                     )
                 }
             }
@@ -574,23 +576,38 @@ private fun MyShortcutsCustomizeSheet(
 ) {
     val backdrop = LocalDialogBackdrop.current
     val tablet = LocalAuraLayout.current.tablet
-    val foreground = sheetForeground()
+    val isMaterial = LocalAppUiStyle.current == AppUiStyle.MATERIAL
+    val expressive = if (isMaterial) rememberActiveExpressiveScheme() else null
     val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
-    val primary = MiuixTheme.colorScheme.primary
+    val foreground = expressive?.onSurface ?: sheetForeground()
+    val primary = expressive?.primary ?: MiuixTheme.colorScheme.primary
+    val primaryContainer = expressive?.primaryContainer ?: primary.copy(alpha = if (dark) 0.28f else 0.16f)
+    val onPrimaryContainer = expressive?.onPrimaryContainer ?: primary
+    val cardBg = expressive?.surfaceContainerHigh ?: foreground.copy(alpha = if (dark) 0.08f else 0.05f)
+    val tileIdleBg = expressive?.surfaceContainer ?: foreground.copy(alpha = if (dark) 0.06f else 0.04f)
+    val onPrimary = expressive?.onPrimary ?: MiuixTheme.colorScheme.onPrimary
+
+    var selectedIndex by remember(show) { mutableIntStateOf(-1) }
+    var fullHintVisible by remember(show) { mutableStateOf(false) }
+    LaunchedEffect(active.size) {
+        if (selectedIndex >= active.size) selectedIndex = active.lastIndex
+        if (active.size < MyShortcutAction.MAX_COUNT) fullHintVisible = false
+    }
+
     val canReset = active != MyShortcutAction.DEFAULT_ORDER
     val canRemove = active.size > MyShortcutAction.MIN_COUNT
-    val canAdd = active.size < MyShortcutAction.MAX_COUNT
-    val available = MyShortcutAction.entries.filterNot { it in active }
 
     val applyOrder: (List<MyShortcutAction>) -> Unit = { next ->
         model.updateSettings { it.copy(myShortcuts = MyShortcutAction.normalize(next)) }
     }
 
-    val sheetModifier = (if (tablet) Modifier.widthIn(max = 540.dp) else Modifier)
-        .then(Modifier.neutralSheetMaterial(backdrop))
-
-    val groupBg = foreground.copy(alpha = if (dark) 0.06f else 0.045f)
-    val dividerColor = foreground.copy(alpha = if (dark) 0.10f else 0.08f)
+    val sheetShape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+    val baseSheetModifier = if (tablet) Modifier.widthIn(max = 540.dp) else Modifier
+    val sheetModifier = if (expressive != null) {
+        baseSheetModifier.clip(sheetShape).background(expressive.surfaceContainerLow, sheetShape)
+    } else {
+        baseSheetModifier.neutralSheetMaterial(backdrop, sheetShape)
+    }
 
     OverlayBottomSheet(
         show = show,
@@ -598,7 +615,7 @@ private fun MyShortcutsCustomizeSheet(
         modifier = sheetModifier,
         backgroundColor = Color.Transparent,
         insideMargin = DpSize(0.dp, 0.dp),
-        dragHandleColor = foreground.copy(alpha = 0.45f),
+        dragHandleColor = foreground.copy(alpha = 0.40f),
     ) {
         Column(
             modifier = Modifier
@@ -608,252 +625,392 @@ private fun MyShortcutsCustomizeSheet(
                 .padding(horizontal = 20.dp)
                 .padding(top = 4.dp, bottom = 22.dp),
         ) {
+            // Header: title + count pill + reset icon + done pill
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = tr("my_shortcuts_customize_title", "自定义快捷入口"),
+                Row(
                     modifier = Modifier.weight(1f),
-                    color = foreground,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = tr("my_shortcuts_customize_title", "自定义快捷入口"),
+                        color = foreground,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(foreground.copy(alpha = if (dark) 0.12f else 0.08f))
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                    ) {
+                        Text(
+                            text = "${active.size}/${MyShortcutAction.MAX_COUNT}",
+                            color = foreground.copy(alpha = 0.72f),
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                }
                 val resetInteraction = remember { MutableInteractionSource() }
-                Text(
-                    text = tr("restore_default", "恢复默认"),
-                    color = if (canReset) primary else foreground.copy(alpha = 0.35f),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
+                Box(
                     modifier = Modifier
-                        .pressScale(resetInteraction, pressedScale = 0.94f)
-                        .clip(RoundedCornerShape(10.dp))
+                        .size(34.dp)
+                        .pressScale(resetInteraction, pressedScale = 0.90f)
+                        .clip(CircleShape)
+                        .background(foreground.copy(alpha = if (dark) 0.10f else 0.07f))
                         .clickable(
                             interactionSource = resetInteraction,
                             indication = null,
                             enabled = canReset,
-                            onClick = { applyOrder(MyShortcutAction.DEFAULT_ORDER) },
+                            onClick = {
+                                selectedIndex = -1
+                                fullHintVisible = false
+                                applyOrder(MyShortcutAction.DEFAULT_ORDER)
+                            },
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Image(
+                        imageVector = MiuixIcons.Symbol.Refresh.toImageVector(),
+                        contentDescription = tr("restore_default", "恢复默认"),
+                        modifier = Modifier.size(16.dp),
+                        colorFilter = ColorFilter.tint(foreground.copy(alpha = if (canReset) 0.85f else 0.28f)),
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                val doneInteraction = remember { MutableInteractionSource() }
+                Box(
+                    modifier = Modifier
+                        .pressScale(doneInteraction, pressedScale = 0.94f)
+                        .clip(CircleShape)
+                        .background(primary)
+                        .clickable(
+                            interactionSource = doneInteraction,
+                            indication = null,
+                            onClick = onDismiss,
                         )
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                )
+                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = tr("done", "完成"),
+                        color = onPrimary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
             }
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = "长按卡片中的任意入口图标也可直接打开",
-                color = foreground.copy(alpha = 0.60f),
-                fontSize = 12.sp,
-            )
 
-            Spacer(Modifier.height(16.dp))
-            Text(
-                text = "已启用（${active.size} / ${MyShortcutAction.MAX_COUNT}）",
-                color = foreground.copy(alpha = 0.72f),
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
-            )
+            Spacer(Modifier.height(14.dp))
+
+            // WYSIWYG 5-slot preview strip
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(groupBg),
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(cardBg)
+                    .padding(horizontal = 10.dp, vertical = 14.dp),
             ) {
-                active.forEachIndexed { index, item ->
-                    val action = item.toMyAction(model, open)
-                    if (index > 0) {
-                        HorizontalDivider(
-                            modifier = Modifier.padding(horizontal = 14.dp),
-                            color = dividerColor,
-                        )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                ) {
+                    for (i in 0 until MyShortcutAction.MAX_COUNT) {
+                        val item = active.getOrNull(i)
+                        if (item != null) {
+                            val action = item.toMyAction(model, open)
+                            val isSelected = i == selectedIndex
+                            val slotInteraction = remember { MutableInteractionSource() }
+                            Column(
+                                modifier = Modifier
+                                    .width(58.dp)
+                                    .pressScale(slotInteraction, pressedScale = 0.92f)
+                                    .clickable(
+                                        interactionSource = slotInteraction,
+                                        indication = null,
+                                        onClick = {
+                                            fullHintVisible = false
+                                            when {
+                                                selectedIndex < 0 -> selectedIndex = i
+                                                selectedIndex == i -> selectedIndex = -1
+                                                else -> {
+                                                    val next = active.toMutableList()
+                                                    next[selectedIndex] = next[i].also { next[i] = next[selectedIndex] }
+                                                    applyOrder(next)
+                                                    selectedIndex = i
+                                                }
+                                            }
+                                        },
+                                    ),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Box(modifier = Modifier.size(50.dp), contentAlignment = Alignment.Center) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(46.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (isSelected) primaryContainer
+                                                else foreground.copy(alpha = if (dark) 0.12f else 0.08f),
+                                            )
+                                            .then(
+                                                if (isSelected) Modifier.border(2.dp, primary, CircleShape)
+                                                else Modifier,
+                                            ),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Image(
+                                            imageVector = action.icon,
+                                            contentDescription = action.label,
+                                            modifier = Modifier.size(21.dp),
+                                            colorFilter = ColorFilter.tint(if (isSelected) onPrimaryContainer else foreground),
+                                        )
+                                    }
+                                    if (canRemove) {
+                                        val removeInteraction = remember { MutableInteractionSource() }
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .size(18.dp)
+                                                .pressScale(removeInteraction, pressedScale = 0.85f)
+                                                .clip(CircleShape)
+                                                .background(if (dark) Color(0xFF3A3C44) else Color(0xFFDADCE2))
+                                                .clickable(
+                                                    interactionSource = removeInteraction,
+                                                    indication = null,
+                                                    onClick = {
+                                                        if (active.size > MyShortcutAction.MIN_COUNT) {
+                                                            applyOrder(active.filterIndexed { idx, _ -> idx != i })
+                                                            selectedIndex = when {
+                                                                selectedIndex == i -> -1
+                                                                selectedIndex > i -> selectedIndex - 1
+                                                                else -> selectedIndex
+                                                            }
+                                                        }
+                                                    },
+                                                ),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Image(
+                                                imageVector = MiuixIcons.Symbol.Close1.toImageVector(),
+                                                contentDescription = "移除",
+                                                modifier = Modifier.size(10.dp),
+                                                colorFilter = ColorFilter.tint(foreground.copy(alpha = 0.85f)),
+                                            )
+                                        }
+                                    }
+                                }
+                                Spacer(Modifier.height(5.dp))
+                                Text(
+                                    text = action.label,
+                                    color = if (isSelected) primary else foreground,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        } else {
+                            Column(
+                                modifier = Modifier.width(58.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Box(modifier = Modifier.size(50.dp), contentAlignment = Alignment.Center) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(46.dp)
+                                            .clip(CircleShape)
+                                            .border(1.dp, foreground.copy(alpha = 0.22f), CircleShape),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Image(
+                                            imageVector = MiuixIcons.Symbol.Add.toImageVector(),
+                                            contentDescription = "空位",
+                                            modifier = Modifier.size(18.dp),
+                                            colorFilter = ColorFilter.tint(foreground.copy(alpha = 0.36f)),
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.height(5.dp))
+                                Text(
+                                    text = "空位",
+                                    color = foreground.copy(alpha = 0.40f),
+                                    fontSize = 11.5.sp,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
                     }
+                }
+
+                Spacer(Modifier.height(10.dp))
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 6.dp),
+                    color = foreground.copy(alpha = if (dark) 0.08f else 0.07f),
+                )
+                Spacer(Modifier.height(8.dp))
+
+                val selectedItem = active.getOrNull(selectedIndex)
+                if (selectedItem != null) {
+                    val selectedAction = selectedItem.toMyAction(model, open)
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(foreground.copy(alpha = if (dark) 0.12f else 0.08f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Image(
-                                imageVector = action.icon,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                                colorFilter = ColorFilter.tint(foreground),
-                            )
-                        }
-                        Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
-                                text = action.label,
-                                color = foreground,
-                                fontSize = 14.5.sp,
+                                text = "已选「${selectedAction.label}」",
+                                color = primary,
+                                fontSize = 12.5.sp,
                                 fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = action.description,
+                                text = "点另一槽位互换，或点下方图标替换",
                                 color = foreground.copy(alpha = 0.56f),
-                                fontSize = 11.5.sp,
+                                fontSize = 11.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        Spacer(Modifier.width(6.dp))
                         ShortcutControlIconButton(
-                            icon = MiuixIcons.Symbol.ExpandLess.toImageVector(),
-                            contentDescription = "上移",
-                            enabled = index > 0,
+                            icon = MiuixIcons.Symbol.ChevronBackward.toImageVector(),
+                            contentDescription = "左移",
+                            enabled = selectedIndex > 0,
                             tint = foreground,
                             onClick = {
                                 val next = active.toMutableList()
-                                next[index] = next[index - 1].also { next[index - 1] = next[index] }
+                                next[selectedIndex] = next[selectedIndex - 1].also { next[selectedIndex - 1] = next[selectedIndex] }
                                 applyOrder(next)
+                                selectedIndex--
                             },
                         )
+                        Spacer(Modifier.width(4.dp))
                         ShortcutControlIconButton(
-                            icon = MiuixIcons.Symbol.ExpandMore1.toImageVector(),
-                            contentDescription = "下移",
-                            enabled = index < active.lastIndex,
+                            icon = MiuixIcons.Symbol.ChevronForward.toImageVector(),
+                            contentDescription = "右移",
+                            enabled = selectedIndex < active.lastIndex,
                             tint = foreground,
                             onClick = {
                                 val next = active.toMutableList()
-                                next[index] = next[index + 1].also { next[index + 1] = next[index] }
+                                next[selectedIndex] = next[selectedIndex + 1].also { next[selectedIndex + 1] = next[selectedIndex] }
                                 applyOrder(next)
-                            },
-                        )
-                        ShortcutControlIconButton(
-                            icon = MiuixIcons.Symbol.Remove1.toImageVector(),
-                            contentDescription = "移除",
-                            enabled = canRemove,
-                            tint = foreground.copy(alpha = 0.85f),
-                            onClick = {
-                                if (active.size > MyShortcutAction.MIN_COUNT) {
-                                    applyOrder(active.filterNot { it == item })
-                                }
+                                selectedIndex++
                             },
                         )
                     }
+                } else {
+                    Text(
+                        text = if (fullHintVisible) {
+                            "已满 ${MyShortcutAction.MAX_COUNT} 个，请先点选上方要替换的槽位"
+                        } else {
+                            "点选上方图标可调序或替换，点下方图标可增删"
+                        },
+                        color = if (fullHintVisible) primary else foreground.copy(alpha = 0.56f),
+                        fontSize = 11.5.sp,
+                        modifier = Modifier.padding(horizontal = 6.dp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
 
-            if (available.isNotEmpty()) {
-                Spacer(Modifier.height(18.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "添加更多入口",
-                        modifier = Modifier.weight(1f),
-                        color = foreground.copy(alpha = 0.72f),
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
-                    if (!canAdd) {
-                        Text(
-                            text = "已达上限",
-                            color = foreground.copy(alpha = 0.45f),
-                            fontSize = 11.5.sp,
-                        )
-                    }
-                }
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(groupBg),
-                ) {
-                    available.forEachIndexed { index, item ->
-                        val action = item.toMyAction(model, open)
-                        if (index > 0) {
-                            HorizontalDivider(
-                                modifier = Modifier.padding(horizontal = 14.dp),
-                                color = dividerColor,
-                            )
-                        }
-                        val addInteraction = remember { MutableInteractionSource() }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(
+            Spacer(Modifier.height(16.dp))
+            Text(
+                text = "全部入口",
+                color = foreground.copy(alpha = 0.72f),
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(start = 4.dp, bottom = 10.dp),
+            )
+
+            // 4-column visual icon grid
+            val rows = MyShortcutAction.entries.chunked(4)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                rows.forEach { rowItems ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        rowItems.forEach { item ->
+                            val action = item.toMyAction(model, open)
+                            val activeIdx = active.indexOf(item)
+                            val isActive = activeIdx >= 0
+                            val tileInteraction = remember { MutableInteractionSource() }
+                            Column(
                                 modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(foreground.copy(alpha = if (dark) 0.12f else 0.08f)),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Image(
-                                    imageVector = action.icon,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                    colorFilter = ColorFilter.tint(foreground.copy(alpha = if (canAdd) 1f else 0.45f)),
-                                )
-                            }
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    text = action.label,
-                                    color = foreground.copy(alpha = if (canAdd) 1f else 0.50f),
-                                    fontSize = 14.5.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = action.description,
-                                    color = foreground.copy(alpha = if (canAdd) 0.56f else 0.35f),
-                                    fontSize = 11.5.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            Spacer(Modifier.width(8.dp))
-                            Row(
-                                modifier = Modifier
-                                    .pressScale(addInteraction, pressedScale = 0.92f)
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (canAdd) primary.copy(alpha = if (dark) 0.22f else 0.14f)
-                                        else foreground.copy(alpha = 0.06f),
+                                    .weight(1f)
+                                    .pressScale(tileInteraction, pressedScale = 0.93f)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(if (isActive) primaryContainer.copy(alpha = if (dark) 0.55f else 0.65f) else tileIdleBg)
+                                    .then(
+                                        if (isActive) Modifier.border(1.dp, primary.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+                                        else Modifier,
                                     )
                                     .clickable(
-                                        interactionSource = addInteraction,
+                                        interactionSource = tileInteraction,
                                         indication = null,
-                                        enabled = canAdd,
                                         onClick = {
-                                            if (active.size < MyShortcutAction.MAX_COUNT) {
+                                            fullHintVisible = false
+                                            if (isActive) {
+                                                if (active.size > MyShortcutAction.MIN_COUNT) {
+                                                    applyOrder(active.filterNot { it == item })
+                                                    selectedIndex = when {
+                                                        selectedIndex == activeIdx -> -1
+                                                        selectedIndex > activeIdx -> selectedIndex - 1
+                                                        else -> selectedIndex
+                                                    }
+                                                }
+                                            } else if (selectedIndex in active.indices) {
+                                                val next = active.toMutableList()
+                                                next[selectedIndex] = item
+                                                applyOrder(next)
+                                                selectedIndex = -1
+                                            } else if (active.size < MyShortcutAction.MAX_COUNT) {
                                                 applyOrder(active + item)
+                                            } else {
+                                                fullHintVisible = true
                                             }
                                         },
                                     )
-                                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                    .padding(vertical = 12.dp, horizontal = 4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
-                                Image(
-                                    imageVector = MiuixIcons.Symbol.Add.toImageVector(),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(14.dp),
-                                    colorFilter = ColorFilter.tint(
-                                        if (canAdd) primary else foreground.copy(alpha = 0.32f),
-                                    ),
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (isActive) primary.copy(alpha = if (dark) 0.25f else 0.16f)
+                                            else foreground.copy(alpha = if (dark) 0.10f else 0.07f),
+                                        ),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Image(
+                                        imageVector = action.icon,
+                                        contentDescription = action.label,
+                                        modifier = Modifier.size(19.dp),
+                                        colorFilter = ColorFilter.tint(if (isActive) primary else foreground),
+                                    )
+                                }
+                                Spacer(Modifier.height(6.dp))
                                 Text(
-                                    text = "添加",
-                                    color = if (canAdd) primary else foreground.copy(alpha = 0.32f),
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium,
+                                    text = action.label,
+                                    color = if (isActive) primary else foreground,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
+                        }
+                        repeat(4 - rowItems.size) {
+                            Spacer(Modifier.weight(1f))
                         }
                     }
                 }

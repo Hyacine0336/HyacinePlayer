@@ -6,17 +6,37 @@ All notable changes to **HyacinePlayer** are documented in this file.
 
 ### 中文
 
-- **全局字重调整**：设置 → 外观 → 显示与缩放新增「**全局字重**」滑块（`-100` 纤细 到 `+200` 特粗，步进 `50`），支持实时预览，并同步作用于全界面（含 MiuiX / Material 3 / 可变字体）与歌词画布；已接入设置搜索。
-- **「我的」页快捷入口统一动效与自定义**：
-  - 移除快捷入口混用的一镜触发器，全部按钮统一使用一致的按压反馈与柔和微缩放转场。
-  - 新增「**自定义**」入口（支持点击右上角「自定义」或长按任意按钮打开），自由调整顺序（上移/下移）、增删并绑定最多 5 个常用界面（每日推荐、新歌速递、排行榜、我喜欢、已购、历史播放、已下载、本地歌单、歌词收藏、设置、外观、云端、诊断），支持一键恢复默认。
+#### 全局字重调整
+- 设置 → 外观 → 显示与缩放新增「**全局字重**」滑块（`-100` 纤细 到 `+200` 特粗，步进 `50`），提供标题与正文实时预览，并接入设置搜索。
+- 同步作用于全界面（含 MiuiX / Material 3 / 可变字体）与歌词画布。
+
+#### 「我的」页快捷入口重做
+- 移除快捷入口混用的一镜触发器，全部按钮统一使用一致的按压缩放反馈与柔和微缩放转场。
+- 右上角「自定义」改为清爽的圆形编辑图标（`Edit`），长按任意快捷入口同样可打开。
+- 全新自定义面板（双风格适配 HyperOS 毛玻璃 / Material 3）：顶部 **5 槽所见即所得预览**（支持点选互换顺序、左右微调、一键移除），下方 **4 列视觉图标网格**（13 个常用入口一屏铺开，支持补入空位与已满一键替换），并支持一键恢复默认。
+
+#### 云端歌单极速加载
+- **点击即拉 + 列表先出**：点击歌单当帧立刻发起请求，不再等待页面转场或元数据补全；列表先秒出，缺失封面/时长/标题的条目改为后台并发静默补齐，且不再在列表阶段阻塞查 `lyricRef`。
+- **200 首大页与后台自动静默预拉**：歌单单页容量从 `50` 提升至 `200`，多数歌单一次请求直接拉完；超过 200 首的大歌单首屏秒出后，后台以 2 路并发静默补拉剩余曲目，告别「一批一批转圈」。
+- **本地磁盘快照 SWR 秒开**：复用 `cloud-metadata` 缓存轻量曲目快照，再进常听歌单 / 「我喜欢」实现秒开，后台静默校验更新；下拉刷新强制走最新网络。
+- **细节修复**：缓存已命中的有效歌单 ID 避免重复试探；修复「我喜欢」多页加载时 `reversed()` 翻转已渲染首页的问题。
 
 ### English
 
-- **Global Font Weight Adjustment**: Added a **Global Font Weight** slider (`-100` to `+200`, step `50`) under Appearance settings with live title/body preview, applied consistently across MiuiX, Material 3, variable fonts, and `PlayerLyricView`; indexed in Settings Search.
-- **Unified & Customizable Shortcuts on My Page**:
-  - Removed the mixed one-mirror trigger from shortcut buttons so every button shares the same tactile press feedback and gentle zoom page transition.
-  - Added a **Customize** sheet (accessible via the card header or long-pressing any shortcut) to reorder, add/remove, and assign up to 5 quick shortcuts across 13 screens, with one-tap reset to defaults.
+#### Global Font Weight Adjustment
+- Added a **Global Font Weight** slider (`-100` to `+200`, step `50`) under Appearance settings with live title/body preview; indexed in Settings Search.
+- Applied uniformly across MiuiX, Material 3, variable fonts, and `PlayerLyricView`.
+
+#### Redesigned Shortcuts on My Page
+- Removed the mixed one-mirror trigger so every shortcut shares the same tactile press feedback and gentle zoom page transition.
+- Replaced the "Customize" text pill with a compact circular edit icon (`Edit`); long-pressing any shortcut also opens the sheet.
+- Redesigned the customize sheet (HyperOS glass & Material 3): a **WYSIWYG 5-slot preview strip** (tap two slots to swap, nudge left/right, remove badge) paired with a **4-column icon grid** covering 13 targets (fill empty slots or replace a selected slot in one tap), plus one-tap reset to defaults.
+
+#### Instant Cloud Playlist Loading
+- **Launch on tap + render first**: Starts fetching on the tap frame and renders tracks immediately without blocking on `lyricRef` or serial metadata calls; missing artwork/duration/titles enrich concurrently in the background.
+- **200-song pages + silent background prefetch**: Raised page size from `50` to `200` and silently prefetches remaining pages (2-way concurrent waves) so large playlists finish loading without manual paging pauses.
+- **SWR disk snapshot cache**: Persists lightweight track snapshots under `cloud-metadata` for instant repeat opens with silent background revalidation; pull-to-refresh always fetches fresh data.
+- **Fixes**: Caches the resolved playlist ID to skip redundant probing, and fixes multi-page merging on "Liked Songs" so later pages no longer reverse already-rendered page 1.
 
 ---
 
