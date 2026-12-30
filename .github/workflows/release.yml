@@ -121,36 +121,40 @@ jobs:
         run: |
           set -euo pipefail
           NOTES_FILE="$RUNNER_TEMP/release-notes.md"
-          cat > "$NOTES_FILE" <<'EOF'
-          ## HyacinePlayer v1.0.0
-
-          ### 中文
-          - 独立包名：`btm.m.hyacineplayer`，面向 Android 13+（`arm64-v8a`）
-          - 图标恢复为 **Aura Player** 原版图标
-          - 播放页新增竖屏三页横向滑动：`播放列表 | 封面 | 歌词`，支持跟手滑动、惯性切换与顶部页面指示条
-          - 修复本地歌曲内嵌歌词加载与 `[awlrc:...]` 逐字歌词块解析，补充 FLAC / ID3 二进制直读兜底
-          - 音源精简为酷狗概念版与本地音乐，固定三页签「在线 → 本地 → 我的」并保持队列独立
-          - 新增本地曲库总览仪表盘（统计、全部播放 / 随机播放、2×2 快捷入口、最近专辑横向条）
-          - 双套界面风格：HyperOS（默认 / Alive / Harmony OS Style）与官方 Material 3，默认界面缩放 `105%`
-          - 外部歌词支持 SuperLyric 4.0 与独立 Lyricon（全机型可用，支持连接状态与翻译同步）
-          - 签名说明：本安装包由 GitHub Actions 云端**自签名**构建
-
-          ### English
-          - Independent package: `btm.m.hyacineplayer` for Android 13+ (`arm64-v8a`)
-          - Restored the original **Aura Player** app and repository icon
-          - Added portrait horizontal swipe paging in the player: `Queue | Cover | Lyrics` with finger-following spring animation and indicator pill
-          - Fixed local embedded lyrics loading and `[awlrc:...]` word-by-word decoding, with FLAC / ID3 binary fallback readers
-          - Focused on Kugou Concept Edition and local music with fixed `Online → Local → My` tabs and isolated queues
-          - Added Local Library overview dashboard (stats, Play All / Shuffle, 2×2 quick-entry grid, recent albums strip)
-          - Dual visual styles: HyperOS (`Default` / `Alive` / `Harmony OS Style`) and official Material 3; default UI scale `105%`
-          - External lyrics via SuperLyric 4.0 and standalone Lyricon (all Android devices, live status & translation toggle)
-          - Signing note: This APK is **self-signed** by GitHub Actions
-          EOF
-          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            gh release upload "$RELEASE_TAG" "$ASSET_DIR"/* --clobber
-            gh release edit "$RELEASE_TAG" --notes-file "$NOTES_FILE" --title "HyacinePlayer $RELEASE_TAG"
+          if [ -f CHANGELOG.md ]; then
+            python3 - "$RELEASE_TAG" "$NOTES_FILE" <<'PY'
+          import re, sys
+          tag, out_path = sys.argv[1], sys.argv[2]
+          text = open("CHANGELOG.md", encoding="utf-8").read()
+          pattern = re.compile(rf"^##\s+{re.escape(tag)}(?:\s*\([^)]*\))?\s*$", re.MULTILINE)
+          m = pattern.search(text)
+          if not m:
+              sys.exit(0)
+          rest = text[m.end():]
+          nxt = re.search(r"^##\s+", rest, re.MULTILINE)
+          section = (rest[:nxt.start()] if nxt else rest).strip()
+          section = re.sub(r"\n+---\s*$", "", section).strip()
+          if section:
+              with open(out_path, "w", encoding="utf-8") as f:
+                  f.write(f"## HyacinePlayer {tag}\n\n{section}\n")
+          PY
+          fi
+          if [ -s "$NOTES_FILE" ]; then
+            if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+              gh release upload "$RELEASE_TAG" "$ASSET_DIR"/* --clobber
+              gh release edit "$RELEASE_TAG" --notes-file "$NOTES_FILE" --title "HyacinePlayer $RELEASE_TAG"
+            else
+              gh release create "$RELEASE_TAG" "$ASSET_DIR"/* \
+                --title "HyacinePlayer $RELEASE_TAG" \
+                --notes-file "$NOTES_FILE"
+            fi
           else
-            gh release create "$RELEASE_TAG" "$ASSET_DIR"/* \
-              --title "HyacinePlayer $RELEASE_TAG" \
-              --notes-file "$NOTES_FILE"
+            if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+              gh release upload "$RELEASE_TAG" "$ASSET_DIR"/* --clobber
+              gh release edit "$RELEASE_TAG" --title "HyacinePlayer $RELEASE_TAG"
+            else
+              gh release create "$RELEASE_TAG" "$ASSET_DIR"/* \
+                --title "HyacinePlayer $RELEASE_TAG" \
+                --generate-notes
+            fi
           fi
