@@ -87,14 +87,16 @@ object CloudImageUrl {
     const val THUMBNAIL_TIER_PX = 300
     const val DETAIL_TIER_PX = 800
     private const val THUMBNAIL_THRESHOLD_PX = 360
+    private const val DETAIL_HD_THRESHOLD_PX = 640
     private val KUGOU_IMAGE_HOSTS = setOf(
         "imge.kugou.com",
         "imgessl.kugou.com",
         "singerimg.kugou.com",
     )
-    private val KUGOU_SIZE_PLACEHOLDER_REGEX = Regex("\\{size}|%7Bsize%7D", RegexOption.IGNORE_CASE)
-    private val KUGOU_STDMUSIC_SIZE_REGEX = Regex("(/stdmusic/)(\\d+)(/)")
-    private val KUGOU_SIZE_SEGMENT_REGEX = Regex("/(\\d{3,4})(?=/)")
+    private val KUGOU_KNOWN_SIZE_PATH_REGEX = Regex(
+        "(/(?:stdmusic|soft/collection|uploadpic/softhead)/)(\\d{2,4})(/)",
+        RegexOption.IGNORE_CASE,
+    )
 
     fun tierForPixels(maxDimensionPx: Int): Int =
         if (maxDimensionPx in 1..THUMBNAIL_THRESHOLD_PX) THUMBNAIL_TIER_PX else DETAIL_TIER_PX
@@ -112,27 +114,32 @@ object CloudImageUrl {
         val path = if (suffixStart >= 0) rawUrl.substring(pathStart, suffixStart) else rawUrl.substring(pathStart)
         val suffix = if (suffixStart >= 0) rawUrl.substring(suffixStart) else ""
 
-        val kugouTier = if (tierForPixels(maxDimensionPx) == THUMBNAIL_TIER_PX) 240 else 400
-        if (KUGOU_SIZE_PLACEHOLDER_REGEX.containsMatchIn(path)) {
-            val updatedPath = KUGOU_SIZE_PLACEHOLDER_REGEX.replace(path, kugouTier.toString())
+        val placeholderTier = when {
+            maxDimensionPx in 1..THUMBNAIL_THRESHOLD_PX -> 240
+            maxDimensionPx > DETAIL_HD_THRESHOLD_PX -> 1024
+            else -> 400
+        }
+        if (path.contains("{size}", ignoreCase = true) || path.contains("%7bsize%7d", ignoreCase = true)) {
+            val updatedPath = path
+                .replace("{size}", placeholderTier.toString(), ignoreCase = true)
+                .replace("%7bsize%7d", placeholderTier.toString(), ignoreCase = true)
             return prefix + updatedPath + suffix
         }
 
-        val stdmusicMatch = KUGOU_STDMUSIC_SIZE_REGEX.find(path)
-        if (stdmusicMatch != null) {
-            val currentSize = stdmusicMatch.groupValues[2].toIntOrNull() ?: return rawUrl
-            if (currentSize <= kugouTier) return rawUrl
-            val updatedPath = path.replaceRange(
-                stdmusicMatch.range,
-                "${stdmusicMatch.groupValues[1]}$kugouTier${stdmusicMatch.groupValues[3]}",
-            )
-            return prefix + updatedPath + suffix
+        if (maxDimensionPx <= 0) return rawUrl
+        val targetCap = when {
+            maxDimensionPx <= THUMBNAIL_THRESHOLD_PX -> 240
+            maxDimensionPx <= DETAIL_HD_THRESHOLD_PX -> 400
+            else -> 1024
         }
 
-        val segmentMatch = KUGOU_SIZE_SEGMENT_REGEX.find(path) ?: return rawUrl
-        val currentSize = segmentMatch.groupValues[1].toIntOrNull() ?: return rawUrl
-        if (currentSize <= kugouTier) return rawUrl
-        val updatedPath = path.replaceRange(segmentMatch.range, "/$kugouTier")
+        val match = KUGOU_KNOWN_SIZE_PATH_REGEX.find(path) ?: return rawUrl
+        val currentSize = match.groupValues[2].toIntOrNull() ?: return rawUrl
+        if (currentSize <= targetCap) return rawUrl
+        val updatedPath = path.replaceRange(
+            match.range,
+            "${match.groupValues[1]}$targetCap${match.groupValues[3]}",
+        )
         return prefix + updatedPath + suffix
     }
 }
@@ -147,6 +154,10 @@ internal class CloudImageResizeInterceptor : Interceptor {
             is Uri -> data.toString()
             else -> null
         } ?: return chain.proceed()
+
+        if (!raw.startsWith("http://", ignoreCase = true) && !raw.startsWith("https://", ignoreCase = true)) {
+            return chain.proceed()
+        }
 
         val maxDim = maxOf(
             (chain.size.width as? Dimension.Pixels)?.px ?: 0,
