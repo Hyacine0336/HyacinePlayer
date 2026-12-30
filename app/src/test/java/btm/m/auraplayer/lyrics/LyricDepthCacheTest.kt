@@ -23,19 +23,21 @@ class LyricDepthCacheTest {
 
     @Test fun preparedMasksAreStableFromFirstFrameAndLateMasksNeverJumpIn() {
         val blend = LyricMaskBlend()
-        blend.reset(setOf("prepared"))
-        assertEquals(1f, blend.amount("prepared", true, 1f / 60), 0f)
-        assertEquals(0f, blend.amount("late", false, 1f / 60), 0f)
-        var amount = blend.amount("late", true, 1f / 60)
+        val preparedKey = 1
+        val lateKey = 2
+        blend.reset(setOf(preparedKey))
+        assertEquals(1f, blend.amount(preparedKey, true, 1f / 60), 0f)
+        assertEquals(0f, blend.amount(lateKey, false, 1f / 60), 0f)
+        var amount = blend.amount(lateKey, true, 1f / 60)
         assertTrue(amount > 0f && amount < .2f)
         repeat(90) {
-            val next = blend.amount("late", true, 1f / 60)
+            val next = blend.amount(lateKey, true, 1f / 60)
             assertTrue(next >= amount && next <= 1f)
             amount = next
         }
         assertEquals(1f, amount, 0f)
-        assertEquals(0f, blend.amount("late", false, 1f / 60), 0f)
-        assertTrue(blend.amount("late", true, 1f / 60) < .2f) // Rebuilt after LRU eviction.
+        assertEquals(0f, blend.amount(lateKey, false, 1f / 60), 0f)
+        assertTrue(blend.amount(lateKey, true, 1f / 60) < .2f) // Rebuilt after LRU eviction.
     }
 
     @Test fun allRowsHaveStableInitialOpacityButActualLineChangesStillAnimate() {

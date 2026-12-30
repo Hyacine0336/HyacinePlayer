@@ -2926,49 +2926,93 @@ private fun FullPlayerChromeAndLyricsLayer(
                     )
                 }
             } else {
-                val uiScale = model.settings.value.uiScale
-                key(uiScale) {
-                    AndroidView(
-                        factory = { PlayerLyricView(it, uiScale) },
-                        update = {
-                            val lyricTilt = if (appearance.spatialLyrics) {
-                                scaleSpatialParallaxTilt(spatialTilt(), appearance.spatialLyricsSensitivity)
-                            } else {
-                                Offset.Zero
-                            }
-                            it.lyricTheme(appearance.lyricTheme)
-                            it.tokyoLandmark(appearance.tokyoSceneLandmark)
-                            it.spatialLyrics(appearance.spatialLyrics && !lowPowerLyrics)
-                            it.spatialTilt(if (lowPowerLyrics) 0f else lyricTilt.x, if (lowPowerLyrics) 0f else lyricTilt.y)
-                            // 低功耗走 30Hz 限制，关闭低功耗时按设置的 120/90/60/40Hz 档位限制歌词帧订阅。
-                            it.inkColor(lyricInk.toArgb())
-                            it.setLowPowerMode(lowPower = lowPowerLyrics)
-                            it.setFrameRateCap(
-                                if (immersive && !appearance.immersiveLowPower) appearance.immersiveRefreshRateHz else 0,
-                            )
-                            it.submit(
-                                lines = model.lyrics,
-                                translation = model.showTranslation,
-                                pronunciation = model.showPronunciation,
-                                textScale = mainLyricScale,
-                                horizontalPaddingDp = lyricHorizontalPadDp,
-                                bgTextScale = bgLyricScale,
-                            )
-                            it.setPlaybackSpeed(model.playbackSpeed)
-                            it.position(model.position, model.playing)
-                            it.requestRedraw()
-                            it.doubleTapSeek = appearance.lyricDoubleTapSeek
-                            it.centerActiveLine = landscapeGeom != null
-                            it.allowParentHorizontalSwipe = landscapeGeom == null
-                            it.onSeek = model::seekTo
-                            it.onLongPress = { index -> openSharePage(index, it.rowBoundsInWindow(index)?.toComposeRect(), it.viewportBoundsInWindow().toComposeRect()) }
-                            it.keepScreenOn = appearance.keepLyricsAwake && active && lyricsOpen
-                        },
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
+                PlayerLyricAndroidView(
+                    model = model,
+                    appearance = appearance,
+                    lyricInk = lyricInk,
+                    immersive = immersive,
+                    lowPowerLyrics = lowPowerLyrics,
+                    mainLyricScale = mainLyricScale,
+                    bgLyricScale = bgLyricScale,
+                    lyricHorizontalPadDp = lyricHorizontalPadDp,
+                    centerActiveLine = landscapeGeom != null,
+                    allowParentHorizontalSwipe = landscapeGeom == null,
+                    active = active,
+                    lyricsOpen = lyricsOpen,
+                    spatialTilt = spatialTilt,
+                    openSharePage = openSharePage,
+                    modifier = Modifier.fillMaxSize(),
+                )
             }
         }
+    }
+}
+
+@Composable
+private fun PlayerLyricAndroidView(
+    model: AuraViewModel,
+    appearance: NowPlayingConfig,
+    lyricInk: Color,
+    immersive: Boolean,
+    lowPowerLyrics: Boolean,
+    mainLyricScale: Float,
+    bgLyricScale: Float,
+    lyricHorizontalPadDp: Float,
+    centerActiveLine: Boolean,
+    allowParentHorizontalSwipe: Boolean,
+    active: Boolean,
+    lyricsOpen: Boolean,
+    spatialTilt: () -> Offset,
+    openSharePage: (Int, Rect?, Rect?) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val uiScale = model.settings.value.uiScale
+    key(uiScale) {
+        var lyricViewRef by remember { mutableStateOf<PlayerLyricView?>(null) }
+        LaunchedEffect(active, lyricsOpen, lyricViewRef) {
+            if (active && lyricsOpen) {
+                lyricViewRef?.requestRedraw()
+            }
+        }
+        AndroidView(
+            factory = { context ->
+                PlayerLyricView(context, uiScale).also { lyricViewRef = it }
+            },
+            update = {
+                val lyricTilt = if (appearance.spatialLyrics) {
+                    scaleSpatialParallaxTilt(spatialTilt(), appearance.spatialLyricsSensitivity)
+                } else {
+                    Offset.Zero
+                }
+                it.lyricTheme(appearance.lyricTheme)
+                it.tokyoLandmark(appearance.tokyoSceneLandmark)
+                it.spatialLyrics(appearance.spatialLyrics && !lowPowerLyrics)
+                it.spatialTilt(if (lowPowerLyrics) 0f else lyricTilt.x, if (lowPowerLyrics) 0f else lyricTilt.y)
+                // 低功耗走 30Hz 限制，关闭低功耗时按设置的 120/90/60/40Hz 档位限制歌词帧订阅。
+                it.inkColor(lyricInk.toArgb())
+                it.setLowPowerMode(lowPower = lowPowerLyrics)
+                it.setFrameRateCap(
+                    if (immersive && !appearance.immersiveLowPower) appearance.immersiveRefreshRateHz else 0,
+                )
+                it.submit(
+                    lines = model.lyrics,
+                    translation = model.showTranslation,
+                    pronunciation = model.showPronunciation,
+                    textScale = mainLyricScale,
+                    horizontalPaddingDp = lyricHorizontalPadDp,
+                    bgTextScale = bgLyricScale,
+                )
+                it.setPlaybackSpeed(model.playbackSpeed)
+                it.position(model.position, model.playing)
+                it.doubleTapSeek = appearance.lyricDoubleTapSeek
+                it.centerActiveLine = centerActiveLine
+                it.allowParentHorizontalSwipe = allowParentHorizontalSwipe
+                it.onSeek = model::seekTo
+                it.onLongPress = { index -> openSharePage(index, it.rowBoundsInWindow(index)?.toComposeRect(), it.viewportBoundsInWindow().toComposeRect()) }
+                it.keepScreenOn = appearance.keepLyricsAwake && active && lyricsOpen
+            },
+            modifier = modifier,
+        )
     }
 }
 

@@ -13,6 +13,7 @@
 
 #include <jni.h>
 #include <android/log.h>
+#include <algorithm>
 #include <cerrno>
 #include <cmath>
 #include <cstdlib>
@@ -628,20 +629,25 @@ Java_btm_m_auraplayer_audio_usb_UsbAudioStream_nativeUsbAudioWrite(
         JNIEnv *env, jobject, jlong h, jfloatArray pcm) {
     auto *ctx = reinterpret_cast<UsbAudioContext *>(h);
     if (!ctx || !ctx->running.load()) return;
+    if (ctx->channelCount <= 0 || ctx->bytesPerSample <= 0) return;
 
+    constexpr size_t kMaxTransferBytes = 64u * 1024u * 1024u;
     jint totalSamples = env->GetArrayLength(pcm);
     if (totalSamples <= 0) return;
-    int totalFrames = totalSamples / ctx->channelCount;
-    int totalBytes = totalSamples * ctx->bytesPerSample;
+    const size_t sampleCount = static_cast<size_t>(totalSamples);
+    const size_t bps = static_cast<size_t>(ctx->bytesPerSample);
+    if (sampleCount > kMaxTransferBytes / bps) return;
+    const size_t totalBytes = sampleCount * bps;
+    const int totalFrames = totalSamples / ctx->channelCount;
 
-    if (!ctx->transferBuffer || ctx->transferBufferCapacity < totalBytes) {
+    if (!ctx->transferBuffer || static_cast<size_t>(ctx->transferBufferCapacity) < totalBytes) {
         free(ctx->transferBuffer);
-        ctx->transferBuffer = static_cast<uint8_t *>(malloc(static_cast<size_t>(totalBytes)));
+        ctx->transferBuffer = static_cast<uint8_t *>(malloc(totalBytes));
         if (!ctx->transferBuffer) {
             ctx->transferBufferCapacity = 0;
             return;
         }
-        ctx->transferBufferCapacity = totalBytes;
+        ctx->transferBufferCapacity = static_cast<int32_t>(totalBytes);
     }
 
     float gain = ctx->softwareGain.load();
@@ -655,7 +661,7 @@ Java_btm_m_auraplayer_audio_usb_UsbAudioStream_nativeUsbAudioWrite(
     }
     env->ReleaseFloatArrayElements(pcm, f, JNI_ABORT);
 
-    submitPcmToUrbs(ctx, ctx->transferBuffer, totalBytes);
+    submitPcmToUrbs(ctx, ctx->transferBuffer, static_cast<int>(totalBytes));
     ctx->framesWritten += totalFrames;
 }
 
@@ -664,25 +670,32 @@ Java_btm_m_auraplayer_audio_usb_UsbAudioStream_nativeUsbAudioWriteRaw(
         JNIEnv *env, jobject, jlong h, jbyteArray pcm, jint inputBitDepth) {
     auto *ctx = reinterpret_cast<UsbAudioContext *>(h);
     if (!ctx || !ctx->running.load()) return;
+    if (ctx->channelCount <= 0 || ctx->bytesPerSample <= 0) return;
     if (inputBitDepth != 16 && inputBitDepth != 24 && inputBitDepth != 32) return;
 
+    constexpr size_t kMaxTransferBytes = 64u * 1024u * 1024u;
     jint inputBytes = env->GetArrayLength(pcm);
     if (inputBytes <= 0) return;
+    const size_t inputByteCount = static_cast<size_t>(inputBytes);
+    if (inputByteCount > kMaxTransferBytes) return;
 
-    int inputBps = inputBitDepth / 8;
-    int totalSamples = inputBytes / inputBps;
+    const int inputBps = inputBitDepth / 8;
+    const int totalSamples = inputBytes / inputBps;
     if (totalSamples <= 0) return;
-    int totalFrames = totalSamples / ctx->channelCount;
-    int outputBytes = totalSamples * ctx->bytesPerSample;
+    const size_t sampleCount = static_cast<size_t>(totalSamples);
+    const size_t outBps = static_cast<size_t>(ctx->bytesPerSample);
+    if (sampleCount > kMaxTransferBytes / outBps) return;
+    const size_t outputBytes = sampleCount * outBps;
+    const int totalFrames = totalSamples / ctx->channelCount;
 
-    if (!ctx->transferBuffer || ctx->transferBufferCapacity < outputBytes) {
+    if (!ctx->transferBuffer || static_cast<size_t>(ctx->transferBufferCapacity) < outputBytes) {
         free(ctx->transferBuffer);
-        ctx->transferBuffer = static_cast<uint8_t *>(malloc(static_cast<size_t>(outputBytes)));
+        ctx->transferBuffer = static_cast<uint8_t *>(malloc(outputBytes));
         if (!ctx->transferBuffer) {
             ctx->transferBufferCapacity = 0;
             return;
         }
-        ctx->transferBufferCapacity = outputBytes;
+        ctx->transferBufferCapacity = static_cast<int32_t>(outputBytes);
     }
 
     jbyte *rawData = env->GetByteArrayElements(pcm, nullptr);
@@ -690,7 +703,7 @@ Java_btm_m_auraplayer_audio_usb_UsbAudioStream_nativeUsbAudioWriteRaw(
     const auto *src = reinterpret_cast<const uint8_t *>(rawData);
 
     if (inputBitDepth == ctx->bitDepth) {
-        memcpy(ctx->transferBuffer, src, static_cast<size_t>(inputBytes));
+        memcpy(ctx->transferBuffer, src, std::min<size_t>(inputByteCount, outputBytes));
     } else if (inputBitDepth == 16 && ctx->bitDepth == 24) {
         convertInt16ToInt24(src, ctx->transferBuffer, totalSamples);
     } else if (inputBitDepth == 16 && ctx->bitDepth == 32) {
@@ -710,7 +723,7 @@ Java_btm_m_auraplayer_audio_usb_UsbAudioStream_nativeUsbAudioWriteRaw(
     float gain = ctx->softwareGain.load();
     applySoftwareGainInPlace(ctx->transferBuffer, totalSamples, ctx->bitDepth, gain);
 
-    submitPcmToUrbs(ctx, ctx->transferBuffer, outputBytes);
+    submitPcmToUrbs(ctx, ctx->transferBuffer, static_cast<int>(outputBytes));
     ctx->framesWritten += totalFrames;
 }
 

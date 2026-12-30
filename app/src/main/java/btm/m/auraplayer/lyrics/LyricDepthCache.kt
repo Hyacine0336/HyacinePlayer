@@ -30,14 +30,14 @@ internal fun initialLyricMaskDepths(
 
 /** Masks arriving after the first frame blend in instead of replacing sharp glyphs at once. */
 internal class LyricMaskBlend {
-    private val amounts = mutableMapOf<String, Float>()
+    private val amounts = HashMap<Int, Float>()
 
-    fun reset(prepared: Set<String>) {
+    fun reset(prepared: Set<Int>) {
         amounts.clear()
         prepared.forEach { amounts[it] = 1f }
     }
 
-    fun amount(key: String, ready: Boolean, dt: Float): Float {
+    fun amount(key: Int, ready: Boolean, dt: Float): Float {
         if (!ready) { amounts.remove(key); return 0f }
         val previous = amounts[key] ?: 0f
         val next = LyricMotion.approach(previous, 1f, dt.coerceIn(0f, .05f), .10f)

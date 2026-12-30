@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Telegram 交流群组 / Telegram Group
-    url: https://t.me/AuraPlayer39
-    about: 功能讨论、使用疑问与测试反馈交流（请勿发布隐私日志或账号凭证）
-  - name: QQ 交流群（2157080278）
-    url: https://qm.qq.com/q/swThZQLJi8
-    about: 加入 QQ 群交流使用问题与建议
+  - name: HyacinePlayer Releases / 版本发布
+    url: https://github.com/Hyacine0336/HyacinePlayer/releases
+    about: 下载最新安装包与查看版本更新说明 / Download APKs and release notes
+  - name: HyacinePlayer Issues / 问题反馈
+    url: https://github.com/Hyacine0336/HyacinePlayer/issues
+    about: 提交 Bug 报告或功能建议（请勿附带隐私日志或账号凭证） / Report bugs or request features (do not post private logs or credentials)

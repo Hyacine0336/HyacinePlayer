@@ -2,6 +2,52 @@
 
 All notable changes to **HyacinePlayer** are documented in this file.
 
+## v1.0.5 (2026-12-30)
+
+### 中文
+
+#### 歌词页无损性能优化
+- **零分配缓存键**：将 `PlayerLyricView` 模糊蒙版与静态行缓存、`LyricMaskBlend` 全部从 `String` 键改为 `Int` / `Long` 原始键，消除 `onDraw` 逐帧字符串分配。
+- **GPU 行纹理缓存扩展到普通播放与滚动**：非当前逐字演唱行（以及非空间/非自定义主题行）直接走离屏位图贴图，保留当前演唱行全部逐字光晕与抬升动效，不降低任何画质。
+- **边缘渐隐遮罩拆分**：将原本全屏 `DST_IN` `LinearGradient` 遮罩拆分为顶部与底部两条窄带绘制，大幅减少片元过绘。
+- **自适应 120Hz 滚动与并发限流**：歌词页拖动、惯性滚动与滚轮平滑期间自动提升到 120Hz，静止回落 60Hz；景深模糊蒙版后台并发限制为 2 线程，避免快速甩动时抢占渲染线程。
+- **重组隔离**：将 `AndroidView(PlayerLyricView)` 独立为 `PlayerLyricAndroidView`，避免播放进度读取触发外层播放页重组，移除 `update` 中无条件的 `requestRedraw()`。
+
+#### 代码审查采纳：更新链路、安全与稳定性加固
+- **应用内更新修复与 SHA-256 校验**：改用 GitHub Releases API 检查最新版本并直接展示 Release body 更新日志（修复原 `update.json` 404）；新增 **SHA-256** 完整性校验（校验失败自动移除并提示重下）；将第二通道改为可用的「**国内镜像加速**」；修正下载文件名与 `User-Agent` 为 `HyacinePlayer`。
+- **网络安全收紧**：新增 `network_security_config.xml` 替换全局 `usesCleartextTraffic="true"`，仅放行本地回环与必要音乐 CDN 的兼容请求；为 `DownloadCompletedReceiver` 添加 `SEND_DOWNLOAD_COMPLETED_INTENTS` 系统权限校验。
+- **下载 Referer 修复与封面降采样**：移除下载请求中残留的网易云 Referer，统一复用 `CloudHttpClient.headersForMediaUrl`；将下载失败重试改为指数退避并修复文件名 UTF-16 截断；实现 `CloudImageUrl.resizeForTarget` 酷狗封面真实尺寸降采样（`240` / `400`）。
+- **原生 USB 越界防御与服务生命周期**：修复 `usb-audio-output.cpp` 中 `nativeUsbAudioWriteRaw` 的 `memcpy` 越界与 `size_t` 溢出检查；隔离 `PlaybackService.onDestroy` 释放异常；空队列点击小组件按钮时直接拉起应用。
+- **文档与过期资产清理**：更新 `NOTICE.md` / `assets/NOTICE` / `README.md` / `README_en.md` 至 `1.0.5`，移除已删除依赖对应的 3 份过期许可证文本，更新 `.github/ISSUE_TEMPLATE/config.yml` 和 `.gitignore`。
+
+#### 安装包说明
+- 面向 Android 13+（`arm64-v8a`），独立包名 `btm.m.hyacineplayer`。
+- 从 `v1.0.5` 起启用**固定正式签名密钥**（本地构建与 GitHub Actions 共用同一套密钥），后续版本可直接覆盖升级不丢数据；从更早的 `v1.0.0–v1.0.3` 云端临时自签名包升级时，需先卸载旧版并安装一次 `v1.0.5`。
+
+---
+
+### English
+
+#### Lossless Lyrics Page Performance Optimization
+- **Zero-allocation cache keys**: Switched `PlayerLyricView` depth-mask / static-row caches and `LyricMaskBlend` from `String` keys to primitive `Int` / `Long` keys to eliminate per-frame allocations inside `onDraw`.
+- **Extended GPU row texture cache**: Enabled `staticRowBitmap` blitting during normal playback and scrolling for non-active rows while keeping live word-by-word glow and lift intact.
+- **Top/bottom edge mask strips**: Replaced the full-screen `DST_IN` `LinearGradient` pass with top and bottom feather strips only, cutting fragment overdraw.
+- **Adaptive 120Hz scrolling & bounded mask workers**: Steps up to 120Hz while dragging/flinging/wheel-scrolling and drops back to 60Hz at rest; limits background depth-mask workers to 2 threads.
+- **Isolated Compose updates**: Extracted `PlayerLyricAndroidView` so `model.position` reads don't recompose `FullPlayerChromeAndLyricsLayer`, and removed the unconditional `requestRedraw()` inside `AndroidView.update`.
+
+#### Security, Updater & Hardening (from Code Review)
+- **Working in-app updater + SHA-256 verification**: Switched `AppUpdateManager` from the missing `update.json` to the GitHub Releases API (reading release notes directly), added **SHA-256** verification on downloaded APKs, replaced the placeholder second channel with a real China mirror channel, and updated APK filename and `User-Agent` to `HyacinePlayer`.
+- **Tighter network & receiver security**: Replaced global `usesCleartextTraffic="true"` with `network_security_config.xml` (only allowing loopback and necessary music CDN domains), and protected `DownloadCompletedReceiver` with `android.permission.SEND_DOWNLOAD_COMPLETED_INTENTS`.
+- **Downloads & cover downsampling**: Replaced the stale NetEase Referer in `MusicDownloads` with shared `CloudHttpClient.headersForMediaUrl`, switched retries to exponential backoff, added surrogate-safe filename truncation, and implemented Kugou cover downsizing (`240` / `400`) in `CloudImageUrl.resizeForTarget`.
+- **Native USB & service hardening**: Fixed `memcpy` bounds and `size_t` overflow guards in `usb-audio-output.cpp`, isolated `PlaybackService.onDestroy` release calls, and launched `MainActivity` when tapping a widget button on an empty queue.
+- **Docs & cleanup**: Updated `NOTICE.md`, `assets/NOTICE`, `README.md`, `README_en.md` to `1.0.5`, removed 3 obsolete license files, and updated issue template links and `.gitignore`.
+
+#### Package & Signing
+- Targets Android 13+ (`arm64-v8a`), package name `btm.m.hyacineplayer`.
+- Starting with `v1.0.5`, official releases use a **fixed release signing key** (shared between local builds and GitHub Actions) so future upgrades install in-place without losing data. When upgrading from an earlier `v1.0.0–v1.0.3` temporary CI self-signed build, uninstall the old app once before installing `v1.0.5`.
+
+---
+
 ## v1.0.3 (2026-12-30)
 
 ### 中文
@@ -151,7 +197,7 @@ All notable changes to **HyacinePlayer** are documented in this file.
 
 #### Package & Signing
 - Targets Android 13+ (`arm64-v8a`), package name `btm.m.hyacineplayer`.
-- Built and **self-signed** by GitHub Actions. If you encounter a signature mismatch when upgrading from a previous CI self-signed build, uninstall the old app first and reinstall.
+- Starting with `v1.0.5`, official releases use a **fixed release signing key** (shared between local builds and GitHub Actions) so future upgrades install in-place without losing data. When upgrading from an earlier `v1.0.0–v1.0.3` temporary CI self-signed build, uninstall the old app once before installing `v1.0.5`.
 
 ---
 

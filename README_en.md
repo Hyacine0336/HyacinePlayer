@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Version-1.0.0-blue?style=flat-square" alt="Version">
+  <img src="https://img.shields.io/badge/Version-1.0.5-blue?style=flat-square" alt="Version">
   <img src="https://img.shields.io/badge/Platform-Android-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android">
   <img src="https://img.shields.io/badge/minSdk-33-blue?style=flat-square" alt="minSdk 33">
   <img src="https://img.shields.io/badge/targetSdk-37-blue?style=flat-square" alt="targetSdk 37">
@@ -54,7 +54,8 @@
 | Item | Value |
 | --- | --- |
 | Package Name | `btm.m.hyacineplayer` |
-| Version | `1.0.0` |
+| Version | `1.0.5` |
+| Default Branch | `feat/v4-refactor` |
 | Min Android | Android 13 (API 33) |
 | Compile / Target SDK | SDK 37.2 / API 37 |
 | ABI | `arm64-v8a` |
@@ -70,7 +71,7 @@ Prerequisites:
 - CMake 3.22.1 and NDK (for native USB exclusive audio output)
 
 ```bash
-git clone https://github.com/Hyacine0336/HyacinePlayer.git
+git clone -b feat/v4-refactor https://github.com/Hyacine0336/HyacinePlayer.git
 cd HyacinePlayer
 ./gradlew :app:testDebugUnitTest
 ./gradlew :app:assembleRelease

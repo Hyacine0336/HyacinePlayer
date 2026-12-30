@@ -216,14 +216,25 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
     private val transition = LyricTransition()
     private val words = LyricWordRenderer()
     private val imagePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-    private val masks = object : LruCache<String, Bitmap>(12 * 1024 * 1024) {
-        override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount
+    companion object {
+        private val depthMaskDispatcher = Dispatchers.Default.limitedParallelism(2)
     }
-    private val pending = mutableSetOf<String>()
+
+    private fun maskKey(index: Int, distance: Int): Int = (index shl 3) or (distance and 7)
+
+    private fun staticRowKey(gen: Int, index: Int, ink: Int): Long =
+        ((gen.toLong() and 0xFFFFL) shl 48) or
+            ((index.toLong() and 0xFFFFL) shl 32) or
+            (ink.toLong() and 0xFFFFFFFFL)
+
+    private val masks = object : LruCache<Int, Bitmap>(12 * 1024 * 1024) {
+        override fun sizeOf(key: Int, value: Bitmap) = value.allocationByteCount
+    }
+    private val pending = mutableSetOf<Int>()
     private val maskBlend = LyricMaskBlend()
-    // 低功耗下每行文字都是静态纯色，离屏渲染一次后直接 blit，避免每帧重新排版绘制文字。
-    private val staticRowCache = object : LruCache<String, Bitmap>(8 * 1024 * 1024) {
-        override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount
+    // 静态/非逐字行离屏渲染一次后直接 blit，避免每帧重新排版绘制文字。
+    private val staticRowCache = object : LruCache<Long, Bitmap>(8 * 1024 * 1024) {
+        override fun sizeOf(key: Long, value: Bitmap) = value.allocationByteCount
     }
     private val rowBitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private var focus = -1
@@ -249,7 +260,8 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
     private var browseSelected = -1
     private val browsePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val edgeMaskPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private var edgeMaskShader: LinearGradient? = null
+    private var edgeTopShader: LinearGradient? = null
+    private var edgeBottomShader: LinearGradient? = null
     private var edgeMaskHeight = 0f
     private var edgeMaskFeather = 0f
     private var frameSubscription: PlayerFrameDriver.Subscription? = null
@@ -273,7 +285,8 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
         set(value) {
             if (field != value) {
                 field = value
-                edgeMaskShader = null
+                edgeTopShader = null
+                edgeBottomShader = null
                 invalidate()
             }
         }
@@ -444,6 +457,7 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
         val desiredFps = when {
             lowPowerMode -> PLAYER_FRAME_30_FPS
             frameRateCap > 0 -> frameRateCap
+            dragging || scrollingAnimating || wheelSmoothing -> PLAYER_FRAME_120_FPS
             else -> PLAYER_FRAME_60_FPS
         }
         if (frameSubscription != null && frameSubscriptionFps == desiredFps) return
@@ -653,11 +667,11 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
                         main.height + (if (bg == null) 0f else bg.height + 3 * d) + (if (under == null) 0f else under.height + 5 * d),
                         contentW)
                 }
-                val prepared = linkedMapOf<String, Bitmap>()
+                val prepared = linkedMapOf<Int, Bitmap>()
                 for ((i, distance) in initialLyricMaskDepths(lines, FloatArray(built.size) { built[it].height },
                     positionMs, viewportHeight, rowGapPx, 40 * d, centerActiveLine = centerActive)) {
                     ensureActive()
-                    prepared["$i:$distance"] = buildDepthMask(built[i], distance, mode)
+                    prepared[maskKey(i, distance)] = buildDepthMask(built[i], distance, mode)
                 }
                 built to prepared
             }
@@ -1061,7 +1075,7 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
             val maxBlur = LyricMotion.depthBlur(distance, d) * blurScale
             // Blend the cached depth mask and the sharp glyphs; no abrupt bitmap swap.
             val blurred = if (blurs[i] > .01f * d && maxBlur > .01f * d) blurred(i, distance) else null
-            val readiness = maskBlend.amount("$i:$distance", blurred != null, dt)
+            val readiness = maskBlend.amount(maskKey(i, distance), blurred != null, dt)
             if (blurred != null && readiness < 1f) moving = true
             val blurMix = if (maxBlur > .01f * d) (blurs[i] / maxBlur).coerceIn(0f, 1f) * readiness else 0f
             if (blurred != null) {
@@ -1093,7 +1107,11 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
                 } else {
                     row.paint.clearShadowLayer()
                 }
-                val cachedRow = if (lowPowerMode) staticRowBitmap(i, row) else null
+                val needsLiveWords = !lowPowerMode && focused && visualFocus < 0 &&
+                    (row.line.hasWords() || row.line.bg?.hasWords() == true)
+                val needsLiveTheme = !lowPowerMode && lyricTheme != LyricTheme.BLUR
+                val useStaticCache = lowPowerMode || (!needsLiveWords && !needsLiveTheme && !spatialActive)
+                val cachedRow = if (useStaticCache) staticRowBitmap(i, row) else null
                 if (cachedRow != null) {
                     rowBitmapPaint.alpha = (sharpAlpha * 255f).toInt().coerceIn(0, 255)
                     canvas.drawBitmap(cachedRow, 0f, 0f, rowBitmapPaint)
@@ -1128,24 +1146,30 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
         val feather = if (centerActiveLine) height * .14f else min(26f * d, height * .24f)
         if (feather > 0f) {
             val viewHeight = height.toFloat()
-            if (edgeMaskShader == null || edgeMaskHeight != viewHeight || edgeMaskFeather != feather) {
-                edgeMaskShader = LinearGradient(
-                    0f, 0f, 0f, viewHeight,
-                    intArrayOf(
-                        0x00000000,
-                        0xFFFFFFFF.toInt(),
-                        0xFFFFFFFF.toInt(),
-                        0x00000000,
-                    ),
-                    floatArrayOf(0f, feather / viewHeight, 1f - feather / viewHeight, 1f),
+            val viewWidth = width.toFloat()
+            if (edgeTopShader == null || edgeBottomShader == null ||
+                edgeMaskHeight != viewHeight || edgeMaskFeather != feather
+            ) {
+                edgeTopShader = LinearGradient(
+                    0f, 0f, 0f, feather,
+                    0x00000000,
+                    0xFFFFFFFF.toInt(),
+                    Shader.TileMode.CLAMP,
+                )
+                edgeBottomShader = LinearGradient(
+                    0f, viewHeight - feather, 0f, viewHeight,
+                    0xFFFFFFFF.toInt(),
+                    0x00000000,
                     Shader.TileMode.CLAMP,
                 )
                 edgeMaskHeight = viewHeight
                 edgeMaskFeather = feather
             }
-            edgeMaskPaint.shader = edgeMaskShader
             edgeMaskPaint.xfermode = PorterDstIn
-            canvas.drawRect(0f, 0f, width.toFloat(), viewHeight, edgeMaskPaint)
+            edgeMaskPaint.shader = edgeTopShader
+            canvas.drawRect(0f, 0f, viewWidth, feather, edgeMaskPaint)
+            edgeMaskPaint.shader = edgeBottomShader
+            canvas.drawRect(0f, viewHeight - feather, viewWidth, viewHeight, edgeMaskPaint)
             edgeMaskPaint.xfermode = null
             edgeMaskPaint.shader = null
         }
@@ -1167,7 +1191,7 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
 
     /** 低功耗静态行离屏缓存：正文、翻译与音译按统一 ink 绘制一次，之后只做贴图。 */
     private fun staticRowBitmap(index: Int, row: Row): Bitmap? {
-        val key = "$generation:$index:$inkArgb"
+        val key = staticRowKey(generation, index, inkArgb)
         staticRowCache.get(key)?.let { return it }
         val bitmapWidth = ceil(row.main.width.toFloat()).toInt().coerceAtLeast(1)
         val bitmapHeight = ceil(row.height).toInt().coerceAtLeast(1)
@@ -1206,7 +1230,7 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
 
     /** Same downsampled, per-distance BlurMaskFilter cache as HyperChanger LyricView.makeBlurred. */
     private fun blurred(index: Int, distance: Int): Bitmap? {
-        val key = "$index:$distance"
+        val key = maskKey(index, distance)
         masks.get(key)?.let { return it }
         if (!pending.add(key)) return null
         val gen = generation; val row = rows[index]; val owner = scope ?: return null
@@ -1215,7 +1239,7 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
         val snapshot = row.copy(paint = TextPaint(row.paint), underPaint = TextPaint(row.underPaint), bgPaint = TextPaint(row.bgPaint))
         val mode = builtMode
         owner.launch {
-            val bitmap = withContext(Dispatchers.Default) {
+            val bitmap = withContext(depthMaskDispatcher) {
                 buildDepthMask(snapshot, distance, mode)
             }
             if (gen == generation) { pending.remove(key); masks.put(key, bitmap); invalidate() }
@@ -1356,6 +1380,7 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
             scrollingAnimating = false
         }
         foldManualIntoScroll(now)
+        ensureFrameSubscription()
         invalidate()
     }
 
@@ -1365,6 +1390,7 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
             manual = minOffset
             scrollingAnimating = false
             manualUntil = now + BROWSE_IDLE_RETURN_MS
+            ensureFrameSubscription()
             invalidate()
             return
         }
@@ -1373,6 +1399,7 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
         if (hasOverscroll) {
             ensureScroller().springBack(0, manual.roundToInt(), 0, 0, minOffset.roundToInt(), maxOffset.roundToInt())
             scrollingAnimating = true
+            ensureFrameSubscription()
             invalidate()
             return
         }
@@ -1387,12 +1414,14 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
                 0, overY,
             )
             scrollingAnimating = true
+            ensureFrameSubscription()
             invalidate()
             return
         }
         manual = manual.coerceIn(minOffset, maxOffset)
         scrollingAnimating = false
         manualUntil = now + BROWSE_IDLE_RETURN_MS
+        ensureFrameSubscription()
         invalidate()
     }
 
@@ -1407,6 +1436,7 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
         val (minOffset, maxOffset) = browseBounds()
         if (minOffset <= maxOffset) manual = manual.coerceIn(minOffset, maxOffset)
         manualUntil = now + BROWSE_IDLE_RETURN_MS
+        ensureFrameSubscription()
     }
 
     private fun stepWheelSmoothing(dt: Float) {
@@ -1415,6 +1445,7 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
         if (abs(manual - wheelTarget) < 0.5f) {
             manual = wheelTarget
             wheelSmoothing = false
+            ensureFrameSubscription()
         }
     }
 
@@ -1486,6 +1517,7 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
                     // 惯性/回弹中按下即刹停并停在当前视觉位置，且不把抬手误当成点歌词。
                     cancelScrollAnimation()
                     beginBrowse(now)
+                    ensureFrameSubscription()
                 }
                 if (suppressTapOnUp) {
                     tapSeekGuard.onTouchDragOrCancel()
@@ -1527,6 +1559,7 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
                     longPressHandler.removeCallbacks(longPressAction)
                     tapSeekGuard.onTouchDragOrCancel()
                     if (!browsing) beginBrowse(now) else extendBrowseDeadline(now)
+                    ensureFrameSubscription()
                 }
                 if (dragging) {
                     val now = SystemClock.uptimeMillis()

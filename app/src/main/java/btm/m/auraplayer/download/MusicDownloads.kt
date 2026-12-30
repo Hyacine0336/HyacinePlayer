@@ -10,6 +10,7 @@ import android.provider.MediaStore
 import androidx.core.app.NotificationCompat
 import androidx.work.*
 import btm.m.auraplayer.R
+import btm.m.auraplayer.data.CloudHttpClient
 import btm.m.auraplayer.data.Song
 import btm.m.auraplayer.playback.DownloadSource
 import btm.m.auraplayer.playback.PlaybackAudioCache
@@ -73,9 +74,9 @@ object MusicDownloads {
         val manager = context.getSystemService(DownloadManager::class.java)
         val request = DownloadManager.Request(Uri.parse(source.url))
             .setTitle(song.title).setDescription(song.artist)
-            .addRequestHeader("Referer", "https://music.163.com/")
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             .setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, name)
+        CloudHttpClient.headersForMediaUrl(source.url).forEach { (k, v) -> request.addRequestHeader(k, v) }
         val id = manager.enqueue(request)
         val record = downloadRecord(song, source, name)
         if (!prefs(context).edit().putString("$id", record.toString()).commit()) {
@@ -87,7 +88,7 @@ object MusicDownloads {
     fun schedule(context: Context, id: Long, delay: Long = 0) {
         if (!prefs(context).contains("$id")) return
         val request = OneTimeWorkRequestBuilder<MusicDownloadWorker>().setInputData(workDataOf("downloadId" to id))
-            .setInitialDelay(delay, TimeUnit.SECONDS).setBackoffCriteria(BackoffPolicy.LINEAR, 10, TimeUnit.SECONDS).build()
+            .setInitialDelay(delay, TimeUnit.SECONDS).setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.SECONDS).build()
         WorkManager.getInstance(context).enqueueUniqueWork("music-download-$id", ExistingWorkPolicy.KEEP, request)
     }
     fun resume(context: Context) { prefs(context).all.keys.mapNotNull(String::toLongOrNull).forEach { schedule(context, it) } }
@@ -142,7 +143,9 @@ class MusicDownloadWorker(context: Context, parameters: WorkerParameters) : Coro
             val audio = AudioFileTools.decode(source, decoded, MusicTags(info.optString("title"), info.optString("artist"), info.optString("album"), info.optInt("track"), info.optInt("year")))
             val cover = audio.cover.takeIf { it.isNotEmpty() } ?: loadCover(info.optString("artwork"))
             AudioFileTools.writeTags(audio, tagged, cover)
-            val title = "${audio.tags.artist} - ${audio.tags.title}".replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_").take(150)
+            val title = truncateUtf16Safe(
+                "${audio.tags.artist} - ${audio.tags.title}".replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_"),
+            )
             val values = ContentValues().apply {
                 put(MediaStore.Audio.Media.DISPLAY_NAME, "$title.${audio.codec}")
                 put(MediaStore.Audio.Media.MIME_TYPE, if (audio.codec == "flac") "audio/flac" else "audio/mpeg")
@@ -169,6 +172,11 @@ class MusicDownloadWorker(context: Context, parameters: WorkerParameters) : Coro
             source.delete(); MusicDownloads.remove(context, id)
             Result.failure()
         } finally { decoded.delete(); tagged.delete() }
+    }
+    private fun truncateUtf16Safe(value: String, maxChars: Int = 150): String {
+        if (value.length <= maxChars) return value
+        val end = if (maxChars > 0 && Character.isHighSurrogate(value[maxChars - 1])) maxChars - 1 else maxChars
+        return value.substring(0, end)
     }
     private fun loadCover(url: String): ByteArray {
         if (!url.startsWith("https://")) return byteArrayOf()

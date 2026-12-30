@@ -139,7 +139,7 @@ fun SoftwareUpdatePage(
     var showRedirectDialog by remember { mutableStateOf(false) }
     var checkJob by remember { mutableStateOf<Job?>(null) }
     val updateInfo = (state as? UpdateState.Ready)?.info
-    val hasUpdate = updateInfo?.versionCode?.let { it > BuildConfig.VERSION_CODE.toLong() } == true
+    val hasUpdate = updateInfo?.let { AppUpdateManager.isUpdateAvailable(it) } == true
     val useThemePrimary = LocalAuraColorStyle.current.isDynamicEnabled ||
         LocalAppUiStyle.current != AppUiStyle.HYPER ||
         LocalAuraOklabScheme.current != null
@@ -152,7 +152,11 @@ fun SoftwareUpdatePage(
             val nextState = withContext(Dispatchers.IO) {
                 runCatching {
                     val info = AppUpdateManager.fetchUpdateInfo(channel)
-                    val note = AppUpdateManager.fetchReleaseNote(info.releaseNoteUrl)
+                    val note = if (info.releaseNotes.isNotBlank()) {
+                        info.releaseNotes
+                    } else {
+                        AppUpdateManager.fetchReleaseNote(info.releaseNoteUrl)
+                    }
                     UpdateState.Ready(info, note)
                 }.getOrElse { UpdateState.Error }
             }
@@ -181,6 +185,7 @@ fun SoftwareUpdatePage(
         val manager = context.getSystemService(DownloadManager::class.java) ?: return@LaunchedEffect
         while (true) {
             val cursor = manager.query(DownloadManager.Query().setFilterById(id))
+            var succeeded = false
             val active = cursor?.use {
                 if (!it.moveToFirst()) return@use false
                 val status = it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
@@ -189,7 +194,7 @@ fun SoftwareUpdatePage(
                 if (total > 0) downloadProgress = ((current * 100L) / total).toInt().coerceIn(0, 100)
                 when (status) {
                     DownloadManager.STATUS_SUCCESSFUL -> {
-                        downloaded = true
+                        succeeded = true
                         false
                     }
                     DownloadManager.STATUS_FAILED -> {
@@ -199,6 +204,27 @@ fun SoftwareUpdatePage(
                     else -> true
                 }
             } ?: false
+            if (succeeded) {
+                val expectedSha256 = updateInfo?.sha256.orEmpty()
+                if (expectedSha256.isNotBlank()) {
+                    val verified = withContext(Dispatchers.IO) {
+                        AppUpdateManager.verifyDownloadedApkSha256(context, id, expectedSha256)
+                    }
+                    if (!verified) {
+                        manager.remove(id)
+                        downloadId = null
+                        downloadProgress = 0
+                        downloaded = false
+                        Toast.makeText(
+                            context,
+                            tr("update_sha256_failed", "安装包校验失败，请重新下载"),
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                        break
+                    }
+                }
+                downloaded = true
+            }
             if (!active) break
             delay(500)
         }
@@ -250,7 +276,7 @@ fun SoftwareUpdatePage(
             setDestinationInExternalFilesDir(
                 context,
                 Environment.DIRECTORY_DOWNLOADS,
-                "AuraPlayer-v${info.versionName.replace(' ', '-')}.apk",
+                "HyacinePlayer-v${info.versionName.replace(' ', '-')}.apk",
             )
             setMimeType("application/vnd.android.package-archive")
         }
@@ -268,7 +294,7 @@ fun SoftwareUpdatePage(
                     title = tr("update_channel", "更新通道"),
                     items = listOf(
                         tr("update_channel_github", "GitHub"),
-                        tr("update_channel_cloud_disk", "网盘"),
+                        tr("update_channel_mirror", "国内镜像加速"),
                     ),
                     selectedIndex = if (updateChannel == UpdateChannel.CLOUD_DISK) 1 else 0,
                     backdrop = backdrop,
@@ -431,7 +457,7 @@ fun SoftwareUpdatePage(
                 GlassDialogButton(
                     onClick = {
                         val url = updateInfo?.apkUrl ?: return@GlassDialogButton
-                        copyToClipboard(context, tr("update_channel_cloud_disk", "网盘"), url)
+                        copyToClipboard(context, tr("update_channel_mirror", "国内镜像加速"), url)
                         Toast.makeText(context, tr("copied", "已复制"), Toast.LENGTH_SHORT).show()
                     },
                     modifier = Modifier.weight(1f),
@@ -457,7 +483,14 @@ fun UpdateLogPage(padding: PaddingValues) {
     LaunchedEffect(Unit) {
         val channel = AppUpdateManager.getUpdateChannel(context)
         val loaded = withContext(Dispatchers.IO) {
-            runCatching { AppUpdateManager.fetchReleaseNote(AppUpdateManager.fetchUpdateInfo(channel).releaseNoteUrl) }.getOrNull()
+            runCatching {
+                val info = AppUpdateManager.fetchUpdateInfo(channel)
+                if (info.releaseNotes.isNotBlank()) {
+                    info.releaseNotes
+                } else {
+                    AppUpdateManager.fetchReleaseNote(info.releaseNoteUrl)
+                }
+            }.getOrNull()
         }
         note = loaded
         failed = loaded == null

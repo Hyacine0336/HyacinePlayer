@@ -1,6 +1,6 @@
 # Source acknowledgements
 
-HyacinePlayer 1.0.0 — an independent fork derived from Aura Player
+HyacinePlayer 1.0.5 — an independent fork derived from Aura Player
 (https://github.com/ColdP/AuraPlayer), Copyright 2026 Hyacine0336 and upstream
 contributors, AGPL-3.0-or-later. Previous AliveSmusic (2.4.1) branding and
 historical notices remain below in full compliance with AGPL-3.0-or-later.
@@ -21,10 +21,7 @@ notices below remain in force.
 - Retro Music — Hemanth Savarala and contributors; GPL-3.0-or-later. `RetroHomePage.kt` and `HomeLibrary.kt` adapt HomeFragment/HomeAdapter, default home XML geometry, Repository, LastAddedRepository and TopPlayedRepository to MIUIX Compose. MediaLibrary follows its merged MediaStore collection and in-memory locale sorting approach.
 - MIUIX — Yukonga and contributors; Apache-2.0. UI, preference components, extended icons and progressive blur. The files in `ui/cascade/` adapt WindowIconCascadingDropdownMenu, CascadingListPopupLayout, CascadingMorphContent, MorphHeaderRow and the popup reveal mask from MIUIX; changes replace popup hosting and surfaces with the HyperChanger Backdrop recipe.
 - Backdrop / Shapes — Kyant and contributors; Apache-2.0 (`io.github.kyant0:backdrop:2.0.0`, `io.github.kyant0:shapes:1.2.0`). Glass rendering and squircle shapes.
-- Mochi Compose 0.3.0 — feice11 and contributors (Apache-2.0). `io.github.feice11:mochi-compose:0.3.0` renders Liquid Glass 27 through Aura Player’s `MochiGlassMaterial.kt` adapter. Upstream credits the Liquid Glass port from liquid.refract.im, the inverse layer transform from Kyant’s Backdrop, and overscroll code adapted from Cresto / Glasense. The full Apache-2.0 text is included in `app/src/main/assets/licenses/Apache-2.0.txt`. [Upstream source](https://github.com/feice11/mochi-compose/tree/v0.3.0) · [Upstream third-party notices](https://github.com/feice11/mochi-compose/blob/v0.3.0/THIRD_PARTY_NOTICES.md)
 - SoftGlass 0.1.7 — Haooz and contributors (Apache-2.0). The library renders the Soft Glass material and navigation capsule through `SoftGlassMaterial.kt`. The full license is included in `app/src/main/assets/licenses/Apache-2.0.txt`. [Upstream source](https://github.com/HaoZai000/SoftGlass/tree/0.1.7)
-- NeteaseCloudMusicApiEnhanced — MIT. `OfficialNeteaseClient.kt` ports request field mapping and WEAPI/EAPI encryption from module files and util/crypto.js to Kotlin/JCA. This includes the Heartbeat, daily and discovery song recommendations, and user following request mappings. The Node service remains an optional separate deployment. The original MIT license is included in `app/src/main/assets/licenses/NeteaseCloudMusicApiEnhanced-MIT.txt`.
-- QQMusicApi (`jsososo/QQMusicApi`) — https://github.com/jsososo/QQMusicApi; GPL-3.0. `OfficialQqClient.kt` and `QqMusicApi.kt` reference its endpoint conventions and official `u.y.qq.com` / `c.y.qq.com` request/parameter mappings (compatible under GPLv3/AGPLv3). A self-hosted `QQMusicApi` server remains an optional separate deployment. Complete GPL-3.0 text is included in `app/src/main/assets/licenses/HyperMusicCover-GPL-3.0.txt`.
 - AndroidX (Core, Activity Compose, Lifecycle, WorkManager), AndroidX Media3, JetBrains Compose Multiplatform, Coil, and OkHttp retain their respective upstream notices and licenses (Apache-2.0).
 - Jellyfin Media3 FFmpeg decoder 1.9.0+1 — Jellyfin contributors (GPL-3.0). `org.jellyfin.media3:media3-ffmpeg-decoder:1.9.0+1` provides the FFmpeg software audio decoding extension for Media3. The tagged upstream source contains the build scripts and pins the AndroidX Media and FFmpeg source revisions. The full GPL-3.0 text is included in `app/src/main/assets/licenses/HyperMusicCover-GPL-3.0.txt`. [Upstream source and build files](https://github.com/jellyfin/jellyfin-androidx-media/tree/v1.9.0%2B1)
 - jaudiotagger — LGPL-2.1, https://github.com/Adonai/jaudiotagger-android. Used for local audio tag editing; the complete license is included in `app/src/main/assets/licenses/jaudiotagger-LGPL-2.1.txt`.
@@ -34,10 +31,10 @@ The HyperChanger About/Donate assets and author references are retained at the u
 
 HyperMusicCover — https://github.com/zyl6932/HyperMusicCover
 Copyright (C) 2026 zyl6932, AGPL-3.0.
-Imported via HyperChanger's 2026-10-30 snapshot: NcmLyrics, QqLyrics, KuwoLyrics,
-WebLyrics, TtmlHub, QrcCrypt, TimedText, TrackName, LyricMatch, LyricParse,
-LyricLine, LyricMotion, LyricFocus, LyricTransition, LyricWordRenderer,
-LyricGlow and LyricGlowMask. Source hashes: docs/player-source-manifest.json.
+Imported via HyperChanger's 2026-10-30 snapshot: KuwoLyrics, WebLyrics,
+TtmlHub, TimedText, TrackName, LyricMatch, LyricParse, LyricLine,
+LyricMotion, LyricFocus, LyricTransition, LyricWordRenderer, LyricGlow
+and LyricGlowMask.
 Changes: Aura namespace; hook/thread/logging dependencies replaced by app
 lifecycle adapters; current track IDs, coroutine cancellation and playback
 position supplied by Media3. PlayerLyricView adapts the original row layout,
@@ -79,8 +76,6 @@ Extraction hashes are recorded locally in the Git-ignored docs/ directory.
 The former NetEase player controls have been replaced.
 
 - ZXing Core 3.5.3 — ZXing authors; Apache-2.0. Used unmodified for DSP preset QR images. License and upstream third-party notices: `app/src/main/assets/licenses/ZXing-Apache-2.0.txt`. DSP is independently implemented from documented formulas; research and parameter audit: `AUDIO_EFFECTS.md`.
-- COUI-Kit 0.0.1-alpha9 — https://github.com/ItosEO/COUI-Kit; MPL-2.0. Used unmodified as a dependency (`io.github.itoseo:coui:0.0.1-alpha9`) for playlist title-bar search (`SearchBar`) and `CouiBackdrop` sampling. Full license: `app/src/main/assets/licenses/COUI-Kit-MPL-2.0.txt`; upstream third-party notices (`NOTICE`, `coui-skia-LICENSE`, `coui-androidx-LICENSE`) and trademark policy (`TRADEMARKS.md`) remain applicable in `META-INF/coui/` and the upstream repository.
-- OneUI_Kit — https://github.com/TGP258/OneUI_Kit; MIT (`Copyright (c) 2026 The One UI Kit Authors`), originating from `OneUIProject/oneui-design` (https://github.com/OneUIProject/oneui-design) & `OneUIProject/oneui-core` (https://github.com/OneUIProject/oneui-core) (MIT, `Copyright (c) 2022 Yanndroid & BlackMesa123`). `MonetTones`, `OneUiPalette`, `BoSwitchView`, `DragOnlySeekBar`, and `OneUiWidgets` are imported under `dev.pascal.oneuikit` to power the `One` interface style, One UI navigation bar, and `One` Now Playing theme; `DragOnlySeekBar` extends standard `android.widget.SeekBar` (per `docs/components.md`) to avoid SESL/AndroidX classpath conflicts, with custom seed support and Compose state-sync helpers. Full MIT license & retained upstream notices: `app/src/main/assets/licenses/OneUI-Kit-MIT.txt`. One UI is a trademark of Samsung Electronics Co., Ltd.; this usage is unofficial and implies no affiliation or endorsement.
 
 Player appearance additions (2026-11-12): PlayerLyricView adds visual-center focus while browsing and smooth sharp/depth-mask blending to the HyperChanger/HyperMusicCover-derived renderer (AGPL-3.0). Lyrics render inline in SDR with the original held-note animation; the separate HDR panel and extended-range output have been removed. Existing upstream notices and license texts remain applicable.
 

@@ -1197,6 +1197,12 @@ class PlaybackService : MediaSessionService() {
         val action = intent?.action
         if (action in WidgetActionReceiver.SUPPORTED_ACTIONS) {
             if ((playerInstance?.mediaItemCount ?: 0) <= 0) {
+                runCatching {
+                    startActivity(
+                        Intent(this, MainActivity::class.java)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                    )
+                }
                 ensureFallbackForegroundAndStop()
             } else {
                 handleWidgetAction(intent, forcePlayOnColdStart = true)
@@ -1722,7 +1728,11 @@ class PlaybackService : MediaSessionService() {
         playbackMediaSourceFactory = null
         bluetoothLyricPlayer = null
         session?.let { runCatching { androidx.media3.session.PlatformLyricsAccess.clear(it) } }
-        session?.run { saveState(player, blocking = true); player.release(); release() }
+        session?.let { s ->
+            runCatching { saveState(s.player, blocking = true) }
+            runCatching { s.player.release() }
+            runCatching { s.release() }
+        }
         runCatching { stateSaveExecutor.shutdown() }
         // 服务销毁释放播放器后立刻复位 media3 1.9.0 的静态待释放计数，避免本进程后续起播被毒化。
         btm.m.auraplayer.audio.Media3SinkReleaseGuard.heal()
