@@ -164,7 +164,7 @@ class SuperLyricPublisherTest {
         )
 
         controller.notifyPlaybackChanged()
-        waitUntil { transport.published.size == 2 }
+        waitUntil { transport.published.size == 2 && controller.status.value.state == SuperLyricPublishState.PUBLISHED }
         assertNotNull(transport.published[0].lines[0].words)
         assertNull(transport.published[1].lines[0].words)
         assertEquals(SuperLyricPublishState.PUBLISHED, controller.status.value.state)
