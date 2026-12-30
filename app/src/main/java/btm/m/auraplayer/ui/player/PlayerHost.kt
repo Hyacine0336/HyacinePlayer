@@ -1511,8 +1511,13 @@ private fun FullPlayer(model: AuraViewModel, progress: Float, expansion: State<F
         )
         var textHeight by remember { mutableIntStateOf(0) }
         var tiledWallDragging by remember { mutableStateOf(false) }
+        var coverflowScrubActive by remember { mutableStateOf(false) }
         val onQualityMenuExpandedCb = remember { { expanded: Boolean -> qualityMenuOpen = expanded } }
         val onDragActiveChangeCb = remember { { dragging: Boolean -> tiledWallDragging = dragging } }
+        val onScrubActiveChangeCb = remember { { activeScrub: Boolean -> coverflowScrubActive = activeScrub } }
+        LaunchedEffect(m.coverflowActive, lyricsOpen, queueOpen) {
+            if (!m.coverflowActive || lyricsOpen || queueOpen) coverflowScrubActive = false
+        }
         val tiledChromeVis = remember { Animatable(1f) }
         LaunchedEffect(m.activeCoverTheme, active, tiledWallDragging, p < 0.05f) {
             if (m.activeCoverTheme != CoverTheme.TILED || !active) tiledWallDragging = false
@@ -1531,23 +1536,9 @@ private fun FullPlayer(model: AuraViewModel, progress: Float, expansion: State<F
                     shouldIgnoreDown = { pos ->
                         val topPx = with(density) { (m.seekY - 24.dp).toPx() }
                         val botPx = with(density) { (m.seekY + 58.dp).toPx() }
-                        if (pos.y in topPx..botPx) return@playerHorizontalPageGesture true
-                        if (m.coverflowActive && !lyricsOpen && !queueOpen) {
-                            val cfMetrics = computeCoverflowMetrics(
-                                width = m.w,
-                                height = m.h,
-                                leftInset = m.effectiveLeftInset,
-                                topInset = m.effectiveStatus,
-                                rightInset = m.effectiveRightInset,
-                                bottomInset = m.effectiveBottomInset,
-                                showVolume = appearance.showVolume,
-                            )
-                            val cfTopPx = with(density) { (m.effectiveStatus + cfMetrics.carouselTopPadding).toPx() }
-                            val cfBotPx = with(density) { (m.effectiveStatus + cfMetrics.carouselTopPadding + cfMetrics.cardSize + 8.dp + cfMetrics.reflectionHeight).toPx() }
-                            if (pos.y in cfTopPx..cfBotPx) return@playerHorizontalPageGesture true
-                        }
-                        false
+                        pos.y in topPx..botPx
                     },
+                    isExternalDragActive = { coverflowScrubActive },
                     onStart = onHorizontalSwipeStart,
                     onUpdate = onHorizontalSwipeDelta,
                     onEnd = onHorizontalSwipeEnd,
@@ -1614,6 +1605,7 @@ private fun FullPlayer(model: AuraViewModel, progress: Float, expansion: State<F
                     stageVisible = stageVisible,
                     lyricsOpen = lyricsOpen,
                     queueOpen = queueOpen,
+                    pageOffset = pageOffset,
                     onLyrics = onLyrics,
                     onQueue = onQueue,
                     onQualityMenuExpanded = onQualityMenuExpandedCb,
@@ -1621,6 +1613,7 @@ private fun FullPlayer(model: AuraViewModel, progress: Float, expansion: State<F
                     onCoverLongPress = onCoverLongPress,
                     onCoverflowExit = onCoverflowExit,
                     onPinchCommitQueue = { onSelectPage(-1) },
+                    onScrubActiveChange = onScrubActiveChangeCb,
                     headerBackVisible = headerBackVisible,
                 )
             }
@@ -1755,9 +1748,12 @@ private class FullPlayerMetrics(
     val e: Float get() = expansion.value
     val alpha: Float get() = ((e - PlayerChromeRevealStart) / (1f - PlayerChromeRevealStart)).coerceIn(0f, 1f)
     val coverflowReveal: Float get() = if (coverflowActive) alpha * (1f - p) else 0f
-    val stageRevealAlpha: Float get() = if (coverflowActive) smoothstep01(.16f, .90f, coverflowReveal) else 0f
-    val stageHeroContentAlpha: Float get() = if (coverflowActive) smoothstep01(.68f, .90f, coverflowReveal) else 1f
-    val coverflowSharedVis: Float get() = if (coverflowActive) 1f - smoothstep01(.76f, .97f, coverflowReveal) else 1f
+    val stageRevealAlpha: Float get() = if (coverflowActive) smoothstep01(.16f, .90f, alpha) * (1f - smoothstep01(.06f, .90f, p)) else 0f
+    val stageHeroContentAlpha: Float get() = if (coverflowActive) smoothstep01(.68f, .90f, alpha) else 1f
+    val coverflowPageCompactCover: Boolean get() = coverflowActive && e >= 0.95f && p > 0.001f
+    val coverflowSharedVis: Float get() = if (coverflowActive) {
+        if (p <= 0.001f) 1f - smoothstep01(.76f, .97f, alpha) else smoothstep01(.35f, .92f, p)
+    } else 1f
     val spatialCoverRendering: Boolean get() = spatialCoverAllowed && spatialCoverRequested && p < .99f && e > .25f
     val spatialCoverTilt: Offset get() = if (spatialCoverRendering) {
         scaleSpatialParallaxTilt(requestedSpatialTilt(), spatialCoverSensitivity)
@@ -2369,22 +2365,35 @@ private fun FullPlayerArtworkLayer(
             uri = song.artwork,
             modifier = Modifier
                 .offset {
-                    val e = m.e
-                    val sharedX = lerp(miniCoverX, m.targetCoverX, e)
-                    val sharedY = lerp(miniCoverY, m.targetCoverY, e)
-                    IntOffset(sharedX.roundToPx(), sharedY.roundToPx())
+                    if (m.coverflowPageCompactCover && m.landscapeGeom == null) {
+                        IntOffset(m.smallX.roundToPx(), m.smallY.roundToPx())
+                    } else {
+                        val e = m.e
+                        val sharedX = lerp(miniCoverX, m.targetCoverX, e)
+                        val sharedY = lerp(miniCoverY, m.targetCoverY, e)
+                        IntOffset(sharedX.roundToPx(), sharedY.roundToPx())
+                    }
                 }
                 .size(m.coverSize)
                 .graphicsLayer {
-                    val e = m.e
-                    val sharedScale = (lerp(miniCoverSize, m.fullCoverSize, e) / m.coverSize).coerceAtLeast(0.001f)
-                    transformOrigin = TransformOrigin(0f, 0f)
-                    scaleX = sharedScale
-                    scaleY = sharedScale
-                    val portraitFullscreenHidden = m.fullscreen && !m.landscape && !m.coverflowActive
-                    val sharedCoverHold = 1f
-                    this.alpha = sharedCoverHold * (if (portraitFullscreenHidden) 1f - e * (1f - m.p) else 1f) *
-                        m.coverflowSharedVis * m.shareChromeAlpha * miniArtFade.value
+                    if (m.coverflowPageCompactCover && m.landscapeGeom == null) {
+                        val vis = smoothstep01(0.35f, 0.92f, m.p)
+                        val compactScale = (m.small / m.coverSize).coerceAtLeast(0.001f) * (0.86f + 0.14f * vis)
+                        transformOrigin = TransformOrigin(0f, 0f)
+                        scaleX = compactScale
+                        scaleY = compactScale
+                        this.alpha = vis * m.shareChromeAlpha * miniArtFade.value
+                    } else {
+                        val e = m.e
+                        val sharedScale = (lerp(miniCoverSize, m.fullCoverSize, e) / m.coverSize).coerceAtLeast(0.001f)
+                        transformOrigin = TransformOrigin(0f, 0f)
+                        scaleX = sharedScale
+                        scaleY = sharedScale
+                        val portraitFullscreenHidden = m.fullscreen && !m.landscape && !m.coverflowActive
+                        val sharedCoverHold = 1f
+                        this.alpha = sharedCoverHold * (if (portraitFullscreenHidden) 1f - e * (1f - m.p) else 1f) *
+                            m.coverflowSharedVis * m.shareChromeAlpha * miniArtFade.value
+                    }
                 }
                 .coverPinchToQueueGesture(
                     enabled = pinchToQueueEnabled,
@@ -2442,6 +2451,7 @@ private fun FullPlayerCoverThemeStageLayer(
     stageVisible: Boolean,
     lyricsOpen: Boolean,
     queueOpen: Boolean,
+    pageOffset: () -> Float = { 0f },
     onLyrics: () -> Unit,
     onQueue: () -> Unit,
     onQualityMenuExpanded: (Boolean) -> Unit,
@@ -2449,10 +2459,12 @@ private fun FullPlayerCoverThemeStageLayer(
     onCoverLongPress: () -> Unit,
     onCoverflowExit: () -> Unit,
     onPinchCommitQueue: () -> Unit = {},
+    onScrubActiveChange: (Boolean) -> Unit = {},
     headerBackVisible: Boolean,
 ) {
     val metrics by rememberUpdatedState(m)
     val stageVisibleState = rememberUpdatedState(stageVisible)
+    val pageOffsetState by rememberUpdatedState(pageOffset)
     val stageMod = remember {
         Modifier
             .fillMaxSize()
@@ -2463,8 +2475,16 @@ private fun FullPlayerCoverThemeStageLayer(
                 }
             }
             .graphicsLayer {
+                val po = pageOffsetState().coerceIn(-1f, 1f)
+                val absPo = abs(po)
                 val revealAlpha = metrics.stageRevealAlpha
                 alpha = revealAlpha * metrics.shareChromeAlpha
+                if (metrics.landscapeGeom == null) {
+                    translationX = -po * size.width * 0.34f
+                    val depthScale = 1f - 0.08f * absPo
+                    scaleX = depthScale
+                    scaleY = depthScale
+                }
             }
     }
     val heroContentAlpha = remember { derivedStateOf { metrics.stageHeroContentAlpha } }
@@ -2515,6 +2535,7 @@ private fun FullPlayerCoverThemeStageLayer(
         onCoverLongPress = onCoverLongPress,
         onCoverflowExit = onCoverflowExit,
         onPinchCommitQueue = onPinchCommitQueue,
+        onScrubActiveChange = onScrubActiveChange,
         headerBackVisible = headerBackVisible,
     )
     when (m.activeCoverTheme) {

@@ -28,12 +28,14 @@ internal fun Modifier.playerHorizontalPageGesture(
     enabled: Boolean,
     currentPageOffset: () -> Float,
     shouldIgnoreDown: (Offset) -> Boolean = { false },
+    isExternalDragActive: () -> Boolean = { false },
     onStart: () -> Unit,
     onUpdate: (Float) -> Unit,
     onEnd: (targetPage: Int, velocityPage: Float) -> Unit,
 ): Modifier {
     val pageOffsetState by rememberUpdatedState(currentPageOffset)
     val ignoreDownState by rememberUpdatedState(shouldIgnoreDown)
+    val externalDragActiveState by rememberUpdatedState(isExternalDragActive)
     val startState by rememberUpdatedState(onStart)
     val updateState by rememberUpdatedState(onUpdate)
     val endState by rememberUpdatedState(onEnd)
@@ -51,6 +53,7 @@ internal fun Modifier.playerHorizontalPageGesture(
             try {
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
+                    if (!lockedHorizontal && externalDragActiveState()) break
                     if (!lockedHorizontal && event.changes.count { it.pressed } >= 2) break
                     val change = event.changes.firstOrNull { it.id == down.id } ?: break
                     if (!change.pressed) break

@@ -1,10 +1,27 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package btm.m.auraplayer.ui.player
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.roundToInt
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -53,6 +70,7 @@ import btm.m.auraplayer.data.Song
 import btm.m.auraplayer.lyrics.scaleSpatialParallaxTilt
 import btm.m.auraplayer.playback.CoverAnimation
 import btm.m.auraplayer.playback.CoverTheme
+import btm.m.auraplayer.ui.AuraMotion
 import btm.m.auraplayer.playback.NowPlayingConfig
 import btm.m.auraplayer.spatialcover.SpatialCoverResolveState
 import btm.m.auraplayer.ui.LocalAdaptIrregularCovers
@@ -747,6 +765,7 @@ internal data class CoverThemeStageParams(
     val onCoverLongPress: () -> Unit = {},
     val onCoverflowExit: () -> Unit = {},
     val onPinchCommitQueue: () -> Unit = {},
+    val onScrubActiveChange: (Boolean) -> Unit = {},
     val headerBackVisible: Boolean = true,
 )
 
@@ -1042,7 +1061,29 @@ internal fun PlayerCoverflowStage(
     val latestTargetIndex by rememberUpdatedState(targetIndex)
     val latestStageVisible by rememberUpdatedState(params.stageVisible)
     val latestStageActive by rememberUpdatedState(params.active)
+    val latestOnScrubActiveChange by rememberUpdatedState(params.onScrubActiveChange)
     var syncingExternalTarget by remember { mutableStateOf(false) }
+    var scrubArmed by remember { mutableStateOf(false) }
+    var scrubDragging by remember { mutableStateOf(false) }
+    var suppressClickAfterScrub by remember { mutableStateOf(false) }
+    val scrubPress = remember { Animatable(0f) }
+    val scrubVisual = remember { Animatable(0f) }
+
+    DisposableEffect(Unit) {
+        onDispose { latestOnScrubActiveChange(false) }
+    }
+
+    LaunchedEffect(interactive, lyricsOpen, queueOpen) {
+        if (!interactive || lyricsOpen || queueOpen) {
+            if (scrubArmed || scrubDragging) {
+                scrubArmed = false
+                scrubDragging = false
+                latestOnScrubActiveChange(false)
+            }
+            scrubPress.snapTo(0f)
+            scrubVisual.snapTo(0f)
+        }
+    }
 
     LaunchedEffect(targetIndex, tracks.size) {
         if (tracks.isEmpty()) return@LaunchedEffect
@@ -1189,13 +1230,112 @@ internal fun PlayerCoverflowStage(
             val reflectionDecodePx = remember(metrics.cardSize, density) {
                 with(density) { metrics.cardSize.toPx().roundToInt().coerceIn(128, 320) }
             }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(interactive, lyricsOpen, queueOpen, tracks.size) {
+                        if (!interactive || lyricsOpen || queueOpen || tracks.size <= 1) return@pointerInput
+                        val touchSlop = viewConfiguration.touchSlop
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                            val downPos = down.position
+                            var holdTimerExpired = false
+                            var movedBeforeHold = false
+                            var armedThisGesture = false
+                            var draggedThisGesture = false
+                            val velocityTracker = VelocityTracker()
+                            velocityTracker.addPosition(down.uptimeMillis, downPos)
+                            val pressAnimJob = scope.launch {
+                                scrubPress.animateTo(1f, tween(160, easing = FastOutSlowInEasing))
+                            }
+                            val holdJob = scope.launch {
+                                delay(240L)
+                                if (!movedBeforeHold) {
+                                    holdTimerExpired = true
+                                    armedThisGesture = true
+                                    scrubArmed = true
+                                    latestOnScrubActiveChange(true)
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    launch { scrubPress.animateTo(0f, tween(120)) }
+                                    scrubVisual.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 460f))
+                                }
+                            }
+                            var lastX = downPos.x
+                            try {
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    val pressed = event.changes.filter { it.pressed }
+                                    if (pressed.isEmpty()) break
+                                    if (!armedThisGesture && pressed.size >= 2) {
+                                        movedBeforeHold = true
+                                        holdJob.cancel()
+                                        pressAnimJob.cancel()
+                                        scope.launch { scrubPress.animateTo(0f, tween(120)) }
+                                        break
+                                    }
+                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                    if (!change.pressed) break
+                                    velocityTracker.addPosition(change.uptimeMillis, change.position)
+                                    val totalDx = change.position.x - downPos.x
+                                    val totalDy = change.position.y - downPos.y
+                                    if (!armedThisGesture && !holdTimerExpired) {
+                                        if (abs(totalDx) > touchSlop || abs(totalDy) > touchSlop) {
+                                            movedBeforeHold = true
+                                            holdJob.cancel()
+                                            pressAnimJob.cancel()
+                                            scope.launch { scrubPress.animateTo(0f, tween(120)) }
+                                            break
+                                        }
+                                    } else if (armedThisGesture) {
+                                        val dx = change.position.x - lastX
+                                        lastX = change.position.x
+                                        change.consume()
+                                        if (abs(totalDx) > 4f && !draggedThisGesture) {
+                                            draggedThisGesture = true
+                                            scrubDragging = true
+                                        }
+                                        if (abs(dx) > 0.1f) {
+                                            pagerState.dispatchRawDelta(-dx * 1.15f)
+                                        }
+                                    }
+                                }
+                            } finally {
+                                holdJob.cancel()
+                                pressAnimJob.cancel()
+                                scope.launch { scrubPress.animateTo(0f, tween(120)) }
+                                if (armedThisGesture) {
+                                    val vx = velocityTracker.calculateVelocity().x
+                                    val fractional = pagerState.currentPage + pagerState.currentPageOffsetFraction
+                                    val target = when {
+                                        vx < -650f -> ceil(fractional).toInt()
+                                        vx > 650f -> floor(fractional).toInt()
+                                        else -> fractional.roundToInt()
+                                    }.coerceIn(tracks.indices)
+                                    scrubArmed = false
+                                    scrubDragging = false
+                                    latestOnScrubActiveChange(false)
+                                    suppressClickAfterScrub = true
+                                    scope.launch {
+                                        launch { scrubVisual.animateTo(0f, AuraMotion.settle()) }
+                                        launch { pagerState.animateScrollToPage(target) }
+                                        if (target != latestTargetIndex) {
+                                            model.queueTo(target)
+                                        }
+                                        delay(140L)
+                                        suppressClickAfterScrub = false
+                                    }
+                                }
+                            }
+                        }
+                    },
+            ) {
             HorizontalPager(
                 state = pagerState,
                 beyondViewportPageCount = if (metrics.isLandscape) 3 else 2,
                 pageSize = PageSize.Fixed(metrics.cardSize),
                 pageSpacing = metrics.pageSpacing,
                 contentPadding = PaddingValues(horizontal = stageHorizontalPadding),
-                userScrollEnabled = interactive && tracks.size > 1,
+                userScrollEnabled = false,
                 modifier = Modifier.fillMaxSize(),
             ) { page ->
                 val track = tracks[page]
@@ -1208,16 +1348,23 @@ internal fun PlayerCoverflowStage(
                 val absOffset = abs(pageOffset)
                 val isCentered = absOffset < 0.28f
                 val isActiveTrack = track.key == song.key && absOffset < 0.45f
-                val blurDp = if (advancedMaterial) transform.blurRadiusDp.dp else 0.dp
-                val translationPx = with(density) { metrics.cardSize.toPx() * transform.translationXFactor }
+                val sVisual = scrubVisual.value
+                val sPress = scrubPress.value
+                val blurDp = if (advancedMaterial) (transform.blurRadiusDp * (1f - 0.45f * sVisual)).dp else 0.dp
+                val translationPx = with(density) { metrics.cardSize.toPx() * transform.translationXFactor * (1f + 0.14f * sVisual) }
                 val cameraDist = 14f * density.density
-                val elevationPx = with(density) { (if (isCentered) 26.dp else 10.dp * transform.scale).toPx() }
-                val cardClick: (() -> Unit)? = if (!interactive) {
+                val elevationPx = with(density) { (if (isCentered) 26.dp + 8.dp * sVisual else 10.dp * transform.scale).toPx() }
+                val cardClick: (() -> Unit)? = if (!interactive || scrubArmed || suppressClickAfterScrub) {
                     null
                 } else if (isCentered) {
                     onLyrics
                 } else {
-                    { scope.launch { pagerState.animateScrollToPage(page) } }
+                    {
+                        scope.launch {
+                            pagerState.animateScrollToPage(page)
+                            if (page != latestTargetIndex) model.queueTo(page)
+                        }
+                    }
                 }
 
                 Column(
@@ -1238,10 +1385,12 @@ internal fun PlayerCoverflowStage(
                                 rotationY = transform.rotationY
                                 translationX = translationPx
                             }
-                            scaleX = transform.scale
-                            scaleY = transform.scale
+                            val centerScrubScale = if (isCentered) (1f - 0.032f * sPress + 0.045f * sVisual) else 1f
+                            scaleX = transform.scale * centerScrubScale
+                            scaleY = transform.scale * centerScrubScale
                             val slotHeroAlpha = if (isActiveTrack) params.heroContentAlpha.value else 1f
-                            alpha = transform.contentAlpha * slotHeroAlpha
+                            val liftedAlpha = transform.contentAlpha + (1f - transform.contentAlpha) * (0.55f * sVisual)
+                            alpha = liftedAlpha * slotHeroAlpha
                         },
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
@@ -1327,11 +1476,30 @@ internal fun PlayerCoverflowStage(
                             motionOverlayAlpha = if (isActiveTrack && mixVisual == null && !spatialCoverRendering) 1f else 0f,
                         )
 
-                        if (transform.dimAlpha > 0.005f) {
+                        val effDim = transform.dimAlpha * (1f - 0.45f * sVisual)
+                        if (effDim > 0.005f) {
                             Box(
                                 modifier = Modifier
                                     .matchParentSize()
-                                    .background(Color.Black.copy(alpha = transform.dimAlpha)),
+                                    .background(Color.Black.copy(alpha = effDim)),
+                            )
+                        }
+
+                        if (isCentered && sVisual > 0.01f) {
+                            Box(
+                                modifier = Modifier
+                                    .matchParentSize()
+                                    .border(
+                                        width = 1.5.dp,
+                                        brush = Brush.linearGradient(
+                                            colors = listOf(
+                                                Color.White.copy(alpha = 0.65f * sVisual),
+                                                glowColor.copy(alpha = 0.75f * sVisual),
+                                                Color.White.copy(alpha = 0.35f * sVisual),
+                                            ),
+                                        ),
+                                        shape = cardShape,
+                                    ),
                             )
                         }
 
@@ -1425,6 +1593,29 @@ internal fun PlayerCoverflowStage(
                                 .blur(reflectionBlur, BlurredEdgeTreatment.Rectangle),
                         )
                     }
+                }
+            }
+            }
+            AnimatedVisibility(
+                visible = scrubArmed && !scrubDragging,
+                enter = fadeIn(tween(160)) + scaleIn(tween(180), initialScale = 0.92f),
+                exit = fadeOut(tween(120)) + scaleOut(tween(120), targetScale = 0.92f),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 8.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.Black.copy(alpha = 0.48f))
+                        .border(0.75.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(50))
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                ) {
+                    Text(
+                        text = tr("coverflow_scrub_hint", "‹  拖动切歌  ›"),
+                        color = Color.White.copy(alpha = 0.92f),
+                        fontSize = 12.sp,
+                    )
                 }
             }
         }

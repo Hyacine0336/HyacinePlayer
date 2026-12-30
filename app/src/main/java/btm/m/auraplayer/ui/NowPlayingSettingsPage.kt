@@ -33,10 +33,14 @@ fun NowPlayingSettingsPage(padding: PaddingValues, open: (String) -> Unit = {}) 
     val blur by transition.animateFloat(transitionSpec = { tween(220) }, label = "blur") { if (it) 0f else 8f }
     val immersion = updateTransition(state.immersiveLyrics, label = "player-immersive-setting")
     val immersionBlur by immersion.animateFloat(transitionSpec = { tween(220) }, label = "blur") { if (it) 0f else 8f }
-    val fullScreen = updateTransition(state.theme == PlayerTheme.FULLSCREEN, label = "player-glass-setting")
-    val glassBlur by fullScreen.animateFloat(transitionSpec = { tween(220) }, label = "blur") { if (it) 0f else 8f }
     val materialSetting = updateTransition(state.theme == PlayerTheme.MATERIAL, label = "player-material-setting")
     val materialBlur by materialSetting.animateFloat(transitionSpec = { tween(220) }, label = "blur") { if (it) 0f else 8f }
+    val selectablePlayerThemes = listOf(
+        PlayerTheme.AURORA,
+        PlayerTheme.AURORA_BLUR,
+        PlayerTheme.BLUR,
+        PlayerTheme.MATERIAL,
+    )
     val activeCoverTheme = if (state.coverTheme == CoverTheme.COVERFLOW) CoverTheme.COVERFLOW else CoverTheme.SQUARE
     val coverThemes = listOf(CoverTheme.SQUARE, CoverTheme.COVERFLOW)
     WheelLazyColumn(pageContentModifier(), contentPadding = padding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -47,12 +51,9 @@ fun NowPlayingSettingsPage(padding: PaddingValues, open: (String) -> Unit = {}) 
                         tr("player_theme_aurora", "流光"),
                         tr("player_theme_aurora_blur", "流光模糊"),
                         tr("player_theme_blur", "模糊"),
-                        tr("player_theme_color", "颜色"),
-                        tr("player_theme_fullscreen", "全屏"),
                         tr("player_theme_material", "Material"),
-                        tr("player_theme_one", "One"),
-                    ), state.theme.ordinal, backdrop = LocalToolbarBackdrop.current) { index ->
-                    store.update { it.copy(theme = PlayerTheme.entries[index]) }
+                    ), selectablePlayerThemes.indexOf(state.theme).coerceAtLeast(0), backdrop = LocalToolbarBackdrop.current) { index ->
+                    store.update { it.copy(theme = selectablePlayerThemes[index]) }
                 }
                 GlassDropdownPreference(
                     tr("player_color_theme", "颜色主题"),
@@ -92,16 +93,6 @@ fun NowPlayingSettingsPage(padding: PaddingValues, open: (String) -> Unit = {}) 
                                 defaultValue = 50f,
                             ) { value -> store.update { it.copy(materialColorMix = value.roundToInt()) } }
                         }
-                    }
-                }
-                fullScreen.AnimatedVisibility(visible = { it }, enter = fadeIn(tween(220)) + expandVertically(tween(220)),
-                    exit = fadeOut(tween(220)) + shrinkVertically(tween(220))) {
-                    Box(Modifier.blur(glassBlur.dp)) {
-                        SwitchPreference(
-                            title = tr("player_glass_effect", "玻璃效果"),
-                            summary = tr("player_glass_effect_summary", "全屏主题下为控制区和按钮加上毛玻璃效果"),
-                            checked = state.fullscreenGlass,
-                        ) { value -> store.update { it.copy(fullscreenGlass = value) } }
                     }
                 }
                 transition.AnimatedVisibility(visible = { it }, enter = fadeIn(tween(220)) + expandVertically(tween(220)),

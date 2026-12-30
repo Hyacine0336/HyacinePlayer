@@ -214,6 +214,10 @@ class NowPlayingSettings(context: Context) {
             decoded = decoded.copy(coverTheme = CoverTheme.SQUARE)
             shouldPersist = true
         }
+        if (decoded.theme == PlayerTheme.COLOR || decoded.theme == PlayerTheme.FULLSCREEN || decoded.theme == PlayerTheme.ONE) {
+            decoded = decoded.copy(theme = PlayerTheme.AURORA)
+            shouldPersist = true
+        }
         // 回退上一版误加的一次性默认开启迁移：被它改成 true 的配置恢复为默认关闭。
         if (prefs.getBoolean("migration.single_tap_default_on", false)) {
             if (decoded.singleTapPlaysOnlySong) decoded = decoded.copy(singleTapPlaysOnlySong = false)

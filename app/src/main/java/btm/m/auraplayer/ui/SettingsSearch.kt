@@ -748,7 +748,6 @@ internal fun buildSettingsSearchEntries(
                 keywords = listOf(
                     playback,
                     tr("player_interface_theme", "界面主题"),
-                    tr("player_glass_effect", "玻璃效果"),
                     tr("player_blur_amount", "模糊程度"),
                     tr("player_lyrics_awake", "显示歌词时屏幕常亮"),
                     tr("player_lyrics_immersive", "歌词自动沉浸"),
