@@ -52,35 +52,35 @@ internal object AuraMotion {
     fun <T> quickFadeOut(durationMs: Int = QuickFadeOutMs): TweenSpec<T> =
         tween(durationMillis = durationMs, easing = EmphasizedAccelerate)
 
-    const val StandardDamping = 0.78f
-    const val StandardStiffness = 320f
-    const val SettleDamping = 0.80f
-    const val SettleStiffness = 400f
-    const val SnappyDamping = 0.76f
-    const val SnappyStiffness = 440f
-    const val SheetDamping = 0.78f
-    const val SheetStiffness = 420f
-    const val TabSlideDamping = 0.86f
-    const val TabSlideStiffness = 440f
-    const val PageSlideDamping = 0.86f
-    const val PageSlideStiffness = 420f
-    const val ScalePopDamping = 0.76f
-    const val ScalePopStiffness = 400f
-    const val PressDamping = 0.74f
-    const val PressStiffness = 520f
-    const val QuickFadeMs = 190
-    const val QuickFadeOutMs = 135
+    const val StandardDamping = 0.88f
+    const val StandardStiffness = 300f
+    const val SettleDamping = 0.90f
+    const val SettleStiffness = 360f
+    const val SnappyDamping = 0.88f
+    const val SnappyStiffness = 400f
+    const val SheetDamping = 0.90f
+    const val SheetStiffness = 340f
+    const val TabSlideDamping = 0.90f
+    const val TabSlideStiffness = 360f
+    const val PageSlideDamping = 0.92f
+    const val PageSlideStiffness = 300f
+    const val ScalePopDamping = 0.92f
+    const val ScalePopStiffness = 290f
+    const val PressDamping = 0.86f
+    const val PressStiffness = 480f
+    const val QuickFadeMs = 220
+    const val QuickFadeOutMs = 150
 
-    /** 一镜展开/收起/预测返回弹簧规格（借鉴 upstream-alives）。 */
+    /** 一镜展开/收起/预测返回弹簧规格（柔和微阻尼，避免过冲猛弹）。 */
     const val SeamlessVisibilityThreshold = 0.0005f
     const val SeamlessCloseVisibilityThreshold = 0.012f
     const val SeamlessRecoverVisibilityThreshold = .0005f
-    const val SeamlessOpenDamping = 0.75f
-    const val SeamlessOpenStiffness = 340f
-    const val SeamlessCloseDamping = 0.90f
-    const val SeamlessCloseStiffness = 460f
-    const val SeamlessRecoverDamping = 0.78f
-    const val SeamlessRecoverStiffness = 360f
+    const val SeamlessOpenDamping = 0.92f
+    const val SeamlessOpenStiffness = 280f
+    const val SeamlessCloseDamping = 0.94f
+    const val SeamlessCloseStiffness = 380f
+    const val SeamlessRecoverDamping = 0.92f
+    const val SeamlessRecoverStiffness = 300f
 
     fun seamlessOpen(speed: Float): SpringSpec<Float> = spring(
         dampingRatio = SeamlessOpenDamping,

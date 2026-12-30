@@ -411,24 +411,10 @@ internal fun SeamlessFrozenPage(
     covered: Boolean,
     content: @Composable () -> Unit,
 ) {
-    val holder = remember { SeamlessFreezeHolder() }
-    val frozen = remember(animationActive, covered) {
-        derivedStateOf { covered && animationActive.value }
-    }
-    // 延后两帧再开始录源页快照（见 SEAMLESS_FREEZE_DELAY_FRAMES）；这两帧继续实时绘制，
-    // 源页的动效本来就已经被 LocalSeamlessAnimationActive 暂停，画面上看不出差别。
-    val armed = remember { mutableStateOf(false) }
-    LaunchedEffect(frozen.value) {
-        if (frozen.value) {
-            repeat(SEAMLESS_FREEZE_DELAY_FRAMES) { withFrameNanos { } }
-            armed.value = true
-        } else {
-            armed.value = false
-        }
-    }
-    Box(Modifier.fillMaxSize().seamlessFreezeDraw(frozen, armed, holder)) {
+    // 跳过整屏离屏录制：LocalSeamlessAnimationActive 已暂停被覆盖页动效，
+    // 直接绘制避免转场中段突然出现一次整屏录制掉帧尖峰。
+    Box(Modifier.fillMaxSize()) {
         content()
-        SeamlessFreezeLayerBinder(frozen, holder)
     }
 }
 
@@ -551,7 +537,8 @@ internal fun SeamlessPageFrame(
         // The real page is composed up front (as in Miuix/Melody) so no full-page composition
         // lands mid-flight; wait for the first applied frame so the spring starts on a ready
         // layout instead of racing the initial composition frame.
-        withFrameNanos { }
+        // 等两帧确保目标页冷组合、布局和首帧绘制都已完成再点火弹簧，避免前半段被吞帧。
+        repeat(2) { withFrameNanos { } }
         if (entry.closing) return@LaunchedEffect
         btm.m.auraplayer.data.SeamlessAnimationBooster.boost(
             view,
@@ -623,9 +610,9 @@ internal fun SeamlessPageFrame(
                         (rect.center.y / fullHeight).coerceIn(0f, 1f),
                     )
                     cameraDistance = SEAMLESS_CAMERA_DISTANCE * densityScale
-                    rotationX = (5.0f + normY * 3.0f) * envelope
-                    rotationY = (-normX * 7.5f) * envelope
-                    rotationZ = (normX * 1.2f) * envelope
+                    rotationX = (2.0f + normY * 1.2f) * envelope
+                    rotationY = (-normX * 3.0f) * envelope
+                    rotationZ = (normX * 0.5f) * envelope
                 }
             }
         } else Modifier
@@ -643,19 +630,9 @@ internal fun SeamlessPageFrame(
                 // 落地后的两帧保持画已录制纹理（见 settledReady），之后才回到实时绘制。
                 if (p >= .999f && settledReady.value) { drawContent(); return@drawWithContent }
                 val source = currentSourceRect()
-                // 弧线化容器展开：打开时横向略先于纵向舒展，收起时纵向略先收拢，
-                // 让角落按钮（如设置）和卡片展开更具呼吸感与空间轨迹。
-                val pX = if (!entry.closing) p.pow(0.86f) else p
-                val pY = if (!entry.closing) p.pow(1.03f) else p.pow(0.92f)
-                val rect = Rect(
-                    mix(source.left, localFull.left, pX),
-                    mix(source.top, localFull.top, pY),
-                    mix(source.right, localFull.right, pX),
-                    mix(source.bottom, localFull.bottom, pY),
-                )
-                // 弹簧飞行尾段的弹性回弹（rect 保持在屏幕内不越界，内容微幅舒展收拢）。
-                val overshoot = if (!entry.closing && rawP > 1f) (rawP - 1f).coerceIn(0f, 0.036f) else 0f
-                val elasticScale = 1f + overshoot * 0.90f
+                // 统一几何线性插值，完全由柔和弹簧驱动轨迹，告别弯道拉扯与人为放大过冲。
+                val rect = mix(source, localFull, p)
+                val elasticScale = 1f
                 val minRadius = minCorner * (1f - p)
                 clipPath.seamlessMask(
                     rect,

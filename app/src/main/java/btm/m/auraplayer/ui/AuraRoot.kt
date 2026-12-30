@@ -524,9 +524,8 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                     if (searchConfig.restoreSearchOnBack) searchReturnDepth = pages.size
                     searchOpen = false
                 }
-                // 横屏下的设置页不启用一镜展开，走经典滑入/淡入转场。
-                val allowSeamless = settings.seamlessAnimationEnabled &&
-                    !(target == "settings" && (isLandscapeMode || railChrome))
+                // 歌单/专辑/歌手等大卡片保留一镜展开；设置按钮统一走柔和微缩放，告别小按钮猛拉全屏。
+                val allowSeamless = settings.seamlessAnimationEnabled && target != "settings"
                 seamless.open(pages.size, enabled = allowSeamless)
                 pages += target
             }
@@ -925,7 +924,7 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                             }
                         val settingsSeamlessTrigger = rememberSeamlessTrigger(
                             cornerRadius = 23.dp,
-                            enabled = !railChrome && !isLandscapeMode,
+                            enabled = false,
                         )
                         // 首页、收藏、心动、我的都带设置入口；本地页保留自己的菜单。
                         val showTabSettings = !railChrome && (tab == onlineTab || tab == myTab)
@@ -1142,15 +1141,21 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                         if (closingIndex == index) visible.targetState = false
                         val seamlessLyricEntry = stackPage == "lyricShare" && lyricShareTransition.active
                         val wideLayout = railChrome || isLandscapeMode
-                        val enterInitialScale = if (wideLayout) 0.94f else 0.90f
-                        val slideDivisor = if (wideLayout) 16 else 10
+                        val enterInitialScale = if (wideLayout) 0.96f else 0.94f
+                        val slideDivisor = if (wideLayout) 22 else 16
+                        val useDeferredEnter = entry == null && !seamlessLyricEntry
+                        val enterProgress = remember { Animatable(if (useDeferredEnter) 0f else 1f) }
+                        LaunchedEffect(Unit) {
+                            if (useDeferredEnter) {
+                                // 等待两帧让冷组合与首次测量完成再点火，避免动画前半段被吞掉显得“傻快”。
+                                repeat(2) { withFrameNanos { } }
+                                enterProgress.animateTo(1f, AuraMotion.scalePopSpring())
+                            }
+                        }
                         AnimatedVisibility(visibleState = visible,
-                            enter = if (entry != null || seamlessLyricEntry) EnterTransition.None
-                            else scaleIn(AuraMotion.scalePopSpring(), initialScale = enterInitialScale) +
-                                slideInHorizontally(AuraMotion.pageSlideSpring()) { it / slideDivisor } +
-                                fadeIn(tween(190, easing = AuraMotion.EmphasizedDecelerate)),
+                            enter = EnterTransition.None,
                             exit = if (entry != null) ExitTransition.None
-                            else scaleOut(tween(150, easing = AuraMotion.EmphasizedAccelerate), targetScale = 0.94f) +
+                            else scaleOut(tween(150, easing = AuraMotion.EmphasizedAccelerate), targetScale = 0.95f) +
                                 slideOutHorizontally(tween(150, easing = AuraMotion.EmphasizedAccelerate)) { exitDirection * it / slideDivisor } +
                                 fadeOut(tween(145, easing = AuraMotion.EmphasizedAccelerate)),
                             modifier = Modifier.fillMaxSize()) {
@@ -1166,6 +1171,19 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                                 label = "coveredPageDim",
                             )
                             Box(Modifier.fillMaxSize()
+                                .graphicsLayer {
+                                    if (useDeferredEnter) {
+                                        val p = enterProgress.value
+                                        if (p < 0.999f) {
+                                            val clamped = p.coerceIn(0f, 1f)
+                                            val s = enterInitialScale + (1f - enterInitialScale) * p
+                                            scaleX = s
+                                            scaleY = s
+                                            translationX = (1f - p) * (size.width / slideDivisor)
+                                            alpha = AuraMotion.EmphasizedDecelerate.transform(clamped)
+                                        }
+                                    }
+                                }
                                 .drawWithContent {
                                     drawContent()
                                     if (coveredDimAlpha > 0.002f) {

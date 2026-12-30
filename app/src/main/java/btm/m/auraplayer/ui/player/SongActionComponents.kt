@@ -59,10 +59,21 @@ internal fun Modifier.neutralSheetMaterial(
     shape: Shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
 ): Modifier {
     val light = MiuixTheme.colorScheme.surface.luminance() > .5f
-    val solidSurface = if (light) Color(0xFFF6F7FA) else Color(0xFF181A20)
+    val solidSurface = if (light) Color(0xFFF6F7FA) else Color(0xFF16181F)
+    val readabilityScrim = solidSurface.copy(alpha = if (light) 0.42f else 0.36f)
+    val hairline = Modifier.border(
+        width = 0.8.dp,
+        brush = Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = if (light) 0.72f else 0.28f),
+                Color.Transparent,
+            ),
+        ),
+        shape = shape,
+    )
     Modifier.aliveAwareGlassSurface(
         backdrop, shape, solidSurface, modifier = this.clip(shape),
-    )?.let { return it }
+    )?.let { return it.background(readabilityScrim, shape).then(hairline) }
     if (usesHyperGlass()) {
         return this.clip(shape).hyperGlassSurface(
             backdrop,
@@ -70,22 +81,17 @@ internal fun Modifier.neutralSheetMaterial(
             material = GlassBottomSheetDefaults.material(),
             stroke = GlassBottomSheetDefaults.stroke(),
             shadow = null,
-            fill = GlassBottomSheetDefaults.containerColor(),
-        )
+            fill = solidSurface.copy(alpha = if (light) 0.84f else 0.76f),
+        ).then(hairline)
     }
-    if (usesSoftGlass()) return this.clip(shape).softGlassSurface(backdrop, shape, thick = true)
-    val tint = if (light) Color(0xFFF6F7FA).copy(alpha = 0.68f) else Color(0xFF181A20).copy(alpha = 0.54f)
-    val overlay = if (usesMochiGlass()) tint.copy(alpha = if (light) 0.42f else 0.34f) else tint
-    val hairline = Modifier.border(
-        width = 0.8.dp,
-        brush = Brush.verticalGradient(
-            listOf(
-                Color.White.copy(alpha = if (light) 0.65f else 0.24f),
-                Color.Transparent,
-            ),
-        ),
-        shape = shape,
-    )
+    if (usesSoftGlass()) {
+        return this.clip(shape)
+            .softGlassSurface(backdrop, shape, thick = true)
+            .background(readabilityScrim, shape)
+            .then(hairline)
+    }
+    val tint = if (light) Color(0xFFF6F7FA).copy(alpha = 0.86f) else Color(0xFF16181F).copy(alpha = 0.78f)
+    val overlay = if (usesMochiGlass()) tint.copy(alpha = if (light) 0.78f else 0.70f) else tint
     return if (backdrop == null || !LocalAdvancedMaterialEnabled.current) {
         this.clip(shape)
             .background(if (!LocalAdvancedMaterialEnabled.current) solidSurface else tint, shape)
@@ -97,10 +103,10 @@ internal fun Modifier.neutralSheetMaterial(
                 shape = { shape },
                 effects = {
                     vibrancy()
-                    blur(20.dp.toPx())
+                    blur(26.dp.toPx())
                     lens(12.dp.toPx(), 18.dp.toPx(), chromaticAberration = true)
                 },
-                highlight = { Highlight.Default.copy(alpha = if (light) 0.72f else 0.48f) },
+                highlight = { Highlight.Default.copy(alpha = if (light) 0.75f else 0.50f) },
                 onDrawSurface = { drawRect(overlay) },
                 thick = true,
             )

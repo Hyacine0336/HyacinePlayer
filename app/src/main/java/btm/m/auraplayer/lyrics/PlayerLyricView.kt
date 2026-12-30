@@ -337,18 +337,13 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
             }
         }
 
-    init {
-        isVerticalFadingEdgeEnabled = true
-    }
-
-    override fun getTopFadingEdgeStrength(): Float = 1f
-
-    override fun getBottomFadingEdgeStrength(): Float = 1f
-
-    override fun getVerticalFadingEdgeLength(): Int =
-        (if (centerActiveLine) height * 0.14f else min(26f * d, height * 0.24f)).toInt().coerceAtLeast(0)
-
-    override fun isPaddingOffsetRequired(): Boolean = false
+    private var centerActiveLineBacking = false
+    private val edgeMaskPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var edgeTopShader: LinearGradient? = null
+    private var edgeBottomShader: LinearGradient? = null
+    private var edgeMaskHeight = 0f
+    private var edgeMaskFeather = 0f
+    private val porterDstIn = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
 
     private fun activeAnchorY(activeIndex: Int = focus): Float {
         if (!centerActiveLine) return height * .15f
@@ -802,6 +797,8 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
             return
         }
         if (width <= 0 || height <= 0) return
+        val lyricLayer = canvas.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), null)
+        canvas.clipRect(0f, 0f, width.toFloat(), height.toFloat())
         val now = SystemClock.uptimeMillis()
         val nowNanos = System.nanoTime()
         val dt = if (lastFrameNanos == 0L) 1f / 120f else ((nowNanos - lastFrameNanos) / 1_000_000_000.0).toFloat().coerceIn(0.001f, 0.05f)
@@ -994,6 +991,7 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
             val focused = frameFocused[i]
             val focusDistance = frameDistance[i]
             val y = frameYs[i]
+            if (y + row.height < -16 * d || y > height + 16 * d) continue
             val rowScale = frameScales[i]
             if (i == browseSelected && browseAlpha > 0f) {
                 val boxHorizontalInset = kotlin.math.max(0f, horizontalInsetDp - 14f) * d
@@ -1278,6 +1276,37 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
             }
             canvas.restoreToCount(save)
         }
+        val feather = if (centerActiveLine) height * .14f else min(26f * d, height * .24f)
+        if (feather > 0f) {
+            val viewHeight = height.toFloat()
+            val viewWidth = width.toFloat()
+            if (edgeTopShader == null || edgeBottomShader == null ||
+                edgeMaskHeight != viewHeight || edgeMaskFeather != feather
+            ) {
+                edgeTopShader = LinearGradient(
+                    0f, 0f, 0f, feather,
+                    0x00000000,
+                    0xFFFFFFFF.toInt(),
+                    Shader.TileMode.CLAMP,
+                )
+                edgeBottomShader = LinearGradient(
+                    0f, viewHeight - feather, 0f, viewHeight,
+                    0xFFFFFFFF.toInt(),
+                    0x00000000,
+                    Shader.TileMode.CLAMP,
+                )
+                edgeMaskHeight = viewHeight
+                edgeMaskFeather = feather
+            }
+            edgeMaskPaint.xfermode = porterDstIn
+            edgeMaskPaint.shader = edgeTopShader
+            canvas.drawRect(0f, 0f, viewWidth, feather, edgeMaskPaint)
+            edgeMaskPaint.shader = edgeBottomShader
+            canvas.drawRect(0f, viewHeight - feather, viewWidth, viewHeight, edgeMaskPaint)
+            edgeMaskPaint.xfermode = null
+            edgeMaskPaint.shader = null
+        }
+        canvas.restoreToCount(lyricLayer)
         lastPosition = ms.toLong()
         val keepCityWalkAlive = !lowPowerMode && playing && lyricTheme == LyricTheme.TOKYO_CITYSCAPE && browseAlpha < 0.95f
         if (playing || moving || keepCityWalkAlive || pending.isNotEmpty()) {
