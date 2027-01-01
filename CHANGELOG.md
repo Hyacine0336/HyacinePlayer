@@ -2,6 +2,55 @@
 
 All notable changes to **HyacinePlayer** are documented in this file.
 
+## v1.0.7 (2027-01-01)
+
+### 中文
+
+#### 双端布局重构与平板双栏
+- **统一双端布局规范**：重新收口页面边距（手机 `16dp` / 平板竖屏 `24dp` / 平板横屏 `28dp`）、网格列数（`2 / 3 / 4` 列）、歌曲列数（`1 / 1 / 2` 列）以及卡片宽度（`144 / 160 / 168dp`），消除各页面比例与留白不统一的问题。
+- **平板横屏导航与播放条重构**：移除左侧竖排歌词与细长播放胶囊，左侧保持清爽单列 Rail（搜索、主 Tab、侧边栏、设置）；内容区底部改为居中悬浮 `540dp` 横向玻璃播放条，保留完整一镜展开动画。
+- **平板横屏双栏（`>= 840dp`）**：参考 MD3Music / Material 3 Adaptive 布局，歌单/专辑详情页采用固定 `320dp` 左侧封面操作卡片 + 右侧独立滚动单列歌曲列表；设置页采用固定 `340dp` 左侧分类栏（带选中高亮）+ 右侧独立圆角容器与标题栏，支持淡入淡出切换子页。
+- **核心页面细节调整**：「我的」页将账号与酷狗签到融合为单张头部资料卡，平板横屏改为双栏排布；本地页手机端收紧首屏高度、平板横屏将概览卡与 2×2 快捷入口左右并排；酷狗页与发现页统一卡片尺度与网格列数。
+
+#### 玻璃材质统一与绘制修复
+- **恢复磨砂质感**：拉回 `translucentHyperGlass()` 中此前被减半的模糊半径与不透明度，同步统一底栏、迷你播放条、下拉菜单、弹窗、播放页菜单以及 `Harmony OS Style` 预设的磨砂密度，避免不同场景观感割裂。
+- **修复背景错误绘制方框**：排查并修复 `miuixHyperGlassSurface`、`drawLiquidGlassBackdrop`、`drawAppGlassBackdrop`、`drawAppGlassPlainBackdrop`、`AuraCapsuleGlassFloatingToolbar` 与 `PlayerMenuMaterial` 等组件的外层阴影裁切与重复内阴影问题，消除圆角玻璃背后的矩形方框。
+- **修复退出播放页底栏闪透明**：保持交叉淡出窗口内 `graphicsLayer` 常驻挂载，避免 RenderNode 重建导致底部播放条短暂变透明。
+
+#### HyperLight 参数导入增强
+- 支持自动剥离 UTF-8 BOM、递归解析多层嵌套 JSON（`config` / `params` / `preferences` / `presets[]` 等）、兼容 camelCase 与简短键名（如 `blurRadius`、`overallAlpha`），并支持 `{"value": ...}` / `{"val": ...}` 包装值。
+- 导入入口从「高级参数模式」提到外层，粘贴 JSON 即自动解析预览，读文件失败会明确提示原因，应用后直接作用于当前正在编辑的材质。
+
+#### 歌词来源与歌单排序修复
+- **歌词来源整理**：移除「歌词库」功能与设置项；为酷我新增移动端 `search.kuwo.cn/r.s` 搜索兜底，改善原接口结果过少导致的匹配失败问题。
+- **统一英文命名与本地歌处理**：歌词来源顺序与命名统一为 `Auto` / `Local`（仅本地歌曲显示，读取内嵌或同目录 `.ttml` / `.yrc` / `.lrc`）/ `KuGou` / `KuWo` / `LrcLib`，修复本地歌曲手动指定在线来源时被本地歌词抢先拦截的问题。
+- **歌单非默认排序修复**：改用 `Locale.CHINA` 主强度拼音排序，空字段与零值统一置底，持久化各歌单倒序状态；云端歌单过滤掉无效的本地排序项（年份、添加/修改时间、作曲、专辑艺术家）。
+- **清理无用入口**：移除无用的「已下载」快捷入口与页面路由，在线播放歌曲继续通过持久化音频缓存节约流量。
+
+### English
+
+#### Dual-Device Layout Overhaul & Tablet Two-Pane
+- **Unified layout tokens**: Standardized page margins (`16dp` phone / `24dp` tablet portrait / `28dp` tablet landscape), grid columns (`2 / 3 / 4`), song list columns (`1 / 1 / 2`), and horizontal card widths (`144 / 160 / 168dp`).
+- **Tablet landscape shell & mini player**: Removed the vertical lyric strip and cramped side capsule from `LeftNavRail`, keeping a clean single-column rail paired with a bottom-centered `540dp` horizontal glass mini player that morphs seamlessly into the full player.
+- **Tablet two-pane (`>= 840dp`)**: Adopted an MD3Music / Material 3 Adaptive split layout for Playlist/Album Details (pinned `320dp` rounded hero card on the left + independently scrolling single-column track list on the right) and Settings (`340dp` category rail with active pill highlight + rounded detail container with header and crossfade).
+- **Core page polish**: Merged Account and Kugou Check-In into a single header card in My Page with a tablet two-pane layout; placed the Local overview hero beside its 2×2 quick-entry grid on tablet landscape; unified card sizing and grid columns across Cloud Home and Cloud Hub.
+
+#### Unified Glass Material & Box Rendering Fixes
+- **Consistent frosted glass density**: Restored `translucentHyperGlass()` blur and opacity multipliers from the previous `0.5x` cut and aligned Soft Glass, Liquid Glass, Harmony preset, dropdown menus, dialogs, navigation bars, mini player, and player menus.
+- **Eliminated rectangular box artifacts**: Audited and fixed shadow hoisting, missing `.clip(shape)` calls, and duplicate inner shadows across `miuixHyperGlassSurface`, `drawLiquidGlassBackdrop`, `drawAppGlassBackdrop`, `drawAppGlassPlainBackdrop`, `AuraCapsuleGlassFloatingToolbar`, and `PlayerMenuMaterial`.
+- **Fixed exit-player mini-bar flash**: Kept `graphicsLayer` permanently mounted during morph crossfades to prevent RenderNode teardown transparency flashes.
+
+#### HyperLight Preset Importer Improvements
+- Added UTF-8 BOM stripping, recursive parsing for nested wrapper objects (`config`, `params`, `preferences`, `presets[]`, etc.), camelCase/short key canonicalization, and `{"value": ...}` / `{"val": ...}` unwrapping.
+- Surfaced the import entry directly outside Advanced Parameters, added auto-preview on JSON paste, surfaced file-read errors clearly, and applied imported values to the currently active style.
+
+#### Lyric Sources, Playlist Sorting & Cleanup
+- **Lyric sources**: Removed the Lyric Library UI/wiring; added a KuWo mobile search fallback (`https://search.kuwo.cn/r.s`) when `openapi/v1` returns too few hits; standardized source order and labels to `Auto` / `Local` (local songs only) / `KuGou` / `KuWo` / `LrcLib`, and ensured manual online source selection overrides local lyrics until miss.
+- **Playlist sorting**: Switched to `Locale.CHINA` `PRIMARY` collation, sorted blank/zero values last, persisted reverse order per playlist, and hid local-only sort options on cloud playlists.
+- **Removed dead Downloads entry**: Filtered out the unused `DOWNLOADS` shortcut and route while keeping persistent streamed audio caching enabled.
+
+---
+
 ## v1.0.6.2 (2026-12-30)
 
 ### 中文
