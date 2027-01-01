@@ -132,8 +132,6 @@ class AuraApplication : Application(), SingletonImageLoader.Factory {
         lyricsRepository = btm.m.auraplayer.lyrics.LyricsRepository(
             context = this,
             preferEmbeddedLyricsProvider = { nowPlaying.state.value.preferEmbeddedLyrics },
-            lyricLibraryProvider = { lyricLibrary },
-            preferLyricLibraryProvider = { nowPlaying.state.value.preferLyricLibrary },
         )
         lyriconProviderController = btm.m.auraplayer.playback.LyriconProviderController(this)
         superLyricController = btm.m.auraplayer.playback.SuperLyricPublisherController(this)

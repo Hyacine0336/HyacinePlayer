@@ -206,8 +206,44 @@ internal fun LocalDashboardTopSection(
     onOpenDownloads: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    val isTablet = LocalAuraLayout.current.tablet
-    if (isTablet) {
+    val layout = LocalAuraLayout.current
+    val isTabletLandscape = layout.tablet && layout.landscape
+    if (isTabletLandscape) {
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min),
+            horizontalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            LocalOverviewHeroCard(
+                songCount = summary.songCount,
+                albumCount = summary.albumCount,
+                artistCount = summary.artistCount,
+                downloadedCount = downloadedCount,
+                totalDurationMs = summary.totalDurationMs,
+                collageArtworks = summary.collageArtworks,
+                playEnabled = playEnabled,
+                onPlayAll = onPlayAll,
+                onShufflePlay = onShufflePlay,
+                onOpenDownloads = onOpenDownloads,
+                expandHeight = true,
+                modifier = Modifier
+                    .weight(0.45f)
+                    .fillMaxHeight(),
+            )
+            LocalCategoryGrid(
+                albumCount = summary.albumCount,
+                artistCount = summary.artistCount,
+                playlistCount = playlistCount,
+                bookmarkCount = bookmarkCount,
+                onOpenSecondary = onOpenSecondary,
+                expandRows = true,
+                modifier = Modifier
+                    .weight(0.55f)
+                    .fillMaxHeight(),
+            )
+        }
+    } else if (layout.tablet) {
         Row(
             modifier = modifier
                 .fillMaxWidth()
@@ -428,6 +464,12 @@ internal fun LocalOverviewHeroCard(
     modifier: Modifier = Modifier,
 ) {
     val isMaterial = LocalAppUiStyle.current == AppUiStyle.MATERIAL
+    val isTablet = LocalAuraLayout.current.tablet
+    val cardHPad = if (isTablet) 18.dp else 16.dp
+    val cardVPad = if (isTablet) 18.dp else 14.dp
+    val innerSpacing = if (isTablet) 10.dp else 8.dp
+    val buttonTopPad = if (isTablet) 14.dp else 10.dp
+    val buttonHeight = if (isTablet) 44.dp else 40.dp
     val baseStats = tr("local_overview_stats", "共 %d 首歌曲 · %d 张专辑 · %d 位歌手")
         .format(songCount, albumCount, artistCount)
     val durationLabel = remember(totalDurationMs) { formatLocalTotalDuration(totalDurationMs) }
@@ -452,10 +494,10 @@ internal fun LocalOverviewHeroCard(
             modifier = modifier
                 .clip(RoundedCornerShape(24.dp))
                 .background(scheme.primaryContainer)
-                .padding(18.dp),
+                .padding(horizontal = cardHPad, vertical = cardVPad),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(innerSpacing)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -500,7 +542,7 @@ internal fun LocalOverviewHeroCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 14.dp),
+                    .padding(top = buttonTopPad),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 HeroActionButton(
@@ -513,6 +555,7 @@ internal fun LocalOverviewHeroCard(
                     isMaterial = true,
                     interactionSource = playInteraction,
                     onClick = onPlayAll,
+                    height = buttonHeight,
                     modifier = Modifier.weight(1f),
                 )
                 HeroActionButton(
@@ -525,6 +568,7 @@ internal fun LocalOverviewHeroCard(
                     isMaterial = true,
                     interactionSource = shuffleInteraction,
                     onClick = onShufflePlay,
+                    height = buttonHeight,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -542,14 +586,14 @@ internal fun LocalOverviewHeroCard(
         SeamlessCard(
             modifier = modifier,
             cornerRadius = 22.5.dp,
-            insideMargin = PaddingValues(18.dp),
+            insideMargin = PaddingValues(horizontal = cardHPad, vertical = cardVPad),
             colors = CardDefaults.defaultColors(color = tintedSurface),
         ) {
             Column(
                 modifier = if (expandHeight) Modifier.fillMaxHeight() else Modifier,
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(innerSpacing)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -594,7 +638,7 @@ internal fun LocalOverviewHeroCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 14.dp),
+                        .padding(top = buttonTopPad),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     HeroActionButton(
@@ -607,6 +651,7 @@ internal fun LocalOverviewHeroCard(
                         isMaterial = false,
                         interactionSource = playInteraction,
                         onClick = onPlayAll,
+                        height = buttonHeight,
                         modifier = Modifier.weight(1f),
                     )
                     HeroActionButton(
@@ -619,6 +664,7 @@ internal fun LocalOverviewHeroCard(
                         isMaterial = false,
                         interactionSource = shuffleInteraction,
                         onClick = onShufflePlay,
+                        height = buttonHeight,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -638,11 +684,12 @@ private fun HeroActionButton(
     isMaterial: Boolean,
     interactionSource: MutableInteractionSource,
     onClick: () -> Unit,
+    height: androidx.compose.ui.unit.Dp = 44.dp,
     modifier: Modifier = Modifier,
 ) {
     Row(
         modifier = modifier
-            .height(44.dp)
+            .height(height)
             .alpha(if (enabled) 1f else 0.45f)
             .pressScaleInDraw(interactionSource)
             .clip(shape)

@@ -59,7 +59,9 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  *   底部压暗与边缘光，保持玻璃观感，绝不切回纯色表面；最后才把不透明播放器底色交给外层。
  */
 internal const val MORPH_LIVE_GLASS_END = 0.24f
+internal const val MORPH_LIVE_GLASS_PREWARM_END = 0.30f
 internal const val MORPH_LITE_GLASS_START = 0.17f
+internal const val MORPH_LITE_GLASS_FADE_END = 0.10f
 /** 无法运行实时 AGSL 时，轻量采样玻璃从展开第一帧就接管，避免出现纯色空档。 */
 internal const val MORPH_LITE_GLASS_FALLBACK_START = 0.002f
 
@@ -93,7 +95,7 @@ private fun Modifier.sampledGlassFallback(
     val coordinates = remember { mutableStateOf<LayoutCoordinates?>(null) }
     val path = remember { Path() }
     val rimWidth = with(density) { 1.1.dp.toPx() }
-    val alpha = material.alpha(if (style == NavigationStyle.SOFT_GLASS.preferenceValue) .36f else .44f).coerceIn(0f, 1f)
+    val alpha = material.alpha(if (style == NavigationStyle.SOFT_GLASS.preferenceValue) .46f else .58f).coerceIn(0f, 1f)
     val brush = remember(tint, alpha, dark) {
         Brush.verticalGradient(
             0f to tint.copy(alpha = (alpha + if (dark) .10f else .22f).coerceIn(0f, 1f)),
@@ -156,7 +158,7 @@ internal fun Modifier.miniPlayerMaterial(
             navigationMaterial = material,
             shadow = { Shadow.Default.copy(radius = 6.dp, alpha = .35f) },
             onDrawSurface = {
-                drawRect(container.copy(alpha = material.alpha(.33f)))
+                drawRect(container.copy(alpha = material.alpha(if (dark) .40f else .46f)))
             },
         )
     }
@@ -214,9 +216,9 @@ internal fun Modifier.miniPlayerMaterial(
     // Keep interpolating the backing color after the glass effects have faded out.
     val liquid = style == "liquid_glass"
     val harmony = style == "harmony_os_floating"
-    val tint = if (liquid) (if (dark) Color(0xFF121212) else Color(0xFFFAFAFA)).copy(alpha = .4f)
-        else if (dark) Color.Black.copy(alpha = if (harmony) .36f else .30f)
-        else Color(0xFFF5F5F5).copy(alpha = if (harmony) .48f else .42f)
+    val tint = if (liquid) (if (dark) Color(0xFF161618) else Color(0xFFFAFAFC)).copy(alpha = if (dark) .56f else .62f)
+        else if (dark) Color(0xFF141416).copy(alpha = if (harmony) .50f else .48f)
+        else Color(0xFFF6F6F8).copy(alpha = if (harmony) .60f else .58f)
     val base = morphColor(tint.copy(alpha = 1f))
     if (progress >= .999f && settledBaseColor != null) {
         return background(base, shape)
@@ -286,9 +288,9 @@ internal fun Modifier.morphLiteGlassSurface(
     // 把原来的 wash + sheen 两层全屏渐变在组合期合成一张四段渐变，每帧只画一次。
     val glassBrush = remember(tint, material.opacity, liquid, soft, harmony, dark) {
         val baseAlpha = when {
-            soft -> material.alpha(.36f)
-            liquid -> material.alpha(if (dark) .40f else .44f)
-            else -> material.alpha(if (dark) .54f else .58f)
+            soft -> material.alpha(.46f)
+            liquid -> material.alpha(if (dark) .56f else .62f)
+            else -> material.alpha(if (dark) .64f else .68f)
         }
         val washTop = tint.copy(alpha = (baseAlpha * 1.05f).coerceIn(0f, 1f))
         val washMid = tint.copy(alpha = baseAlpha)
@@ -330,20 +332,18 @@ internal fun Modifier.morphLiteGlassSurface(
     val coordinates = remember { mutableStateOf<LayoutCoordinates?>(null) }
     val path = remember { Path() }
     val rimWidth = with(density) { 1.1.dp.toPx() }
-    // 只在两段玻璃交叉淡出的短窗口内创建透明度离屏层；之后直接绘制，不再每帧合成整屏图层。
-    val crossfading by remember(progress, startProgress) {
-        derivedStateOf { progress.value < MORPH_LIVE_GLASS_END }
-    }
-    val fadeModifier = if (crossfading) {
-        Modifier.graphicsLayer {
-            val e = progress.value.coerceIn(0f, 1f)
-            val span = (MORPH_LIVE_GLASS_END - startProgress).coerceAtLeast(0.001f)
-            alpha = ((e - startProgress) / span).coerceIn(0f, 1f)
-        }
-    } else Modifier
+    // 始终保持 graphicsLayer 挂载，避免交叉窗口边界处重建 RenderNode 导致底栏闪烁。
     return this
         .onGloballyPositioned { coordinates.value = it }
-        .then(fadeModifier)
+        .graphicsLayer {
+            val e = progress.value.coerceIn(0f, 1f)
+            val span = (MORPH_LIVE_GLASS_END - startProgress).coerceAtLeast(0.001f)
+            alpha = if (e < MORPH_LIVE_GLASS_END) {
+                ((e - startProgress) / span).coerceIn(0f, 1f)
+            } else {
+                1f
+            }
+        }
         .drawBehind {
             val e = progress.value.coerceIn(0f, 1f)
             val outline = shapeProvider().createOutline(size, layoutDirection, this)

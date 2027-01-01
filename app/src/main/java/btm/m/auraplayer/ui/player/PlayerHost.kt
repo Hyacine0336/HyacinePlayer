@@ -237,7 +237,7 @@ private fun PlayerMorphGlassBackdropSource(
     val mochiAvailable = usesMochiGlass(followAppGlassMaterial = false)
     val liquidActive by remember(progress, style, mochiAvailable) {
         derivedStateOf {
-            progress.value < MORPH_LIVE_GLASS_END &&
+            progress.value < MORPH_LIVE_GLASS_PREWARM_END &&
                 style == NavigationStyle.LIQUID_GLASS.preferenceValue &&
                 mochiAvailable
         }
@@ -264,27 +264,28 @@ private fun PlayerMorphGlassSurface(
     modifier: Modifier = Modifier,
 ) {
     val e = progress.value.coerceIn(0f, 1f)
-    val fading by remember(progress) {
-        derivedStateOf { progress.value > MORPH_LITE_GLASS_START }
-    }
-    val fadeModifier = if (fading) {
-        Modifier.graphicsLayer {
-            val p = progress.value.coerceIn(0f, 1f)
-            alpha = (1f - ((p - MORPH_LITE_GLASS_START) / (MORPH_LIVE_GLASS_END - MORPH_LITE_GLASS_START))
-                .coerceIn(0f, 1f))
-        }
-    } else Modifier
+    // 始终保持 graphicsLayer 挂载，避免交叉窗口边界处撕掉/重建 miniPlayerMaterial 的 RenderNode 导致闪烁。
     Box(
-        modifier.then(fadeModifier).then(
-            Modifier.miniPlayerMaterial(
-                backdrop = backdrop.value,
-                style = style,
-                shape = shapeProvider(),
-                expansion = e,
-                settledBaseColor = settledBaseColor,
-                navigationBackdrop = navigationBackdrop,
+        modifier
+            .graphicsLayer {
+                val p = progress.value.coerceIn(0f, 1f)
+                alpha = if (p > MORPH_LITE_GLASS_START) {
+                    (1f - ((p - MORPH_LITE_GLASS_START) / (MORPH_LIVE_GLASS_END - MORPH_LITE_GLASS_START))
+                        .coerceIn(0f, 1f))
+                } else {
+                    1f
+                }
+            }
+            .then(
+                Modifier.miniPlayerMaterial(
+                    backdrop = backdrop.value,
+                    style = style,
+                    shape = shapeProvider(),
+                    expansion = e,
+                    settledBaseColor = settledBaseColor,
+                    navigationBackdrop = navigationBackdrop,
+                ),
             ),
-        ),
     )
 }
 
@@ -350,7 +351,11 @@ internal fun PlayerHost(model: AuraViewModel, backdrop: Backdrop, miniVisible: B
                         miniSurfaceVisible: Boolean = true,
                         railStartRect: Rect = Rect.Zero,
                         railMorph: Boolean = false,
-                        railInset: Dp = 0.dp) {
+                        railInset: Dp = 0.dp,
+                        standaloneBottomMini: Boolean = false,
+                        contentStartInset: Dp = 0.dp,
+                        miniMaxWidth: Dp = Dp.Unspecified,
+                        tabletDefaultLyrics: Boolean = false) {
     PlayerFrameRateCapEffect()
     val liveSong = model.current
     var retainedSong by remember { mutableStateOf(liveSong) }
@@ -424,7 +429,7 @@ internal fun PlayerHost(model: AuraViewModel, backdrop: Backdrop, miniVisible: B
     // 平板上同时挂着两层封面（沉浸层 + 共享层），一次长按会被两层手势各收一次，
     // 直接取反就会出现「按下去先开 Coverflow 又立刻关掉」的空转，所以加一道时间窗去重。
     var coverLongPressAt by remember { mutableLongStateOf(0L) }
-    val railMorphNow by rememberUpdatedState(railMorph)
+    val railMorphNow by rememberUpdatedState(railMorph || tabletDefaultLyrics)
     // 退出 Coverflow：平板横屏回到歌词页；手机/竖屏回到普通封面，不默认开歌词或队列。
     val exitCoverflow: () -> Unit = remember {
         {
@@ -471,13 +476,13 @@ internal fun PlayerHost(model: AuraViewModel, backdrop: Backdrop, miniVisible: B
     }
     // 平板/横屏：每次展开全屏播放器都从歌词页开始（用户手动收起后不会再被弹回来）。
     LaunchedEffect(open) {
-        if (railMorph && !open) {
+        if ((railMorph || tabletDefaultLyrics) && !open) {
             // 收回迷你播放器时清掉长按进入的 Coverflow 强制态，
             // 否则下次点开迷你播放器仍停在 Coverflow 舞台。
             coverflowForced = false
             lyricsOpen = false
             queueOpen = false
-        } else if (open && railMorph && !coverflowForced) {
+        } else if (open && (railMorph || tabletDefaultLyrics) && !coverflowForced) {
             lyricsOpen = true
             queueOpen = false
         }
@@ -520,13 +525,13 @@ internal fun PlayerHost(model: AuraViewModel, backdrop: Backdrop, miniVisible: B
     fun back() {
         // 平板：全屏就一直带着歌词/列表，返回直接收回成迷你播放器，
         // 不再落到「没歌词也没列表」那个裸控制层形态。
-        if (railMorph) { lyricsOpen = false; queueOpen = false; onOpenChange(false) }
+        if (railMorph || tabletDefaultLyrics) { lyricsOpen = false; queueOpen = false; onOpenChange(false) }
         else if (compactOpen) { lyricsOpen = false; queueOpen = false }
         else onOpenChange(false)
     }
     BackHandler(open && !model.settings.value.predictive && !lyricMenuOpen && !actionsBusy && !shareOpening) { back() }
     PredictiveBackHandler(enabled = open && model.settings.value.predictive && !lyricMenuOpen && !actionsBusy && !shareOpening && swipeDistance == 0f && !settlingSwipe) { events ->
-        val secondary = compactOpen && !railMorph
+        val secondary = compactOpen && !(railMorph || tabletDefaultLyrics)
         val target = if (secondary) lyricProgress else expansion
         val start = target.value
         gesturing = true
@@ -711,17 +716,32 @@ internal fun PlayerHost(model: AuraViewModel, backdrop: Backdrop, miniVisible: B
         val density = LocalDensity.current
         val densityScale = density.density
         val dockNow: () -> Float = { secondaryProgress().coerceIn(0f, 1f) }
+        val contentW = (screenWidth - contentStartInset).coerceAtLeast(1.dp)
+        val clampedMiniWidth = if (miniMaxWidth != Dp.Unspecified) {
+            minOf(contentW - metrics.outerInset * 2, miniMaxWidth)
+        } else {
+            screenWidth - metrics.outerInset * 2
+        }
+        val miniLeftCollapsed = if (miniMaxWidth != Dp.Unspecified) {
+            contentStartInset + (contentW - clampedMiniWidth) / 2
+        } else {
+            metrics.outerInset
+        }
         fun miniHeightAt(dock: Float) = lerp(metrics.miniHeight, metrics.barHeight, dock)
-        fun miniWidthAt(dock: Float) = lerp(screenWidth - metrics.outerInset * 2, metrics.bodyWidth(screenWidth), dock)
+        fun miniWidthAt(dock: Float) = if (miniMaxWidth != Dp.Unspecified) {
+            clampedMiniWidth
+        } else {
+            lerp(screenWidth - metrics.outerInset * 2, metrics.bodyWidth(screenWidth), dock)
+        }
         val railSource = railMorph && railStartRect.width > 0f && hostWindowRect.width > 0f
         val sourceLeft = if (railSource) with(density) { (railStartRect.left - hostWindowRect.left).toDp() } else 0.dp
         val sourceTop = if (railSource) with(density) { (railStartRect.top - hostWindowRect.top).toDp() } else 0.dp
         fun morphMiniWidthAt(dock: Float) = if (railSource) with(density) { railStartRect.width.toDp() } else miniWidthAt(dock)
         fun morphMiniHeightAt(dock: Float) = if (railSource) with(density) { railStartRect.height.toDp() } else miniHeightAt(dock)
-        val miniMetrics = remember(screenWidth, railSource, railStartRect, secondaryProgress) {
+        val miniMetrics = remember(screenWidth, contentStartInset, miniMaxWidth, railSource, railStartRect, secondaryProgress) {
             PlayerMiniMetrics(
-                rootWidth = screenWidth - metrics.outerInset * 2,
-                dockWidth = metrics.bodyWidth(screenWidth),
+                rootWidth = clampedMiniWidth,
+                dockWidth = if (miniMaxWidth != Dp.Unspecified) clampedMiniWidth else metrics.bodyWidth(screenWidth),
                 rootHeight = metrics.miniHeight,
                 dockHeight = metrics.barHeight,
                 fixedWidth = if (railSource) with(density) { railStartRect.width.toDp() } else null,
@@ -731,8 +751,16 @@ internal fun PlayerHost(model: AuraViewModel, backdrop: Backdrop, miniVisible: B
         }
         val settledOpen = open && !gesturing && !settlingSwipe && !playerSwipeGesturing && !backExiting &&
             !expansion.isRunning && miniDrag.axis != MiniPlayerDragAxis.EXPAND
-        val rootMiniY = screenHeight - nav - metrics.bottomSpacing - metrics.barHeight - metrics.miniGap - metrics.miniHeight
-        val dockMiniY = screenHeight - nav - metrics.bottomSpacing - metrics.barHeight
+        val rootMiniY = if (standaloneBottomMini) {
+            screenHeight - nav - metrics.bottomSpacing - metrics.miniHeight
+        } else {
+            screenHeight - nav - metrics.bottomSpacing - metrics.barHeight - metrics.miniGap - metrics.miniHeight
+        }
+        val dockMiniY = if (standaloneBottomMini) {
+            rootMiniY
+        } else {
+            screenHeight - nav - metrics.bottomSpacing - metrics.barHeight
+        }
         val navigationOffset = model.settings.value.navigationOffsetDp.dp
         fun miniYAt(dock: Float) = lerp(rootMiniY, dockMiniY, dock) - navigationOffset
         fun swipeRangeFor(dock: Float) = with(density) {
@@ -749,23 +777,21 @@ internal fun PlayerHost(model: AuraViewModel, backdrop: Backdrop, miniVisible: B
                 // 起点在左栏胶囊，终点铺满屏幕。左右/上下都要跟着 e 一起插值：
                 // 只插值宽高会让整块始终贴着胶囊左上角，长到全屏时再猛地归零，看起来就是“顿一下才全屏”。
                 railSource -> lerp(sourceLeft, 0.dp, e)
-                !railSource -> metrics.outerInset * (1f - e)
-                else -> 0.dp
+                miniMaxWidth != Dp.Unspecified -> lerp(miniLeftCollapsed, 0.dp, e)
+                else -> metrics.outerInset * (1f - e)
             }
             val top = when {
                 railSource -> lerp(sourceTop, 0.dp, e)
-                !railSource -> miniY * (1f - e)
-                else -> 0.dp
+                else -> lerp(miniY, 0.dp, e)
             }
             val width = when {
                 railSource -> lerp(morphMiniWidth, screenWidth, e)
-                !railSource -> lerp(miniWidth, screenWidth, e)
-                else -> screenWidth
+                miniMaxWidth != Dp.Unspecified -> lerp(clampedMiniWidth, screenWidth, e)
+                else -> lerp(miniWidth, screenWidth, e)
             }
             val height = when {
                 railSource -> lerp(morphMiniHeight, screenHeight, e)
-                !railSource -> lerp(miniHeight, screenHeight, e)
-                else -> screenHeight
+                else -> lerp(miniHeight, screenHeight, e)
             }
             return PlayerMorphSurfaceGeometry(width, height, left, top)
         }
@@ -860,18 +886,19 @@ internal fun PlayerHost(model: AuraViewModel, backdrop: Backdrop, miniVisible: B
                 val e = morphProgress.value
                 val railMorphing = railSource && e > .001f
                 val transparentPhase = !miniSurfaceVisible && !railMorphing && e < .34f
-                e < MORPH_LIVE_GLASS_END && !transparentPhase && !(shareActive && e > .995f)
+                e < MORPH_LIVE_GLASS_PREWARM_END && !transparentPhase && !(shareActive && e > .995f)
             }
         }
         val morphLiteGlassPhase by remember(
-            morphProgress, morphLiteGlassAvailable, morphLiteGlassStart, shareActive, miniSurfaceVisible, railSource,
+            morphProgress, morphLiteGlassAvailable, morphLiteGlassStart, morphGlassEnabled, shareActive, miniSurfaceVisible, railSource,
         ) {
             derivedStateOf {
                 if (!morphLiteGlassAvailable) return@derivedStateOf false
                 val e = morphProgress.value
                 val railMorphing = railSource && e > .001f
                 val transparentPhase = !miniSurfaceVisible && !railMorphing && e < .34f
-                e >= morphLiteGlassStart && e < MORPH_GLASS_MAX_PROGRESS &&
+                val liteMountStart = if (morphGlassEnabled) MORPH_LITE_GLASS_FADE_END else morphLiteGlassStart
+                e >= liteMountStart && e < MORPH_GLASS_MAX_PROGRESS &&
                     !transparentPhase && !(shareActive && e > .995f)
             }
         }

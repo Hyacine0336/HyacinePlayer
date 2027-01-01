@@ -56,7 +56,7 @@ public final class OnlineLyrics {
         String who() {
             switch (src) {
                 case KUWO:
-                    return "Kuwo";
+                    return "KuWo";
                 case KUGOU:
                     return "KuGou";
                 default:

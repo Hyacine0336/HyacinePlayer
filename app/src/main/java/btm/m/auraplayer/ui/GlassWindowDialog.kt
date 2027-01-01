@@ -282,7 +282,7 @@ fun WindowDialog(
                                         shape = { dialogShape },
                                         effects = {
                                             vibrancy()
-                                            blur(8.dp.toPx())
+                                            blur(14.dp.toPx())
                                             lens(16.dp.toPx(), 16.dp.toPx(), chromaticAberration = true)
                                         },
                                         highlight = {

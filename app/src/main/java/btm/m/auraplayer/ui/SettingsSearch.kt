@@ -224,7 +224,6 @@ internal fun buildSettingsSearchEntries(
     val widgetTitle = tr("desktop_widgets", "桌面小部件")
     val nowPlayingTitle = tr("now_playing_page", "正在播放界面")
     val lyricsTitle = tr("lyrics", "歌词")
-    val lyricLibraryTitle = tr("lyric_library", "歌词库")
     val audioTitle = tr("audio_settings", "音频")
     val cutoutRingTitle = tr("cutout_ring", "挖孔光环")
     val softwareUpdateTitle = tr("software_update", "软件更新")
@@ -686,35 +685,12 @@ internal fun buildSettingsSearchEntries(
                 title = lyricsTitle,
                 keywords = listOf(
                     playback,
-                    lyricLibraryTitle,
-                    tr("prefer_lyric_library", "优先使用歌词库内歌词"),
                     tr("player_prefer_embedded_lyrics", "优先显示音频内置歌词"),
                     tr("lyricon_lyrics_title", "Lyricon 系统歌词"),
                     tr("player_lyric_copy_mode", "歌词复制方式"),
-                    "lyrics", "lrc", "ttml", "歌词库", "歌词",
+                    "lyrics", "lrc", "ttml", "歌词",
                 ),
                 target = SettingsSearchTarget.Route("lyrics_settings"),
-            ),
-        )
-        add(
-            SettingsSearchEntry(
-                id = "prefer_lyric_library",
-                category = SettingsSearchCategory.PLAYBACK,
-                title = tr("prefer_lyric_library", "优先使用歌词库内歌词"),
-                summary = tr("prefer_lyric_library_summary", "开启后，歌词库匹配到歌曲时优先使用歌词库内的歌词，覆盖内置与网络歌词"),
-                path = listOf(lyricsTitle),
-                keywords = listOf(playback, lyricsTitle, lyricLibraryTitle, "lyrics", "library", "lrc", "ttml"),
-                target = SettingsSearchTarget.Route("lyrics_settings"),
-            ),
-        )
-        add(
-            SettingsSearchEntry(
-                id = "lyric_library",
-                category = SettingsSearchCategory.PLAYBACK,
-                title = lyricLibraryTitle,
-                path = listOf(lyricsTitle),
-                keywords = listOf(playback, lyricsTitle, "lrc", "ttml", "zip", "导入", "导出", "本地歌词", "歌词库"),
-                target = SettingsSearchTarget.Route("lyric_library"),
             ),
         )
         add(

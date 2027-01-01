@@ -79,9 +79,15 @@ internal fun NavigationMaterialPage(model: AuraViewModel, padding: PaddingValues
         androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        val raw = runCatching {
-            importContext.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-        }.getOrDefault("")
+        val readResult = runCatching {
+            importContext.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                ?: error("无法读取所选文件")
+        }
+        val raw = readResult.getOrElse { err ->
+            pendingImport = null
+            importError = err.message ?: "读取文件失败"
+            return@rememberLauncherForActivityResult
+        }
         importText = raw
         when (val res = HyperLightPresetImporter.parse(raw, presetDefaults)) {
             is HyperLightImportResult.Success -> {
@@ -147,6 +153,15 @@ internal fun NavigationMaterialPage(model: AuraViewModel, padding: PaddingValues
                     Text(tr("nav_material_most_opaque", "最不透明"), color = MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = 12.sp)
                 }
                 Preference(
+                    title = tr("hyperlight_import_title", "导入 HyperLight 参数"),
+                    summary = tr("hyperlight_import_summary", "粘贴 JSON 或选择导出的参数文件，自动映射为当前玻璃效果"),
+                    onClick = {
+                        importError = ""
+                        pendingImport = null
+                        showImportDialog = true
+                    },
+                )
+                Preference(
                     title = tr("nav_material_advanced_default", "高级参数模式"),
                     onClick = { advancedExpanded = !advancedExpanded },
                 )
@@ -191,15 +206,6 @@ internal fun NavigationMaterialPage(model: AuraViewModel, padding: PaddingValues
                             { store.update(style) { value -> value.copy(innerGlowRange = it) } }, store::save)
                         MaterialPercent(tr("nav_material_follow_light", "跟手光"), material.followLight, 200, presetDefaults.followLight,
                             { store.update(style) { value -> value.copy(followLight = it) } }, store::save)
-                        Preference(
-                            title = tr("hyperlight_import_title", "导入 HyperLight 参数"),
-                            summary = tr("hyperlight_import_summary", "粘贴 JSON 或选择导出的参数文件，自动映射为当前玻璃效果"),
-                            onClick = {
-                                importError = ""
-                                pendingImport = null
-                                showImportDialog = true
-                            },
-                        )
                     }
                     Preference(tr("nav_material_reset", "恢复当前预设默认值")) { confirmReset = true }
                 }
@@ -239,8 +245,22 @@ internal fun NavigationMaterialPage(model: AuraViewModel, padding: PaddingValues
                 value = importText,
                 onValueChange = {
                     importText = it
-                    importError = ""
-                    pendingImport = null
+                    val trimmed = it.removePrefix("\uFEFF").trim()
+                    if (trimmed.startsWith("{")) {
+                        when (val res = HyperLightPresetImporter.parse(it, presetDefaults)) {
+                            is HyperLightImportResult.Success -> {
+                                pendingImport = res.summary
+                                importError = ""
+                            }
+                            is HyperLightImportResult.Failure -> {
+                                pendingImport = null
+                                importError = res.reason
+                            }
+                        }
+                    } else {
+                        importError = ""
+                        pendingImport = null
+                    }
                 },
                 label = tr("hyperlight_import_paste_label", "粘贴 HyperLight 导出的 JSON"),
                 singleLine = false,
@@ -286,13 +306,25 @@ internal fun NavigationMaterialPage(model: AuraViewModel, padding: PaddingValues
                 }
                 GlassDialogButton(
                     {
-                        val summary = pendingImport ?: return@GlassDialogButton
-                        store.update(NavigationStyle.HYPER_OS) { summary.material }
+                        val summary = pendingImport ?: when (val res = HyperLightPresetImporter.parse(importText, presetDefaults)) {
+                            is HyperLightImportResult.Success -> res.summary
+                            is HyperLightImportResult.Failure -> {
+                                importError = res.reason
+                                return@GlassDialogButton
+                            }
+                        }
+                        store.update(style) { summary.material }
                         store.save()
+                        val name = summary.presetName.ifBlank { tr("hyperlight_import_unnamed", "未命名参数") }
+                        android.widget.Toast.makeText(
+                            importContext,
+                            "已应用「$name」（匹配 ${summary.matchedKeyCount} 项）",
+                            android.widget.Toast.LENGTH_SHORT,
+                        ).show()
                         showImportDialog = false
                     },
                     Modifier.weight(1f),
-                    enabled = pendingImport != null,
+                    enabled = pendingImport != null || importText.isNotBlank(),
                 ) { Text(tr("apply", "应用参数")) }
             }
         }

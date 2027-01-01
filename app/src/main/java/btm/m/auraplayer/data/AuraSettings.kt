@@ -42,7 +42,7 @@ enum class MyShortcutAction(val key: String) {
         fun fromKey(raw: String?): MyShortcutAction? = entries.firstOrNull { it.key == raw }
 
         fun normalize(items: List<MyShortcutAction>): List<MyShortcutAction> {
-            val cleaned = items.distinct().take(MAX_COUNT)
+            val cleaned = items.filter { it != DOWNLOADS }.distinct().take(MAX_COUNT)
             return if (cleaned.isEmpty()) DEFAULT_ORDER else cleaned
         }
 

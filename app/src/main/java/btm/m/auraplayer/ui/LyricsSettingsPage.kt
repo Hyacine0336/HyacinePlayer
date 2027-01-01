@@ -23,7 +23,6 @@ fun LyricsSettingsPage(
     val context = LocalContext.current
     val app = context.applicationContext as AuraApplication
     val store = app.nowPlaying
-    val libraryEntries by app.lyricLibrary.entriesState.collectAsState()
     val state by store.state.collectAsState()
     val superLyricStatus by app.superLyricController.status.collectAsState()
     val lyriconConnection by app.lyriconProviderController.connection.collectAsState()
@@ -36,7 +35,7 @@ fun LyricsSettingsPage(
     val listState = rememberLazyListState()
     HandleSettingsHighlightScroll(listState) { targetId ->
         when (targetId) {
-            "prefer_lyric_library", "lyric_library", "prefer_embedded_lyrics" -> 0
+            "prefer_embedded_lyrics" -> 0
             "lyric_copy_mode" -> 1
             "super_lyric", "lyricon_lyrics" -> 2
             else -> null
@@ -50,30 +49,7 @@ fun LyricsSettingsPage(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item(key = "lyrics_source_library") {
-            Group(tr("lyrics_group_source_library", "来源与歌词库")) {
-                SettingsHighlightItem("prefer_lyric_library") {
-                    SwitchPreference(
-                        title = tr("prefer_lyric_library", "优先使用歌词库内歌词"),
-                        summary = tr(
-                            "prefer_lyric_library_summary",
-                            "开启后，歌词库匹配到歌曲时优先使用歌词库内的歌词，覆盖内置与网络歌词",
-                        ),
-                        checked = state.preferLyricLibrary,
-                    ) { enabled ->
-                        store.update { it.copy(preferLyricLibrary = enabled) }
-                        app.lyricsRepository.clear()
-                    }
-                }
-                SettingsHighlightItem("lyric_library") {
-                    Preference(
-                        title = tr("lyric_library", "歌词库"),
-                        summary = if (libraryEntries.isNotEmpty()) {
-                            tr("lyric_library_count_summary", "已管理 %d 首本地歌词").format(libraryEntries.size)
-                        } else {
-                            tr("lyric_library_empty_summary", "导入与管理本地 LRC / TTML 歌词文件，支持批量导出")
-                        },
-                    ) { open("lyric_library") }
-                }
+            Group(tr("lyrics_group_source", "来源")) {
                 SettingsHighlightItem("prefer_embedded_lyrics") {
                     SwitchPreference(
                         title = tr("player_prefer_embedded_lyrics", "优先显示音频内置歌词"),

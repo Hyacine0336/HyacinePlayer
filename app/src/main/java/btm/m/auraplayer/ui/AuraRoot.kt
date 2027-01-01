@@ -1037,7 +1037,7 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                             },
                         ) { padding, _ ->
                             val chromeSpace = when {
-                                railChrome -> 0
+                                railChrome -> if (model.current != null) 88 else 24
                                 model.current != null -> 184
                                 else -> 112
                             }
@@ -1246,9 +1246,13 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                         restoreLyricsRequest = restoreLyricsRequest,
                         onExpansionProgress = { playerExpansion = it },
                         open = playerOpen, onOpenChange = { playerOpen = it }, openPage = openFromPlayer,
-                        miniSurfaceVisible = !railChrome,
+                        miniSurfaceVisible = true,
                         railStartRect = railMiniRect,
-                        railMorph = railChrome,
+                        railMorph = false,
+                        tabletDefaultLyrics = railChrome,
+                        standaloneBottomMini = railChrome,
+                        contentStartInset = if (railChrome) railWidth else 0.dp,
+                        miniMaxWidth = if (railLayout.tablet) 540.dp else Dp.Unspecified,
                         // 播放器全屏铺满，不给左侧导航留位；导航在展开过程中淡出。
                         railInset = 0.dp)
                 }
@@ -1682,14 +1686,12 @@ private fun DetailPage(route: String, model: AuraViewModel, back: () -> Unit, op
         "kugou_recommended" -> tr("recommended_playlists", "推荐歌单")
         "kugou_purchased" -> tr("purchased_music", "已购")
         "kugou_login" -> tr("kugou_music", "酷狗概念版")
-        "downloads" -> tr("downloaded_music", "已下载的音乐")
         "audio_settings" -> tr("audio_settings", "音频")
         "blocked_songs" -> tr("blocked_songs", "已屏蔽的歌曲")
         "artist_album_settings" -> tr("artist_and_album", "艺术家与专辑")
         "song_credits" -> tr("production_team", "制作团队")
         "now_playing_settings" -> tr("now_playing_page", "正在播放界面")
         "lyrics_settings" -> tr("lyrics", "歌词")
-        "lyric_library" -> tr("lyric_library", "歌词库")
         "spatial_cover_downloads" -> tr("spatial_model_downloads", "模型下载")
         "spatial_cover_cache" -> tr("spatial_cover_cache_title", "空间封面数据缓存")
         "cutout_ring" -> tr("cutout_ring", "挖孔光环")
@@ -1724,10 +1726,6 @@ private fun DetailPage(route: String, model: AuraViewModel, back: () -> Unit, op
         LyricBookmarksPage(model = model, back = back, open = open)
         return
     }
-    if (page == "lyric_library") {
-        LyricLibraryPage(model = model, back = back)
-        return
-    }
     if (page == "spatial_cover_preview") {
         val key = route.substringAfter(':')
         SpatialCoverPreviewPage(key, back)
@@ -1740,8 +1738,9 @@ private fun DetailPage(route: String, model: AuraViewModel, back: () -> Unit, op
     val playlistSortRevision = model.playlistSort.revision
     val playlistCloud = destination?.cloud
     val playlistSortOrder = if (playlistPage && effectiveCollection != null) {
-        remember(effectiveCollection.key, playlistSortRevision) {
-            model.playlistSortOrder(effectiveCollection.key)
+        remember(effectiveCollection.key, playlistSortRevision, playlistCloud != null) {
+            val saved = model.playlistSortOrder(effectiveCollection.key)
+            if (playlistCloud != null) SongSort.normalizeForCloud(saved) else saved
         }
     } else SongSort.DEFAULT
     val localPlaylist = if (playlistPage && effectiveCollection != null) {
@@ -1777,7 +1776,11 @@ private fun DetailPage(route: String, model: AuraViewModel, back: () -> Unit, op
             }
         }
     }
-    var playlistReverseOrder by remember(effectiveCollection?.key) { mutableStateOf(false) }
+    val playlistReverseOrder = if (playlistPage && effectiveCollection != null) {
+        remember(effectiveCollection.key, playlistSortRevision) {
+            model.playlistReverseOrder(effectiveCollection.key)
+        }
+    } else false
     val playlistSortedTracks = remember(playlistRawTracks, playlistSortOrder, playlistReverseOrder) {
         val sorted = playlistSortOrder.applyToPlaylist(playlistRawTracks)
         if (playlistReverseOrder) sorted.reversed() else sorted
@@ -1884,7 +1887,9 @@ private fun DetailPage(route: String, model: AuraViewModel, back: () -> Unit, op
                     tracks = playlistDisplayedTracks,
                     sortOrder = playlistSortOrder,
                     reverseOrder = playlistReverseOrder,
-                    onToggleReverse = { playlistReverseOrder = !playlistReverseOrder },
+                    onToggleReverse = {
+                        model.setPlaylistReverseOrder(effectiveCollection.key, !playlistReverseOrder)
+                    },
                     onAddSongs = { playlistAddSongs = true },
                     onEnterMultiSelect = {
                         playlistSelectionMode = true
@@ -2166,7 +2171,7 @@ private fun DetailPage(route: String, model: AuraViewModel, back: () -> Unit, op
                 KugouRecommendedPage(model, contentPadding)
             }
             "kugou_purchased" -> CloudPurchasedPage(model, contentPadding, kugouPurchasedTab, isKugou = true)
-            "downloads" -> DownloadedMusicPage(model, contentPadding)
+            "downloads" -> Unit
             "audio_settings" -> AudioPreferencesPage(model, contentPadding, open)
             "blocked_songs" -> BlockedSongsPage(model, contentPadding)
             "artist_album_settings" -> ArtistAlbumSettingsPage(contentPadding)

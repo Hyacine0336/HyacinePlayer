@@ -134,9 +134,9 @@ internal fun Modifier.hyperGlassProgressiveBlur(
 @Composable
 internal fun GlassMaterial.translucentHyperGlass(navigationMaterial: NavigationMaterial? = null): GlassMaterial =
     remember(this, navigationMaterial?.blur, navigationMaterial?.opacity) {
-        fun Color.translucent() = copy(alpha = navigationMaterial?.alpha(alpha * .5f) ?: alpha * .5f)
+        fun Color.translucent() = copy(alpha = navigationMaterial?.alpha(alpha * .82f) ?: (alpha * .82f))
         copy(
-            blurRadius = blurRadius * (.5f * (navigationMaterial?.blur ?: 100) / 100f),
+            blurRadius = blurRadius * (.88f * (navigationMaterial?.blur ?: 100) / 100f),
             first = first.copy(color = first.color.translucent()),
             second = second?.let { it.copy(color = it.color.translucent()) },
             third = third?.let { it.copy(color = it.color.translucent()) },
@@ -213,12 +213,17 @@ internal fun Modifier.miuixHyperGlassSurface(
     if (!LocalAdvancedMaterialEnabled.current || backdrop == null || !isRuntimeShaderSupported()) {
         return background(fill.copy(alpha = alpha), shape)
     }
-    return glassPanel(
+    val base = if (shadow != null) {
+        materialSurfaceShadow(shape, Shadow.Default.copy(radius = 8.dp, alpha = .20f)).clip(shape)
+    } else {
+        clip(shape)
+    }
+    return base.glassPanel(
         backdrop = backdrop,
         shape = glassShape,
         material = material.translucentHyperGlass(navigationMaterial),
         stroke = stroke,
-        shadow = shadow,
+        shadow = null,
         alpha = alpha,
         shading = false,
         fallback = Modifier.background(fill.copy(alpha = 1f), shape),
@@ -258,15 +263,14 @@ internal fun Modifier.drawAppGlassBackdrop(
             .drawBehind { onDrawSurface?.invoke(this) }
     }
     if (!usesHyperGlass()) {
-        val hoistShadow = layerBlock == null && shadow != null
-        val resolvedShadow = if (hoistShadow) shadow.invoke() else null
+        val resolvedShadow = shadow?.invoke()
         return (if (resolvedShadow != null) materialSurfaceShadow(shape(), resolvedShadow) else this)
             .drawLiquidGlassBackdrop(
                 backdrop = backdrop,
                 shape = shape,
                 effects = effects,
                 highlight = highlight,
-                shadow = if (hoistShadow) null else shadow,
+                shadow = null,
                 innerShadow = innerShadow,
                 layerBlock = layerBlock,
                 onDrawSurface = onDrawSurface,
@@ -276,6 +280,7 @@ internal fun Modifier.drawAppGlassBackdrop(
     return this
         .then(if (layerBlock != null) Modifier.graphicsLayer(layerBlock) else Modifier)
         .hyperGlassSurface(backdrop, outline, shadow = if (shadow == null) null else GlassShadows.Regular)
+        .then(if (onDrawSurface != null) Modifier.drawBehind { onDrawSurface() } else Modifier)
 }
 
 /** Small controls retain their readability tint above the MIUIX surface. */
@@ -312,7 +317,7 @@ internal fun Modifier.drawAppGlassPlainBackdrop(
     }
     if (!usesHyperGlass()) {
         // Mochi removed; fall through to standard backdrop.
-        return drawPlainBackdrop(backdrop = backdrop, shape = shape, effects = effects, onDrawSurface = onDrawSurface)
+        return clip(shape()).drawPlainBackdrop(backdrop = backdrop, shape = shape, effects = effects, onDrawSurface = onDrawSurface)
     }
     val outline = shape()
     return hyperGlassSurface(backdrop, outline, stroke = null, shadow = null)
@@ -339,14 +344,16 @@ internal fun AuraCapsuleGlassFloatingToolbar(
     }
     if (usesHyperGlass() && !usesSolidGlass()) {
         GlassFloatingToolbar(
-            modifier = modifier,
+            modifier = modifier
+                .materialSurfaceShadow(CircleShape, Shadow.Default.copy(radius = 8.dp, alpha = .18f))
+                .clip(CircleShape),
             backdrop = rememberMiuixBackdropFromKyant(backdrop),
             cornerRadius = GlassFloatingToolbarDefaults.CornerRadius,
             shape = capsuleShape,
             outSidePadding = outSidePadding,
             material = GlassFloatingToolbarDefaults.material().translucentHyperGlass(),
             stroke = GlassFloatingToolbarDefaults.stroke(),
-            shadow = GlassShadows.Regular,
+            shadow = null,
             fill = GlassFloatingToolbarDefaults.fill(),
             content = content,
         )

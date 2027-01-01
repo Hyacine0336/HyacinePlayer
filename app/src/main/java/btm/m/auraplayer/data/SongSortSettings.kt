@@ -16,11 +16,23 @@ class PlaylistSortSettings(context: Context) {
     fun orderFor(collectionKey: String): SongSort =
         SongSort.fromKey(prefs.getString(collectionKey, SongSort.DEFAULT.key).orEmpty())
 
+    fun reverseFor(collectionKey: String): Boolean =
+        prefs.getBoolean("rev:$collectionKey", false)
+
     fun update(collectionKey: String, value: SongSort) {
         if (value == SongSort.DEFAULT) {
             prefs.edit().remove(collectionKey).apply()
         } else {
             prefs.edit().putString(collectionKey, value.key).apply()
+        }
+        revision++
+    }
+
+    fun updateReverse(collectionKey: String, value: Boolean) {
+        if (!value) {
+            prefs.edit().remove("rev:$collectionKey").apply()
+        } else {
+            prefs.edit().putBoolean("rev:$collectionKey", true).apply()
         }
         revision++
     }

@@ -3,6 +3,7 @@ package btm.m.auraplayer.lyrics
 /** 歌词匹配来源：默认自动；手动选定后优先该来源，失败时回退自动匹配。 */
 enum class LyricsMatchSource(val preferenceValue: String) {
     AUTO("auto"),
+    LOCAL("local"),
     KUGOU("kugou"),
     KUWO("kuwo"),
     LRCLIB("lrclib");

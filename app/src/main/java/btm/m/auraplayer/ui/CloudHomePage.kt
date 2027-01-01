@@ -134,7 +134,7 @@ private fun CloudHomeHeader(
 /** 酷狗推荐歌单列表页（首页 / 我的 → 推荐歌单）。 */
 @Composable
 internal fun KugouRecommendedPage(model: AuraViewModel, padding: PaddingValues) {
-    WheelLazyColumn(pageContentModifier(), contentPadding = padding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    WheelLazyColumn(pageContentModifier(), contentPadding = padding, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         items(model.kugouRecommended, key = { "kugou-rec-${it.id}" }) { item ->
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
@@ -526,11 +526,12 @@ internal fun KugouHomePage(
     val styleConfig = bannerConfig.styleConfig(bannerConfig.style)
     val immersiveBanner = (bannerConfig.style == LocalBannerStyle.IMMERSIVE ||
         bannerConfig.style == LocalBannerStyle.IMMERSIVE_GLASS) && immersiveTopPadding > 0.dp
-    val isTablet = LocalAuraLayout.current.tablet
-    val standardCardWidth = if (isTablet) 144.dp else 132.dp
-    val featuredCardWidth = if (isTablet) 196.dp else 178.dp
+    val layout = LocalAuraLayout.current
+    val isTablet = layout.tablet
+    val standardCardWidth = if (isTablet) (if (layout.landscape) 168.dp else 160.dp) else 144.dp
+    val featuredCardWidth = if (isTablet) (if (layout.landscape) 216.dp else 204.dp) else 186.dp
     val unifiedRowSpacing = 12.dp
-    val pageMargin = LocalAuraLayout.current.pageMargin
+    val pageMargin = layout.pageMargin
     val railBleed = LocalRailContentInset.current
     // 列表容器不再整体左避让（否则横滑行会被裁在 Rail 右缘），
     // 改由每一项自己的左侧内距承担，横滑行才有机会伸到 Rail 底下。
@@ -605,7 +606,7 @@ internal fun KugouHomePage(
         },
         state = listState,
         contentPadding = pagePadding,
-        verticalArrangement = Arrangement.spacedBy(18.dp),
+        verticalArrangement = Arrangement.spacedBy(if (isTablet) 18.dp else 14.dp),
         overscrollEffect = immersivePull?.overscrollEffect ?: rememberOverscrollEffect(),
     ) {
         item("kugou_home_welcome") {
@@ -1327,7 +1328,9 @@ private fun ShufflePickSection(
         }
         LazyRow(contentPadding = rowContentPadding, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             itemsIndexed(songs, key = { _, song -> "shuffle-pick-${song.key}" }) { index, song ->
-                ShufflePickCard(song, Modifier.width(if (LocalAuraLayout.current.tablet) 144.dp else 132.dp)) { model.playFromListTap(songs, index) }
+                val layout = LocalAuraLayout.current
+                val cardWidth = if (layout.tablet) (if (layout.landscape) 168.dp else 160.dp) else 144.dp
+                ShufflePickCard(song, Modifier.width(cardWidth)) { model.playFromListTap(songs, index) }
             }
         }
     }

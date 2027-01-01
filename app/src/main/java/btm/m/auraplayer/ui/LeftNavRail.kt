@@ -167,9 +167,9 @@ internal fun computeRailFitPlan(
     val toolGroup = RAIL_NAV_THICKNESS * toolN + RAIL_TOOL_GAP * (toolN - 1)
     val strip = RAIL_TAB_SLOT * tabN
     val fixed = RAIL_NAV_THICKNESS + strip + toolGroup
-    val gaps = RAIL_GAP * 4
+    val gaps = RAIL_GAP * 3
 
-    fun single(scale: Float, mini: Dp, mode: RailFitMode = RailFitMode.SINGLE) = RailFitPlan(
+    fun single(scale: Float, mode: RailFitMode = RailFitMode.SINGLE) = RailFitPlan(
         mode = mode,
         scale = scale,
         navThickness = RAIL_NAV_THICKNESS * scale,
@@ -177,47 +177,20 @@ internal fun computeRailFitPlan(
         tabSlot = RAIL_TAB_SLOT * scale,
         gap = RAIL_GAP * scale,
         toolGap = RAIL_TOOL_GAP * scale,
-        miniLength = mini,
-        totalWidth = RAIL_HORIZONTAL_PADDING * 2 + maxOf(RAIL_MINI_THICKNESS, RAIL_NAV_THICKNESS) * scale,
+        miniLength = 0.dp,
+        totalWidth = RAIL_HORIZONTAL_PADDING * 2 + RAIL_NAV_THICKNESS * scale,
     )
 
-    // 1) 高度充裕：迷你胶囊吃掉固定件和 4 段等距间距之外的全部高度（原有行为不变）。
-    // 2) 高度略紧：先压迷你胶囊，其余尺寸与间距保持原样。
-    val slack = available - fixed - gaps
-    if (slack >= RAIL_MINI_MIN) {
-        return single(1f, slack.coerceAtMost(RAIL_MINI_MAX))
+    // 单列高度充裕直接按 1f 排布；紧张时等比缩小；极端高度退回可滚动兜底。
+    val singleBase = fixed + gaps
+    if (available >= singleBase) {
+        return single(1f)
     }
-    if (slack >= RAIL_MINI_TIGHT) {
-        return single(1f, slack)
-    }
-
-    // 3) 还不够：整列等比缩小，所有尺寸与间距乘同一个系数，间距仍然平均。
-    val singleBase = fixed + gaps + RAIL_MINI_TIGHT
-    val singleScale = available.value / singleBase.value
+    val singleScale = (available.value / singleBase.value).coerceAtMost(1f)
     if (singleScale >= RAIL_MIN_SINGLE_SCALE) {
-        return single(singleScale, RAIL_MINI_TIGHT * singleScale)
+        return single(singleScale)
     }
-
-    // 4) 双栏：左列是导航（搜索、页签条、工具），第二列放整条迷你播放器，各自占满高度。
-    val twoColumnBase = fixed + RAIL_GAP * 3
-    val twoScale = (available.value / twoColumnBase.value).coerceAtMost(1f)
-    if (twoScale >= RAIL_MIN_TWO_COLUMN_SCALE) {
-        val navWidth = RAIL_NAV_THICKNESS * twoScale
-        return RailFitPlan(
-            mode = RailFitMode.TWO_COLUMN,
-            scale = twoScale,
-            navThickness = navWidth,
-            miniThickness = RAIL_MINI_THICKNESS,
-            tabSlot = RAIL_TAB_SLOT * twoScale,
-            gap = RAIL_GAP * twoScale,
-            toolGap = RAIL_TOOL_GAP * twoScale,
-            miniLength = available.coerceIn(RAIL_MINI_TIGHT, RAIL_MINI_MAX),
-            totalWidth = RAIL_HORIZONTAL_PADDING * 2 + navWidth + RAIL_TWO_COLUMN_GAP + RAIL_MINI_THICKNESS,
-        )
-    }
-
-    // 5) 极端高度（分屏 / 超矮横屏）：按最小可读比例排布，并保留纵向滚动兜底。
-    return single(RAIL_MIN_TWO_COLUMN_SCALE, RAIL_MINI_TIGHT * RAIL_MIN_TWO_COLUMN_SCALE, RailFitMode.SCROLL)
+    return single(RAIL_MIN_SINGLE_SCALE, RailFitMode.SCROLL)
 }
 
 @Composable
@@ -240,27 +213,6 @@ internal fun LeftNavRail(
     onOpenSettings: () -> Unit,
     fit: RailFitPlan,
 ) {
-    val mini: @Composable (Modifier) -> Unit = { modifier ->
-        RailMiniCapsule(
-            model = model,
-            song = song,
-            navigationStyle = navigationStyle,
-            backdrop = backdrop,
-            navigationBackdrop = navigationBackdrop,
-            thickness = fit.miniThickness,
-            length = fit.miniLength,
-            scale = if (fit.mode == RailFitMode.TWO_COLUMN) 1f else fit.scale,
-            onOpenPlayer = onOpenPlayer,
-            anchor = onMiniAnchor,
-            modifier = modifier.graphicsLayer {
-                val expansion = playerExpansion().coerceIn(0f, 1f)
-                alpha = 1f - expansion * 0.94f
-                val s = 1f - expansion * 0.08f
-                scaleX = s
-                scaleY = s
-            },
-        )
-    }
     val searchOrb: @Composable () -> Unit = {
         RailSearchOrb(
             backdrop = backdrop,
@@ -323,201 +275,18 @@ internal fun LeftNavRail(
             .statusBarsPadding()
             .padding(horizontal = RAIL_HORIZONTAL_PADDING, vertical = RAIL_VERTICAL_PADDING),
     ) {
-        if (fit.mode == RailFitMode.TWO_COLUMN) {
-            Row(
-                Modifier.fillMaxSize(),
-                horizontalArrangement = Arrangement.spacedBy(RAIL_TWO_COLUMN_GAP),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(
-                    Modifier.width(fit.navThickness).fillMaxHeight(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(fit.gap),
-                ) {
-                    searchOrb()
-                    tabStrip()
-                    Spacer(Modifier.weight(1f))
-                    toolsGroup()
-                }
-                mini(Modifier)
-            }
-        } else {
-            val scrollable = fit.mode == RailFitMode.SCROLL
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(fit.gap),
-            ) {
-                mini(Modifier)
-                searchOrb()
-                tabStrip()
-                if (!scrollable) Spacer(Modifier.weight(1f)) else Spacer(Modifier.height(fit.toolGap))
-                toolsGroup()
-            }
-        }
-    }
-}
-
-/**
- * 迷你播放器：竖向长胶囊。封面在上、竖排歌词在中、播放/下一首在下；
- * 外壳沿用手机迷你条那套玻璃（导航栏背景采样），所以观感和底栏一致。
- */
-@Composable
-private fun RailMiniCapsule(
-    model: AuraViewModel,
-    song: Song?,
-    navigationStyle: String,
-    backdrop: Backdrop,
-    navigationBackdrop: MiuixBackdrop?,
-    thickness: Dp,
-    length: Dp,
-    scale: Float,
-    onOpenPlayer: () -> Unit,
-    anchor: (Rect) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val scheme = MiuixTheme.colorScheme
-    val isMaterial = LocalAppUiStyle.current == AppUiStyle.MATERIAL || navigationStyle == "material"
-    val m3Scheme = if (isMaterial) rememberActiveExpressiveScheme() else null
-    val shape = RoundedCornerShape(thickness / 2)
-    val coverSize = (thickness - 18.dp * scale).coerceAtLeast(16.dp * scale)
-    val interactionSource = remember { MutableInteractionSource() }
-
-    Box(
-        modifier
-            .width(thickness)
-            .height(length)
-            .then(Modifier.onGloballyPositioned { anchor(it.boundsInWindow()) })
-            .pressScaleInDraw(interactionSource)
-            .clip(shape)
-            .then(
-                if (m3Scheme != null) {
-                    Modifier
-                        .background(m3Scheme.surfaceContainerHigh, shape)
-                        .border(BorderStroke(1.dp, m3Scheme.outlineVariant.copy(alpha = 0.45f)), shape)
-                } else {
-                    Modifier.miniPlayerMaterial(
-                        backdrop = backdrop,
-                        style = navigationStyle,
-                        shape = shape,
-                        expansion = 0f,
-                        navigationBackdrop = navigationBackdrop,
-                    )
-                },
-            )
-            .clickable(
-                interactionSource = interactionSource,
-                indication = androidx.compose.foundation.LocalIndication.current,
-                onClick = onOpenPlayer,
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
+        val scrollable = fit.mode == RailFitMode.SCROLL
         Column(
             Modifier
                 .fillMaxSize()
-                .padding(horizontal = 7.dp * scale, vertical = 9.dp * scale),
+                .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier),
             horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(fit.gap),
         ) {
-            if (song != null) {
-                Cover(song.artwork, Modifier.size(coverSize), 13.dp * scale)
-            } else {
-                Box(
-                    Modifier
-                        .size(coverSize)
-                        .clip(RoundedCornerShape(13.dp * scale))
-                        .background(scheme.onSurfaceVariantSummary.copy(alpha = 0.12f)),
-                )
-            }
-            Spacer(Modifier.height(8.dp * scale))
-            RailVerticalLyric(model, Modifier.weight(1f).fillMaxWidth(), scale)
-            Spacer(Modifier.height(2.dp * scale))
-            // 胶囊只有 60dp 宽，两颗按钮竖着放才有够大的点击区。
-            PlayerButton(
-                if (model.playbackRequested) R.drawable.ic_player_pause else R.drawable.ic_player_play,
-                tr("play", "播放"),
-                scheme.onSurface, 19.dp * scale, 28.dp * scale, model::togglePlayback,
-            )
-            PlayerButton(
-                R.drawable.ic_player_next,
-                tr("next_track", "下一首"),
-                scheme.onSurface, 17.dp * scale, 26.dp * scale, model::next,
-            )
-        }
-    }
-}
-
-/**
- * 竖排歌词：一句一列，一个字一格沿 Rail 方向从上往下排。
- * 换句时新的一列从下方滑入、旧的一列向上滑出（不做滚动字幕）。
- */
-@Composable
-private fun RailVerticalLyric(model: AuraViewModel, modifier: Modifier, scale: Float = 1f) {
-    val scheme = MiuixTheme.colorScheme
-    val lines = model.lyrics
-    if (lines.isEmpty()) {
-        val only = model.currentLyricLine
-        if (only.isNotBlank()) {
-            RailVerticalLine(only, scheme.onSurface, modifier, scale)
-        }
-        return
-    }
-
-    val current by remember(lines) {
-        derivedStateOf { lines.indexOfLast { it.start <= model.position }.coerceAtLeast(0) }
-    }
-
-    AnimatedContent(
-        targetState = current,
-        modifier = modifier,
-        transitionSpec = {
-            (slideInVertically(AuraMotion.pageSlideSpring()) { it / 2 } + fadeIn(tween(200, easing = AuraMotion.EmphasizedDecelerate))).togetherWith(
-                slideOutVertically(tween(170, easing = AuraMotion.EmphasizedAccelerate)) { -it / 2 } + fadeOut(tween(140, easing = AuraMotion.EmphasizedAccelerate)),
-            )
-        },
-        label = "railLyricLine",
-    ) { index ->
-        RailVerticalLine(
-            text = lines.getOrNull(index)?.text?.trim().orEmpty(),
-            color = scheme.onSurface,
-            modifier = Modifier.fillMaxSize(),
-            scale = scale,
-        )
-    }
-}
-
-/** 把一句歌词拆成单字竖排；字多时自动收窄字距，仍放不下就用省略号收尾。 */
-@Composable
-private fun RailVerticalLine(text: String, color: Color, modifier: Modifier, scale: Float = 1f) {
-    BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
-        if (text.isEmpty()) return@BoxWithConstraints
-        val available = maxHeight
-        val s = scale.coerceIn(0.5f, 1f)
-        val maxCell = 17.dp * s
-        val minCell = 11.dp * s
-        // 胶囊长度被压得很短时剩余高度连一个字都放不下：宁可不画，也不让字形溢出压到封面/按钮上。
-        if (available < minCell) return@BoxWithConstraints
-        val cell = (available / text.length.coerceAtLeast(1)).coerceIn(minCell, maxCell)
-        val fit = (available / cell).toInt().coerceAtLeast(1)
-        val shown = if (text.length <= fit) text else text.take((fit - 1).coerceAtLeast(1)) + "…"
-        val fontSize = kotlin.math.min(cell.value * 0.86f, 15f * s).sp
-        Column(
-            Modifier.fillMaxSize().clipToBounds(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            shown.forEach { glyph ->
-                Text(
-                    text = glyph.toString(),
-                    modifier = Modifier.height(cell),
-                    fontSize = fontSize,
-                    fontWeight = FontWeight.Medium,
-                    color = color,
-                    maxLines = 1,
-                    overflow = TextOverflow.Visible,
-                )
-            }
+            searchOrb()
+            tabStrip()
+            if (!scrollable) Spacer(Modifier.weight(1f)) else Spacer(Modifier.height(fit.toolGap))
+            toolsGroup()
         }
     }
 }

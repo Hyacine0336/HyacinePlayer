@@ -674,7 +674,7 @@ private fun FavoriteGrid(
         MiuixTheme.colorScheme.surfaceContainer,
         container.alpha.coerceIn(0f, 1f),
     )
-    val columns = if (LocalAuraLayout.current.tablet) 3 else 2
+    val columns = LocalAuraLayout.current.gridColumns
     // Grid cards are many and recycled while scrolling; the static material
     // keeps the same sheen without a per-tile backdrop shader.
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1561,7 +1561,7 @@ private fun PlaylistGrid(
     onClick: (CloudPlaylist) -> Unit,
     onLongClick: (CloudPlaylist) -> Unit = {},
 ) {
-    val gridColumns = if (LocalAuraLayout.current.tablet) 3 else 2
+    val gridColumns = LocalAuraLayout.current.gridColumns
     val columns = playlists.chunked(gridColumns)
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         columns.forEach { row ->

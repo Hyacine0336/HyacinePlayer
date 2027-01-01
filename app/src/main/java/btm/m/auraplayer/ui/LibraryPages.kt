@@ -28,8 +28,10 @@ import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -1322,8 +1324,13 @@ private fun PlaylistHeroHeader(
     onToggleCollect: () -> Unit = {},
 ) {
     val layout = LocalAuraLayout.current
+    val isTabletLandscape = layout.tablet && layout.landscape
     // 去掉背景封面模糊后，用更大的封面作为视觉主体。
-    val coverSize = if (layout.tablet) 164.dp else 144.dp
+    val coverSize = when {
+        isTabletLandscape -> 200.dp
+        layout.tablet -> 164.dp
+        else -> 132.dp
+    }
     val adaptiveTextColors = rememberAdaptiveBannerTextColors(
         bannerUri = coverUri,
         bannerStyle = LocalBannerStyle.IMMERSIVE,
@@ -1335,7 +1342,10 @@ private fun PlaylistHeroHeader(
     val playAccent = if (bannerTheme.isCustom) bannerTheme.accent else MiuixTheme.colorScheme.primary
     val playOnAccent = if (bannerTheme.isCustom) bannerTheme.onAccent else MiuixTheme.colorScheme.onPrimary
     val shuffleBg = titleColor.copy(alpha = 0.14f)
-    val topPad = immersiveTopPadding + 10.dp
+    val topPad = immersiveTopPadding + if (isTabletLandscape) 14.dp else 6.dp
+    val bottomPad = if (isTabletLandscape) 24.dp else 18.dp
+    val coverSpacing = if (isTabletLandscape) 24.dp else 14.dp
+    val contentSpacing = if (isTabletLandscape) 8.dp else 4.dp
 
     Box(Modifier.fillMaxWidth()) {
         // 歌单详情页不再绘制整屏模糊封面背景，只用主题纯色底 + 更大的实际封面。
@@ -1343,7 +1353,7 @@ private fun PlaylistHeroHeader(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = topPad, start = pageMargin, end = pageMargin, bottom = 28.dp),
+                .padding(top = topPad, start = pageMargin, end = pageMargin, bottom = bottomPad),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val coverModifier = if (LocalAdaptIrregularCovers.current && coverUri.isNotBlank()) {
@@ -1351,11 +1361,11 @@ private fun PlaylistHeroHeader(
             } else {
                 Modifier.size(coverSize)
             }
-            Artwork(coverUri, coverModifier, cornerRadius = 16.dp, requestSize = 384, deferInSeamlessLite = false)
-            Spacer(Modifier.width(16.dp))
+            Artwork(coverUri, coverModifier, cornerRadius = 16.dp, requestSize = if (isTabletLandscape) 512 else 384, deferInSeamlessLite = false)
+            Spacer(Modifier.width(coverSpacing))
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(contentSpacing),
             ) {
                 Text(
                     text = title,
@@ -1369,22 +1379,25 @@ private fun PlaylistHeroHeader(
                     text = metaText,
                     style = MiuixTheme.textStyles.body2,
                     color = subtitleColor,
-                    maxLines = 1,
+                    maxLines = if (isTabletLandscape) 2 else 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Row(
-                    modifier = Modifier.padding(top = 6.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = if (isTabletLandscape) 8.dp else 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    val pillModifier = if (isTabletLandscape) Modifier else Modifier.weight(1f)
                     Box(
-                        modifier = Modifier
-                            .height(42.dp)
+                        modifier = pillModifier
+                            .height(40.dp)
                             .clip(RoundedCornerShape(999.dp))
                             .alpha(if (playEnabled) 1f else 0.45f)
                             .clickable(enabled = playEnabled, onClick = onPlay)
                             .background(playAccent)
-                            .padding(horizontal = 18.dp),
+                            .padding(horizontal = if (isTabletLandscape) 20.dp else 12.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1400,29 +1413,41 @@ private fun PlaylistHeroHeader(
                                 color = playOnAccent,
                                 fontWeight = FontWeight.Medium,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
                     Box(
-                        modifier = Modifier
-                            .size(42.dp)
-                            .clip(CircleShape)
+                        modifier = pillModifier
+                            .height(40.dp)
+                            .clip(RoundedCornerShape(999.dp))
                             .alpha(if (playEnabled) 1f else 0.45f)
                             .clickable(enabled = playEnabled, onClick = onShuffle)
-                            .background(shuffleBg),
+                            .background(shuffleBg)
+                            .padding(horizontal = if (isTabletLandscape) 20.dp else 12.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Image(
-                            painter = painterResource(R.drawable.ic_player_shuffle),
-                            contentDescription = tr("shuffle", "随机播放"),
-                            modifier = Modifier.size(20.dp),
-                            colorFilter = ColorFilter.tint(titleColor),
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Image(
+                                painter = painterResource(R.drawable.ic_player_shuffle),
+                                contentDescription = tr("shuffle", "随机播放"),
+                                modifier = Modifier.size(18.dp),
+                                colorFilter = ColorFilter.tint(titleColor),
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                text = tr("shuffle", "随机"),
+                                color = titleColor,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                     if (collected != null) {
                         Box(
                             modifier = Modifier
-                                .size(42.dp)
+                                .size(40.dp)
                                 .clip(CircleShape)
                                 .clickable(onClick = onToggleCollect)
                                 .background(if (collected) playAccent else shuffleBg),
@@ -1434,10 +1459,174 @@ private fun PlaylistHeroHeader(
                                 ),
                                 contentDescription = if (collected) tr("uncollect_playlist", "取消收藏")
                                 else tr("collect_playlist", "收藏歌单"),
-                                modifier = Modifier.size(22.dp),
+                                modifier = Modifier.size(20.dp),
                                 colorFilter = ColorFilter.tint(if (collected) playOnAccent else titleColor),
                             )
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlaylistSideHeroPanel(
+    title: String,
+    coverUri: String,
+    metaText: String,
+    bannerTheme: HomeBannerTheme,
+    topPadding: Dp,
+    bottomPadding: Dp,
+    pageMargin: Dp,
+    playEnabled: Boolean,
+    onPlay: () -> Unit,
+    onShuffle: () -> Unit,
+    collected: Boolean? = null,
+    onToggleCollect: () -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
+    val adaptiveTextColors = rememberAdaptiveBannerTextColors(
+        bannerUri = coverUri,
+        bannerStyle = LocalBannerStyle.IMMERSIVE,
+        styleConfig = LocalBannerStyleConfig(backgroundStyle = HomeBackgroundStyle.COLOR),
+        bannerTheme = bannerTheme,
+    )
+    val titleColor = if (bannerTheme.isCustom) adaptiveTextColors.titleColor else MiuixTheme.colorScheme.onSurface
+    val subtitleColor = if (bannerTheme.isCustom) adaptiveTextColors.subtitleColor else MiuixTheme.colorScheme.onSurfaceVariantSummary
+    val playAccent = if (bannerTheme.isCustom) bannerTheme.accent else MiuixTheme.colorScheme.primary
+    val playOnAccent = if (bannerTheme.isCustom) bannerTheme.onAccent else MiuixTheme.colorScheme.onPrimary
+    val shuffleBg = titleColor.copy(alpha = 0.14f)
+    val coverSize = 220.dp
+    val cardShape = RoundedCornerShape(24.dp)
+    val cardColor = if (bannerTheme.isCustom) {
+        bannerTheme.surfaceColor
+    } else {
+        MiuixTheme.colorScheme.surfaceContainer
+    }
+    val borderColor = MiuixTheme.colorScheme.outline.copy(alpha = 0.12f)
+
+    Box(
+        modifier = modifier
+            .padding(
+                start = pageMargin,
+                top = topPadding + 8.dp,
+                bottom = bottomPadding + 12.dp,
+            ),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(cardShape)
+                .background(cardColor, cardShape)
+                .border(0.5.dp, borderColor, cardShape)
+                .verticalScroll(rememberScrollState())
+                .padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            val coverModifier = if (LocalAdaptIrregularCovers.current && coverUri.isNotBlank()) {
+                Modifier.width(coverSize).heightIn(max = coverSize)
+            } else {
+                Modifier.size(coverSize)
+            }
+            Artwork(coverUri, coverModifier, cornerRadius = 16.dp, requestSize = 512, deferInSeamlessLite = false)
+            Text(
+                text = title,
+                style = MiuixTheme.textStyles.title3,
+                fontWeight = FontWeight.Bold,
+                color = titleColor,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = metaText,
+                style = MiuixTheme.textStyles.body2,
+                color = subtitleColor,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(42.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .alpha(if (playEnabled) 1f else 0.45f)
+                        .clickable(enabled = playEnabled, onClick = onPlay)
+                        .background(playAccent)
+                        .padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Image(
+                            painter = painterResource(R.drawable.ic_player_play),
+                            contentDescription = tr("play", "播放"),
+                            modifier = Modifier.size(18.dp),
+                            colorFilter = ColorFilter.tint(playOnAccent),
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            text = tr("play", "播放"),
+                            color = playOnAccent,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(42.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .alpha(if (playEnabled) 1f else 0.45f)
+                        .clickable(enabled = playEnabled, onClick = onShuffle)
+                        .background(shuffleBg)
+                        .padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Image(
+                            painter = painterResource(R.drawable.ic_player_shuffle),
+                            contentDescription = tr("shuffle", "随机播放"),
+                            modifier = Modifier.size(18.dp),
+                            colorFilter = ColorFilter.tint(titleColor),
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            text = tr("shuffle", "随机"),
+                            color = titleColor,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                if (collected != null) {
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onToggleCollect)
+                            .background(if (collected) playAccent else shuffleBg),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Image(
+                            painter = painterResource(
+                                if (collected) R.drawable.ic_player_favorite_on else R.drawable.ic_player_favorite,
+                            ),
+                            contentDescription = if (collected) tr("uncollect_playlist", "取消收藏")
+                            else tr("collect_playlist", "收藏歌单"),
+                            modifier = Modifier.size(20.dp),
+                            colorFilter = ColorFilter.tint(if (collected) playOnAccent else titleColor),
+                        )
                     }
                 }
             }
@@ -1572,7 +1761,8 @@ internal fun CollectionPage(
     val activeTopPadding = if (immersiveTopPadding > 0.dp) immersiveTopPadding else padding.calculateTopPadding()
     // 平板横屏：hero 的模糊封面背景要从窗口最顶端铺下来，不能停在状态栏下面留一条纯色。
     // 列表顶部内距归零后由 hero 自己的 topPad 承担，内容位置不变；手机和竖屏保持原样。
-    val heroBleedsTop = LocalAuraLayout.current.let { it.tablet && it.landscape }
+    val heroBleedsTop = layout.tablet && layout.landscape
+    val twoPane = heroBleedsTop && layout.width >= 840f
     // 落地后的主题色动画会让本页每帧重组一次；时长是对全表求和，必须缓存，
     // 否则 700 首的歌单在动画期间每帧都要重新累加一遍。
     val countText = remember(filtering, filteredTracks.size, cloud?.total, tracks.size) {
@@ -1810,13 +2000,33 @@ internal fun CollectionPage(
             tr("refresh_completed", "刷新完成"),
         ),
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .onGloballyPositioned {
-                    if (selectionMode && canReorder) containerWindowPos = it.positionInWindow()
-                },
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.spacedBy(if (twoPane) 24.dp else 0.dp),
         ) {
+            if (twoPane) {
+                PlaylistSideHeroPanel(
+                    title = collection.title,
+                    coverUri = coverUri,
+                    metaText = metaText,
+                    bannerTheme = resolvedTheme,
+                    topPadding = activeTopPadding,
+                    bottomPadding = padding.calculateBottomPadding(),
+                    pageMargin = pageMargin,
+                    playEnabled = displayTracks.isNotEmpty(),
+                    onPlay = { model.playCollection(displayTracks, content = if (filtering) null else cloud) },
+                    onShuffle = { model.playCollection(displayTracks, content = if (filtering) null else cloud, shuffle = true) },
+                    collected = kugouCollectable?.let { model.isKugouCollected(it.remoteId) },
+                    onToggleCollect = { kugouCollectable?.let { model.toggleKugouCollect(it) } },
+                    modifier = Modifier.width(320.dp).fillMaxHeight(),
+                )
+            }
+            Box(
+                modifier = (if (twoPane) Modifier.weight(1f).fillMaxHeight() else Modifier.fillMaxSize())
+                    .onGloballyPositioned {
+                        if (selectionMode && canReorder) containerWindowPos = it.positionInWindow()
+                    },
+            ) {
         // 歌单详情不能再把 isScrollInProgress 当作「快速滚动」：列表在手指刚按下时就会进入
         // scroll-in-progress，之前会把整页歌曲封面切到延迟加载而瞬间消失。滚动时只保留
         // 下方预取节流，封面本身保持正常显示。
@@ -1824,10 +2034,21 @@ internal fun CollectionPage(
         WheelLazyColumn(
             pageContentModifier().let { if (searchActive) it.imePadding() else it },
             state = listState,
-            contentPadding = PaddingValues(bottom = padding.calculateBottomPadding() + bottomExtra),
+            contentPadding = if (twoPane) {
+                PaddingValues(
+                    top = activeTopPadding + 8.dp,
+                    bottom = padding.calculateBottomPadding() + bottomExtra + 12.dp,
+                    end = pageMargin,
+                )
+            } else {
+                PaddingValues(
+                    top = if (heroBleedsTop) activeTopPadding else 0.dp,
+                    bottom = padding.calculateBottomPadding() + bottomExtra,
+                )
+            },
             userScrollEnabled = draggingKey == null,
         ) {
-            item("playlist_hero") {
+            if (!twoPane) item("playlist_hero") {
                 Box(
                     Modifier.onGloballyPositioned { coords ->
                         heroTopWindow.floatValue = coords.positionInWindow().y
@@ -2046,8 +2267,8 @@ internal fun CollectionPage(
                 songRows(
                     tracks = displayTracks,
                     model = model,
-                    // 平板歌单详情固定两列，避免三列时单行信息被压得过窄。
-                    columns = minOf(columns, 2),
+                    // 平板横屏两栏模式右栏单列留足空间；其余平板固定两列。
+                    columns = if (twoPane) 1 else minOf(columns, 2),
                     horizontalPadding = pageMargin,
                     onRemove = localPlaylist?.let { playlist ->
                         { song ->
@@ -2123,6 +2344,7 @@ internal fun CollectionPage(
                     outerVerticalPadding = 0.dp,
                 )
             }
+        }
         }
         }
     }

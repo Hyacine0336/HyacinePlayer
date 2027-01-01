@@ -92,6 +92,8 @@ class AuraViewModel(application: Application) : AndroidViewModel(application) {
     fun sortSongs(order: SongSort) { songSort.update(order); updateSortedSongs() }
     fun playlistSortOrder(collectionKey: String): SongSort = playlistSort.orderFor(collectionKey)
     fun setPlaylistSortOrder(collectionKey: String, order: SongSort) { playlistSort.update(collectionKey, order) }
+    fun playlistReverseOrder(collectionKey: String): Boolean = playlistSort.reverseFor(collectionKey)
+    fun setPlaylistReverseOrder(collectionKey: String, reversed: Boolean) { playlistSort.updateReverse(collectionKey, reversed) }
     private fun updateSortedSongs() {
         sortJob?.cancel()
         val source = songs

@@ -108,7 +108,7 @@ internal fun Modifier.softGlassSurface(
         val applyEffects: GlassEffectScope.() -> Unit = {
             if (size.isSpecified && size.minDimension > 0f) {
                 val radius = cornerRadiusPx()
-                if (blurScale > 0f) blur((if (thick) 12.dp else 6.dp).toPx() * blurScale)
+                if (blurScale > 0f) blur((if (thick) 16.dp else 10.dp).toPx() * blurScale)
                 runtimeShaderEffect("AuraSoftGlass", SOFT_GLASS_LIVE_SHADER, "content") {
                     applySoftGlassLive(style, size.width, size.height, padding, radius, density)
                 }
@@ -124,7 +124,7 @@ internal fun Modifier.softGlassSurface(
             radius = it.radius.coerceAtMost(10.dp),
         )
     }
-    val tintAlpha = navigationMaterial.alpha(if (thick) .24f else if (dark) .18f else .22f)
+    val tintAlpha = navigationMaterial.alpha(if (thick) (if (dark) .46f else .52f) else (if (dark) .34f else .40f))
     val baseSurface: DrawScope.() -> Unit = onDrawSurface ?: remember(fill, tintAlpha, alpha) {
         { drawRect(fill.copy(alpha = tintAlpha * alpha)) }
     }

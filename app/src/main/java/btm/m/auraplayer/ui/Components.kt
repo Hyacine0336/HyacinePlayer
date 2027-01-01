@@ -55,6 +55,27 @@ internal fun pageContentModifier(): Modifier {
     val scroll = LocalPageScroll.current
     return Modifier.fillMaxSize().then(if (scroll != null) Modifier.nestedScroll(scroll.nestedScrollConnection) else Modifier)
 }
+
+@Composable
+internal fun settingsFormModifier(): Modifier {
+    val scroll = LocalPageScroll.current
+    val layout = LocalAuraLayout.current
+    val maxWidth = when {
+        layout.contentMaxWidth != Dp.Unspecified -> layout.contentMaxWidth
+        layout.tablet -> 720.dp
+        else -> Dp.Unspecified
+    }
+    return Modifier
+        .fillMaxSize()
+        .then(if (scroll != null) Modifier.nestedScroll(scroll.nestedScrollConnection) else Modifier)
+        .then(
+            if (maxWidth != Dp.Unspecified) {
+                Modifier.wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = maxWidth)
+            } else {
+                Modifier
+            },
+        )
+}
 // Compatibility with imported MIUIX components. Aura always uses the MIUIX branch.
 enum class AppInterfaceStyle { MIUIX, COLOR }
 val LocalAppInterfaceStyle = staticCompositionLocalOf { AppInterfaceStyle.MIUIX }

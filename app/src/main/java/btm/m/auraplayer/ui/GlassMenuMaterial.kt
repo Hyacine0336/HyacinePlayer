@@ -53,8 +53,8 @@ internal fun Modifier.glassMenuSurface(backdrop: Backdrop?, shape: Shape): Modif
             .background(container, shape)
             .border(BorderStroke(0.5.dp, scheme.outlineVariant.copy(alpha = if (scheme.dark) .28f else .18f)), shape)
     }
-    val tint = (if (light) Color(0xFFF8F8F8) else surface).copy(alpha = .80f)
-    val blurRadius = 4.dp
+    val tint = (if (light) Color(0xFFF6F6F8) else surface).copy(alpha = if (light) .84f else .82f)
+    val blurRadius = 10.dp
     val lensHeight = 10.dp
     val lensAmount = 28.dp
     val chromatic = true

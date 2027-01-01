@@ -14,9 +14,9 @@ class AuraAdaptiveLayoutTest {
     @Test fun tabletUsesSmallestWidthAndNotOnlyWindowWidth() {
         assertFalse(AuraLayoutInfo(700f, 580f).tablet)
         assertTrue(AuraLayoutInfo(600f, 960f).tablet)
-        assertEquals(4, AuraLayoutInfo(600f, 960f).gridColumns)
-        assertEquals(6, AuraLayoutInfo(960f, 600f).gridColumns)
-        assertEquals(3, AuraLayoutInfo(960f, 600f).listColumns)
+        assertEquals(3, AuraLayoutInfo(600f, 960f).gridColumns)
+        assertEquals(4, AuraLayoutInfo(960f, 600f).gridColumns)
+        assertEquals(2, AuraLayoutInfo(960f, 600f).listColumns)
     }
 
     @Test fun tabletHintsApplyOnlyWhenTheWindowIsWideEnough() {
@@ -27,7 +27,7 @@ class AuraAdaptiveLayoutTest {
 
     @Test fun homeArtworkDoesNotGrowWithTabletWidth() {
         assertTrue(AuraLayoutInfo(360f, 800f).homeTileWidth.value in 112f..156f)
-        assertEquals(156f, AuraLayoutInfo(1600f, 900f).homeTileWidth.value, .001f)
+        assertEquals(168f, AuraLayoutInfo(1600f, 900f).homeTileWidth.value, .001f)
     }
 
     @Test fun bottomChromeHidesOnAboutAndReappearsOnDismissOrLegalSubpage() {

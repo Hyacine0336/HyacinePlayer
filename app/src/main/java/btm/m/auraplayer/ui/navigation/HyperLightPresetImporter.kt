@@ -51,13 +51,85 @@ object HyperLightPresetImporter {
         "soft_glass_global_heads_up_brightness",
     )
 
-    private val WRAPPER_KEYS = listOf("raw_params", "params", "preset", "data", "settings")
+    private val WRAPPER_KEYS = listOf(
+        "raw_params", "params", "preset", "data", "settings",
+        "config", "preferences", "prefs", "shared_prefs", "values",
+        "soft_glass", "glass", "hyperlight",
+    )
+
+    private val METADATA_KEYS = setOf(
+        "preset_name", "name", "title", "version", "schema", "author", "description", "timestamp",
+    )
+
+    private fun camelToSnake(key: String): String {
+        val sb = StringBuilder(key.length + 8)
+        for (i in key.indices) {
+            val c = key[i]
+            if (c.isUpperCase()) {
+                if (i > 0 && key[i - 1] != '_' && !key[i - 1].isUpperCase()) sb.append('_')
+                sb.append(c.lowercaseChar())
+            } else {
+                sb.append(c)
+            }
+        }
+        return sb.toString()
+    }
+
+    private fun canonicalizeKey(rawKey: String): String? {
+        val trimmed = rawKey.trim()
+        if (trimmed.isEmpty()) return null
+        if (trimmed in ALLOWED_KEYS) return trimmed
+        val snake = camelToSnake(trimmed).lowercase()
+        return when {
+            snake in ALLOWED_KEYS -> snake
+            "soft_glass_global_$snake" in ALLOWED_KEYS -> "soft_glass_global_$snake"
+            "soft_glass_$snake" in ALLOWED_KEYS -> "soft_glass_$snake"
+            else -> null
+        }
+    }
+
+    private fun collectParams(
+        obj: JSONObject,
+        recognized: LinkedHashMap<String, Any>,
+        depth: Int,
+        ignoredCounter: IntArray,
+    ) {
+        if (depth > 4) return
+        val keys = obj.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            val value = obj.opt(key) ?: continue
+            if (value == JSONObject.NULL) continue
+            val canonical = canonicalizeKey(key)
+            if (canonical != null) {
+                recognized[canonical] = value
+                continue
+            }
+            if (key.lowercase() in WRAPPER_KEYS && value is JSONObject) {
+                collectParams(value, recognized, depth + 1, ignoredCounter)
+                continue
+            }
+            if (key.equals("presets", ignoreCase = true) && value is org.json.JSONArray) {
+                for (i in 0 until value.length()) {
+                    val item = value.optJSONObject(i)
+                    if (item != null) {
+                        collectParams(item, recognized, depth + 1, ignoredCounter)
+                        break
+                    }
+                }
+                continue
+            }
+            if (key.lowercase() !in METADATA_KEYS) {
+                ignoredCounter[0]++
+            }
+        }
+    }
 
     fun parse(
         rawJson: String,
         base: NavigationMaterial = NavigationMaterialSettings.presetRecipe(HyperOsMaterialPreset.DEFAULT),
     ): HyperLightImportResult {
-        val trimmed = rawJson.trim()
+        val trimmed = rawJson.removePrefix("\uFEFF").trim()
         if (trimmed.isEmpty()) return HyperLightImportResult.Failure("内容为空，请粘贴或选择有效的 JSON 参数文件")
         if (trimmed.toByteArray(Charsets.UTF_8).size > MAX_JSON_BYTES) {
             return HyperLightImportResult.Failure("文件过大（超过 64KB），请确认选对的是参数导出文件")
@@ -69,30 +141,24 @@ object HyperLightPresetImporter {
             .firstNotNullOfOrNull { key -> root.optString(key).trim().takeIf { it.isNotEmpty() && it != "null" } }
             .orEmpty()
 
-        val paramObject = WRAPPER_KEYS
-            .firstNotNullOfOrNull { key -> root.optJSONObject(key) }
-            ?: root
-
         val recognized = LinkedHashMap<String, Any>()
-        var ignored = 0
-        val keys = paramObject.keys()
-        while (keys.hasNext()) {
-            val key = keys.next()
-            if (key in ALLOWED_KEYS) {
-                val value = paramObject.opt(key)
-                if (value != null && value != JSONObject.NULL) {
-                    recognized[key] = value
-                }
-            } else {
-                ignored++
-            }
-        }
+        val ignoredCounter = intArrayOf(0)
+        collectParams(root, recognized, 0, ignoredCounter)
+        val ignored = ignoredCounter[0]
         if (recognized.isEmpty()) {
             return HyperLightImportResult.Failure("未识别到有效的 HyperLight 玻璃参数")
         }
 
+        fun unwrap(raw: Any?): Any? {
+            if (raw is JSONObject) {
+                if (raw.has("value") && !raw.isNull("value")) return raw.opt("value")
+                if (raw.has("val") && !raw.isNull("val")) return raw.opt("val")
+            }
+            return raw
+        }
+
         fun doubleOf(key: String): Double? {
-            val v = recognized[key] ?: return null
+            val v = unwrap(recognized[key]) ?: return null
             val d = when (v) {
                 is Number -> v.toDouble()
                 is String -> v.trim().toDoubleOrNull()
@@ -101,7 +167,7 @@ object HyperLightPresetImporter {
             return if (d.isFinite()) d else null
         }
 
-        fun boolOf(key: String): Boolean? = when (val v = recognized[key]) {
+        fun boolOf(key: String): Boolean? = when (val v = unwrap(recognized[key])) {
             is Boolean -> v
             is String -> when (v.trim().lowercase()) {
                 "true", "1" -> true

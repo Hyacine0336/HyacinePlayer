@@ -126,12 +126,28 @@ fun SettingsPage(
     } else {
         Color(0xFFF2F2F7)
     }
-    WheelLazyColumn(
-        pageContentModifier().background(settingsBackground).let { if (searchActive) it.imePadding() else it },
-        state = listState,
-        contentPadding = padding,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
+    val layout = LocalAuraLayout.current
+    val twoPane = layout.tablet && layout.landscape && layout.width >= 840f && !filtering
+    val inlineRoutes = remember {
+        setOf(
+            "appearance_settings",
+            "local_settings",
+            "now_playing_settings",
+            "lyrics_settings",
+            "diagnostics",
+            "about",
+        )
+    }
+    var selectedRoute by rememberSaveable { mutableStateOf("appearance_settings") }
+    val openOrSelect: (String) -> Unit = { route ->
+        if (twoPane && route in inlineRoutes) {
+            selectedRoute = route
+        } else {
+            open(route)
+        }
+    }
+
+    val settingsListContent: LazyListScope.() -> Unit = {
         if (filtering) {
             if (matchedByCategory.isEmpty()) {
                 item(key = "settings_search_empty") {
@@ -173,108 +189,232 @@ fun SettingsPage(
                     }
                 }
             }
-            return@WheelLazyColumn
+        } else {
+            val iconStyle = value.settingsIconStyle
+            val dynamicColor = value.dynamicColorEnabled
+            fun iconSlot(icon: ImageVector, color: Color): (@Composable () -> Unit)? =
+                if (iconStyle == SettingsIconStyle.NONE) {
+                    null
+                } else {
+                    {
+                        SettingsEntryIcon(
+                            icon = icon,
+                            tint = color,
+                            style = iconStyle,
+                            dynamicColorEnabled = dynamicColor,
+                        )
+                    }
+                }
+            val hyperBlue = Color(0xFF3480FC)
+            val hyperGreen = Color(0xFF1CCC38)
+            val hyperPurple = Color(0xFF7464FC)
+            val hyperRed = Color(0xFFFC3430)
+            val hyperYellow = Color(0xFFFCB810)
+            val hyperGray = Color(0xFF8C9CAC)
+            item {
+                SeamlessCard(Modifier.fillMaxWidth(), cornerRadius = 22.5.dp, insideMargin = PaddingValues(0.dp)) {
+                    SettingsHighlightItem("appearance_settings") {
+                        SelectableSettingsEntry(selected = twoPane && selectedRoute == "appearance_settings") {
+                            Preference(
+                                title = tr("appearance", "外观"),
+                                summary = tr("appearance_entry_summary", "主题风格、深浅模式、取色和导航栏"),
+                                startAction = iconSlot(MiuixIcons.Symbol.Theme.toImageVector(), hyperPurple),
+                            ) { openOrSelect("appearance_settings") }
+                        }
+                    }
+                }
+            }
+            item {
+                SeamlessCard(Modifier.fillMaxWidth(), cornerRadius = 22.5.dp, insideMargin = PaddingValues(0.dp)) {
+                    BlurAnimatedVisibility(visible = !value.cloudDisabled, label = "cloud-settings-entry") {
+                        Preference(
+                            title = tr("cloud", "云端"),
+                            summary = tr("cloud_entry_summary", "酷狗概念版登录、音质和自动签到"),
+                            startAction = iconSlot(MiuixIcons.Symbol.CloudFill.toImageVector(), hyperBlue),
+                        ) { openOrSelect("cloud_settings") }
+                    }
+                    SelectableSettingsEntry(selected = twoPane && selectedRoute == "local_settings") {
+                        Preference(
+                            title = tr("local", "本地"),
+                            summary = tr("local_entry_summary", "本地扫描、文件夹和歌曲过滤"),
+                            startAction = iconSlot(MiuixIcons.Symbol.MyDevice.toImageVector(), hyperGreen),
+                        ) { openOrSelect("local_settings") }
+                    }
+                    Preference(
+                        title = tr("category_search_title", "搜索"),
+                        summary = tr("search_entry_summary", "搜索栏样式、热词和历史记录"),
+                        startAction = iconSlot(MiuixIcons.Symbol.Search.toImageVector(), hyperYellow),
+                    ) { openOrSelect("search_settings") }
+                    Preference(
+                        title = tr("home_sidebar", "首页侧边栏"),
+                        summary = tr("home_sidebar_entry_summary", "听歌统计与侧边栏开关"),
+                        startAction = iconSlot(MiuixIcons.Symbol.Sidebar.toImageVector(), hyperPurple),
+                    ) { openOrSelect("home_sidebar_settings") }
+                }
+            }
+            item {
+                SeamlessCard(Modifier.fillMaxWidth(), cornerRadius = 22.5.dp, insideMargin = PaddingValues(0.dp)) {
+                    SelectableSettingsEntry(selected = twoPane && selectedRoute == "now_playing_settings") {
+                        Preference(
+                            title = tr("now_playing_page", "正在播放界面"),
+                            summary = tr("now_playing_entry_summary", "封面样式、背景动效和播放页布局"),
+                            startAction = iconSlot(MiuixIcons.Symbol.WeatherForecastPlay.toImageVector(), hyperPurple),
+                        ) { openOrSelect("now_playing_settings") }
+                    }
+                    SelectableSettingsEntry(selected = twoPane && selectedRoute == "lyrics_settings") {
+                        Preference(
+                            title = tr("lyrics", "歌词"),
+                            summary = tr("lyrics_entry_summary", "逐字歌词、SuperLyric、状态栏与蓝牙歌词"),
+                            startAction = iconSlot(MiuixIcons.Symbol.PptNotes.toImageVector(), hyperBlue),
+                        ) { openOrSelect("lyrics_settings") }
+                    }
+                    Preference(
+                        title = tr("audio_settings", "音频"),
+                        summary = tr("audio_entry_summary", "输出设备、USB 独占、淡入淡出和缓存"),
+                        startAction = iconSlot(MiuixIcons.Symbol.Audio.toImageVector(), hyperRed),
+                    ) { openOrSelect("audio_settings") }
+                }
+            }
+            item {
+                SeamlessCard(Modifier.fillMaxWidth(), cornerRadius = 22.5.dp, insideMargin = PaddingValues(0.dp)) {
+                    Preference(
+                        title = tr("desktop_widgets", "桌面小部件"),
+                        summary = tr("desktop_widgets_entry_summary", "桌面卡片样式、透明度和刷新设置"),
+                        startAction = iconSlot(MiuixIcons.Symbol.Widget.toImageVector(), hyperBlue),
+                    ) { openOrSelect("desktop_widget_settings") }
+                }
+            }
+            item {
+                SeamlessCard(Modifier.fillMaxWidth(), cornerRadius = 22.5.dp, insideMargin = PaddingValues(0.dp)) {
+                    SelectableSettingsEntry(selected = twoPane && selectedRoute == "diagnostics") {
+                        Preference(
+                            title = tr("diagnostics_center", "诊断与导出"),
+                            summary = tr("diagnostics_center_summary", "导出日志、性能查看和设置备份"),
+                            startAction = iconSlot(MiuixIcons.Symbol.SearchDevice.toImageVector(), hyperBlue),
+                        ) { openOrSelect("diagnostics") }
+                    }
+                    SelectableSettingsEntry(selected = twoPane && selectedRoute == "about") {
+                        Preference(
+                            title = tr("about", "关于"),
+                            summary = tr("about_entry_summary", "版本信息、开源许可和项目主页"),
+                            startAction = iconSlot(MiuixIcons.Symbol.Info.toImageVector(), hyperGray),
+                        ) { openOrSelect("about") }
+                    }
+                }
+            }
         }
-        val iconStyle = value.settingsIconStyle
-        val dynamicColor = value.dynamicColorEnabled
-        fun iconSlot(icon: ImageVector, color: Color): (@Composable () -> Unit)? =
-            if (iconStyle == SettingsIconStyle.NONE) {
-                null
-            } else {
-                {
-                    SettingsEntryIcon(
-                        icon = icon,
-                        tint = color,
-                        style = iconStyle,
-                        dynamicColorEnabled = dynamicColor,
+    }
+
+    if (twoPane) {
+        val detailSurface = MiuixTheme.colorScheme.surface
+        val detailOutline = MiuixTheme.colorScheme.outline.copy(alpha = 0.12f)
+        val innerDetailPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+        val detailTitle = when (selectedRoute) {
+            "local_settings" -> tr("local", "本地")
+            "now_playing_settings" -> tr("now_playing_page", "正在播放界面")
+            "lyrics_settings" -> tr("lyrics", "歌词")
+            "diagnostics" -> tr("diagnostics_center", "诊断与导出")
+            "about" -> tr("about", "关于")
+            else -> tr("appearance", "外观")
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(settingsBackground),
+            horizontalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            WheelLazyColumn(
+                modifier = Modifier
+                    .width(340.dp)
+                    .fillMaxHeight(),
+                state = listState,
+                contentPadding = PaddingValues(
+                    start = layout.pageMargin,
+                    end = 0.dp,
+                    top = padding.calculateTopPadding(),
+                    bottom = padding.calculateBottomPadding(),
+                ),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                content = settingsListContent,
+            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .padding(
+                        top = padding.calculateTopPadding(),
+                        bottom = padding.calculateBottomPadding(),
+                        end = layout.pageMargin,
                     )
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(detailSurface)
+                    .border(0.5.dp, detailOutline, RoundedCornerShape(24.dp)),
+            ) {
+                Text(
+                    text = detailTitle,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MiuixTheme.colorScheme.onSurface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(0.5.dp)
+                        .background(detailOutline),
+                )
+                AnimatedContent(
+                    targetState = selectedRoute,
+                    transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+                    label = "settingsDetailPane",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                ) { route ->
+                    when (route) {
+                        "local_settings" -> LocalSettingsPage(model, innerDetailPadding)
+                        "now_playing_settings" -> NowPlayingSettingsPage(innerDetailPadding, open)
+                        "lyrics_settings" -> LyricsSettingsPage(innerDetailPadding, open)
+                        "diagnostics" -> DiagnosticsPage(model, innerDetailPadding, open)
+                        "about" -> AboutPage(model, innerDetailPadding, open)
+                        else -> AppearanceSettingsPage(model, innerDetailPadding, open)
+                    }
                 }
             }
-        val hyperBlue = Color(0xFF3480FC)
-        val hyperGreen = Color(0xFF1CCC38)
-        val hyperPurple = Color(0xFF7464FC)
-        val hyperRed = Color(0xFFFC3430)
-        val hyperYellow = Color(0xFFFCB810)
-        val hyperGray = Color(0xFF8C9CAC)
-        item {
-            SeamlessCard(Modifier.fillMaxWidth(), cornerRadius = 22.5.dp, insideMargin = PaddingValues(0.dp)) {
-                SettingsHighlightItem("appearance_settings") {
-                    Preference(
-                        title = tr("appearance", "外观"),
-                        summary = tr("appearance_entry_summary", "主题风格、深浅模式、取色和导航栏"),
-                        startAction = iconSlot(MiuixIcons.Symbol.Theme.toImageVector(), hyperPurple),
-                    ) { open("appearance_settings") }
-                }
-            }
         }
-        item {
-            SeamlessCard(Modifier.fillMaxWidth(), cornerRadius = 22.5.dp, insideMargin = PaddingValues(0.dp)) {
-                BlurAnimatedVisibility(visible = !value.cloudDisabled, label = "cloud-settings-entry") {
-                    Preference(
-                        title = tr("cloud", "云端"),
-                        summary = tr("cloud_entry_summary", "酷狗概念版登录、音质和自动签到"),
-                        startAction = iconSlot(MiuixIcons.Symbol.CloudFill.toImageVector(), hyperBlue),
-                    ) { open("cloud_settings") }
-                }
-                Preference(
-                    title = tr("local", "本地"),
-                    summary = tr("local_entry_summary", "本地扫描、文件夹和歌曲过滤"),
-                    startAction = iconSlot(MiuixIcons.Symbol.MyDevice.toImageVector(), hyperGreen),
-                ) { open("local_settings") }
-                Preference(
-                    title = tr("category_search_title", "搜索"),
-                    summary = tr("search_entry_summary", "搜索栏样式、热词和历史记录"),
-                    startAction = iconSlot(MiuixIcons.Symbol.Search.toImageVector(), hyperYellow),
-                ) { open("search_settings") }
-                Preference(
-                    title = tr("home_sidebar", "首页侧边栏"),
-                    summary = tr("home_sidebar_entry_summary", "听歌统计与侧边栏开关"),
-                    startAction = iconSlot(MiuixIcons.Symbol.Sidebar.toImageVector(), hyperPurple),
-                ) { open("home_sidebar_settings") }
-            }
-        }
-        item {
-            SeamlessCard(Modifier.fillMaxWidth(), cornerRadius = 22.5.dp, insideMargin = PaddingValues(0.dp)) {
-                Preference(
-                    title = tr("now_playing_page", "正在播放界面"),
-                    summary = tr("now_playing_entry_summary", "封面样式、背景动效和播放页布局"),
-                    startAction = iconSlot(MiuixIcons.Symbol.WeatherForecastPlay.toImageVector(), hyperPurple),
-                ) { open("now_playing_settings") }
-                Preference(
-                    title = tr("lyrics", "歌词"),
-                    summary = tr("lyrics_entry_summary", "逐字歌词、SuperLyric、状态栏与蓝牙歌词"),
-                    startAction = iconSlot(MiuixIcons.Symbol.PptNotes.toImageVector(), hyperBlue),
-                ) { open("lyrics_settings") }
-                Preference(
-                    title = tr("audio_settings", "音频"),
-                    summary = tr("audio_entry_summary", "输出设备、USB 独占、淡入淡出和缓存"),
-                    startAction = iconSlot(MiuixIcons.Symbol.Audio.toImageVector(), hyperRed),
-                ) { open("audio_settings") }
-            }
-        }
-        item {
-            SeamlessCard(Modifier.fillMaxWidth(), cornerRadius = 22.5.dp, insideMargin = PaddingValues(0.dp)) {
-                Preference(
-                    title = tr("desktop_widgets", "桌面小部件"),
-                    summary = tr("desktop_widgets_entry_summary", "桌面卡片样式、透明度和刷新设置"),
-                    startAction = iconSlot(MiuixIcons.Symbol.Widget.toImageVector(), hyperBlue),
-                ) { open("desktop_widget_settings") }
-            }
-        }
-        item {
-            SeamlessCard(Modifier.fillMaxWidth(), cornerRadius = 22.5.dp, insideMargin = PaddingValues(0.dp)) {
-                Preference(
-                    title = tr("diagnostics_center", "诊断与导出"),
-                    summary = tr("diagnostics_center_summary", "导出日志、性能查看和设置备份"),
-                    startAction = iconSlot(MiuixIcons.Symbol.SearchDevice.toImageVector(), hyperBlue),
-                ) { open("diagnostics") }
-                Preference(
-                    title = tr("about", "关于"),
-                    summary = tr("about_entry_summary", "版本信息、开源许可和项目主页"),
-                    startAction = iconSlot(MiuixIcons.Symbol.Info.toImageVector(), hyperGray),
-                ) { open("about") }
-            }
-        }
+    } else {
+        WheelLazyColumn(
+            (if (layout.tablet && !filtering) settingsFormModifier() else pageContentModifier())
+                .background(settingsBackground)
+                .let { if (searchActive) it.imePadding() else it },
+            state = listState,
+            contentPadding = padding,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            content = settingsListContent,
+        )
+    }
+}
+
+@Composable
+private fun SelectableSettingsEntry(
+    selected: Boolean,
+    content: @Composable () -> Unit,
+) {
+    if (!selected) {
+        content()
+        return
+    }
+    val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 6.dp, vertical = 2.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(MiuixTheme.colorScheme.primary.copy(alpha = if (dark) 0.18f else 0.12f)),
+    ) {
+        content()
     }
 }
 

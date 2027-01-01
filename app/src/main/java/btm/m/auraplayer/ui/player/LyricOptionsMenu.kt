@@ -24,10 +24,11 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
 
 internal fun lyricsMatchSourceLabel(source: LyricsMatchSource): String = when (source) {
-    LyricsMatchSource.AUTO -> tr("lyrics_match_auto", "自动匹配（失败自动回退）")
-    LyricsMatchSource.KUGOU -> tr("lyrics_source_kugou", "酷狗音乐")
-    LyricsMatchSource.KUWO -> tr("lyrics_source_kuwo", "酷我音乐")
-    LyricsMatchSource.LRCLIB -> tr("lyrics_source_lrclib", "LrcLib")
+    LyricsMatchSource.AUTO -> "Auto"
+    LyricsMatchSource.LOCAL -> "Local"
+    LyricsMatchSource.KUGOU -> "KuGou"
+    LyricsMatchSource.KUWO -> "KuWo"
+    LyricsMatchSource.LRCLIB -> "LrcLib"
 }
 
 internal fun lyricSizeLabel(size: LyricSize): String = when (size) {
@@ -66,8 +67,15 @@ internal fun LyricOptionsMenu(
     val expandDown = expandDownTo != null
     val availableWidth = if (expandDown) anchorX + buttonSize - expandLeftTo else screenWidth - anchorX - 16.dp
     val menuWidth = (minOf(260.dp, availableWidth) * .9f).coerceAtLeast(buttonSize)
+    val visibleSources = remember(model.current?.cloud) {
+        if (model.current?.cloud == false) {
+            LyricsMatchSource.entries
+        } else {
+            LyricsMatchSource.entries.filter { it != LyricsMatchSource.LOCAL }
+        }
+    }
     val baseMenuHeight = (if (showLyricSize) 348.dp else 92.dp) +
-        212.dp // 歌词匹配来源（自动 + 3 个来源）
+        (visibleSources.size * 44 + 36).dp
     val availableHeight = if (expandDownTo != null) expandDownTo - anchorY else anchorY + buttonSize - topInset
     val menuHeight = minOf(baseMenuHeight, availableHeight.coerceAtLeast(buttonSize))
     val width = buttonSize + (menuWidth - buttonSize) * p
@@ -114,7 +122,7 @@ internal fun LyricOptionsMenu(
                         .height(1.dp).background(menuInk.copy(alpha = .16f)))
                     Text(tr("lyrics_match_source", "歌词匹配来源"), color = menuInk.copy(alpha = .65f), fontSize = 12.sp,
                         modifier = Modifier.padding(start = 18.dp, bottom = 4.dp))
-                    LyricsMatchSource.entries.forEach { source ->
+                    visibleSources.forEach { source ->
                         OptionRow(
                             lyricsMatchSourceLabel(source),
                             model.lyricsMatchSource == source,

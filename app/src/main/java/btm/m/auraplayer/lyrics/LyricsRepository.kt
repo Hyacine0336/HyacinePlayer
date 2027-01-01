@@ -28,7 +28,7 @@ class LyricsRepository(
     private val context: Context,
     private val preferEmbeddedLyricsProvider: () -> Boolean = { true },
     private val lyricLibraryProvider: () -> LyricLibraryStore? = { null },
-    private val preferLyricLibraryProvider: () -> Boolean = { true },
+    private val preferLyricLibraryProvider: () -> Boolean = { false },
 ) {
     private val cache = object : LinkedHashMap<String, ResolvedLyrics>(24, .75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ResolvedLyrics>) = size > 24
@@ -68,7 +68,7 @@ class LyricsRepository(
     }
 
     private fun LyricsMatchSource.toOnlineSource(): OnlineLyrics.Src? = when (this) {
-        LyricsMatchSource.AUTO -> null
+        LyricsMatchSource.AUTO, LyricsMatchSource.LOCAL -> null
         LyricsMatchSource.KUGOU -> OnlineLyrics.Src.KUGOU
         LyricsMatchSource.KUWO -> OnlineLyrics.Src.KUWO
         LyricsMatchSource.LRCLIB -> OnlineLyrics.Src.LRCLIB
@@ -131,7 +131,9 @@ class LyricsRepository(
             }
         }
         val fromLibrary = libraryLines.isNotEmpty()
-        val preferEmbedded = !song.cloud && preferEmbeddedLyricsProvider()
+        val manual = manualSource(song.key)
+        val manualSrc = manual.toOnlineSource()
+        val preferEmbedded = !song.cloud && (manual == LyricsMatchSource.LOCAL || (manual == LyricsMatchSource.AUTO && preferEmbeddedLyricsProvider()))
         val fromCloudDiskCache = !fromLibrary && song.cloud && own.isNotEmpty()
         var ownExact = fromCloudDiskCache
         var networkVersion: List<LyricLine>? = own.takeIf { lines -> lines.any { !it.translation.isNullOrBlank() } }
@@ -151,9 +153,14 @@ class LyricsRepository(
             emit(resolved)
         }
 
-        if (own.isNotEmpty()) publish(cacheMemory = true)
-        if (fromLibrary || fromCloudDiskCache || (preferEmbedded && own.isNotEmpty())) {
-            return@flow
+        if (manualSrc == null) {
+            if (own.isNotEmpty()) publish(cacheMemory = true)
+            if (fromLibrary || fromCloudDiskCache || (preferEmbedded && own.isNotEmpty())) {
+                return@flow
+            }
+        } else if (own.isNotEmpty() && !song.cloud) {
+            // 手动指定在线源时先不抢先 return，等在线源失败再回退到本地歌词。
+            publish(cacheMemory = false)
         }
 
         val query = songQuery(song)
@@ -164,8 +171,6 @@ class LyricsRepository(
         }
 
         // 手动匹配：先按用户选定来源查找；命中则不再被自动源覆盖，未命中才继续自动回退。
-        val manual = manualSource(song.key)
-        val manualSrc = manual.toOnlineSource()
         if (manualSrc != null) {
             val found = withContext(Dispatchers.IO) {
                 runCatching { runInterruptible { OnlineLyrics.ask(manualSrc, query) } }.getOrNull()

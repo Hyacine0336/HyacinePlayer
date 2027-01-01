@@ -31,6 +31,7 @@ final class KuwoLyrics {
     private static final String TAG = "MCKuwo";
     private static final String SEARCH_URL =
             "https://www.kuwo.cn/openapi/v1/www/search/searchMusicBykeyWord";
+    private static final String LEGACY_SEARCH_URL = "https://search.kuwo.cn/r.s";
     private static final String OPEN_LYRIC_URL = "https://www.kuwo.cn/openapi/v1/www/lyric/getlyric";
     private static final String LRCX_URL = "https://newlyric.kuwo.cn/newlyric.lrc";
 
@@ -93,6 +94,11 @@ final class KuwoLyrics {
                     search(q.album.isEmpty() ? q.title : q.title + ' ' + q.album, answered), w);
             if (retry.score > p.score) p = retry;
         }
+        if (!p.passes()) {
+            LyricMatch.Pick fallback = LyricMatch.best(
+                    searchLegacyFallback(q.title + ' ' + q.artist, answered), w);
+            if (fallback.score > p.score) p = fallback;
+        }
         if (p.candidate != null) {
             Xp.log("[" + TAG + "] best " + p.candidate + " scored " + p.score
                     + (p.passes() ? "" : ", under " + LyricMatch.PASS_SCORE));
@@ -129,6 +135,40 @@ final class KuwoLyrics {
             out.add(new LyricMatch.Candidate(String.valueOf(rid), LyricQuery.str(o, "name"),
                     LyricQuery.str(o, "artist"), LyricQuery.str(o, "album"),
                     Math.max(0L, o.optLong("duration", 0L)) * 1000L, null));
+        }
+        return out;
+    }
+
+    /** Fallback to Kuwo's mobile search endpoint when openapi/v1 returns too few candidates. */
+    static List<LyricMatch.Candidate> searchLegacyFallback(String keyword, boolean[] answered) throws Exception {
+        List<LyricMatch.Candidate> out = new ArrayList<>();
+        String url = LEGACY_SEARCH_URL + "?client=kt&all=" + java.net.URLEncoder.encode(keyword, "UTF-8")
+                + "&pn=0&rn=20&uid=794762570&ver=kwplayer_ar_9.2.2.1&vipver=1&show_copyright_off=1"
+                + "&newver=1&ft=music&cluster=0&strategy=2012&encoding=utf8&rformat=json"
+                + "&vermerge=1&mobi=1&issubtitle=1";
+        Http.Raw r = Http.request(url, TAG, null, "User-Agent", "okhttp/3.10.0", "Accept-Encoding", "identity");
+        String text = r.text();
+        if (text == null || text.isEmpty()) return out;
+        answered[0] = true;
+        org.json.JSONArray list = new org.json.JSONObject(text).optJSONArray("abslist");
+        for (int i = 0; list != null && i < list.length(); i++) {
+            org.json.JSONObject o = list.optJSONObject(i);
+            if (o == null) continue;
+            String id = LyricQuery.str(o, "DC_TARGETID");
+            if (id.isEmpty()) {
+                String musicRid = LyricQuery.str(o, "MUSICRID");
+                if (musicRid.startsWith("MUSIC_")) id = musicRid.substring(6);
+            }
+            if (id.isEmpty()) continue;
+            String name = LyricQuery.str(o, "SONGNAME");
+            if (name.isEmpty()) name = LyricQuery.str(o, "NAME");
+            long durationSec = 0L;
+            try {
+                durationSec = Long.parseLong(LyricQuery.str(o, "DURATION"));
+            } catch (NumberFormatException ignored) {
+            }
+            out.add(new LyricMatch.Candidate(id, name, LyricQuery.str(o, "ARTIST"),
+                    LyricQuery.str(o, "ALBUM"), Math.max(0L, durationSec) * 1000L, null));
         }
         return out;
     }

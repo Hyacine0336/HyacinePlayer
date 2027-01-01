@@ -916,7 +916,7 @@ internal fun SearchRoundButton(
                 depthEffect = !liquid, chromaticAberration = material.dispersion ?: false)
         },
         highlight = { Highlight.Default.copy(alpha = highlightAlpha) },
-        shadow = if (drawShadow) ({ Shadow.Default }) else null, innerShadow = null,
+        shadow = null, innerShadow = null,
         layerBlock = surfaceTransform,
         onDrawSurface = { drawRect(baseTint.copy(alpha = material.alpha(baseTint.alpha))) },
     ) else Modifier.background(baseTint, CircleShape)

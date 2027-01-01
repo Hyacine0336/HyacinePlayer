@@ -671,18 +671,19 @@ internal fun PlaylistToolbarMenu(
                             renderEffect = if (radius > .01f) BlurEffect(radius, radius, TileMode.Decal) else null
                         },
                     ) {
-                        SongSort.entries.forEachIndexed { index, sort ->
+                        val sortOptions = if (cloud != null) SongSort.CLOUD_PLAYLIST_SORTS else SongSort.entries
+                        sortOptions.forEachIndexed { index, sort ->
                             key(sort) {
                                 Box(Modifier.fillMaxWidth(), propagateMinConstraints = true) {
                                     DropdownImpl(
                                         item = DropdownItem(songSortLabel(sort)),
-                                        optionSize = SongSort.entries.size,
+                                        optionSize = sortOptions.size,
                                         index = index,
                                         isSelected = sortOrder == sort,
                                         dropdownColors = colors,
                                         enabled = menuOpen && sortExpanded,
                                         isFirst = false,
-                                        isLast = index == SongSort.entries.lastIndex,
+                                        isLast = index == sortOptions.lastIndex,
                                         onSelectedIndexChange = { select { onSelectSort(sort) } },
                                     )
                                 }

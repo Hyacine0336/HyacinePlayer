@@ -104,4 +104,28 @@ class HyperLightPresetImporterTest {
         val huge = "{" + "\"a\":1,".repeat(12000) + "\"b\":2}"
         assertTrue(HyperLightPresetImporter.parse(huge) is HyperLightImportResult.Failure)
     }
+
+    @Test
+    fun parsesBomNestedConfigCamelCaseAndWrappedValues() {
+        val raw = "\uFEFF" + """
+            {
+              "name": "Nested Demo",
+              "config": {
+                "params": {
+                  "blurRadius": { "value": 120 },
+                  "overallAlpha": { "val": 2.0 },
+                  "refraction": 3
+                }
+              }
+            }
+        """.trimIndent()
+        val result = HyperLightPresetImporter.parse(raw)
+        assertTrue(result is HyperLightImportResult.Success)
+        val summary = (result as HyperLightImportResult.Success).summary
+        assertEquals("Nested Demo", summary.presetName)
+        assertEquals(3, summary.matchedKeyCount)
+        assertTrue(summary.material.blur > 100)
+        assertTrue(summary.material.opacity > 100)
+        assertTrue(summary.material.refraction > 60)
+    }
 }

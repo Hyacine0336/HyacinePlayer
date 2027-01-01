@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
@@ -38,12 +39,12 @@ internal fun Modifier.playerMenuMaterial(backdrop: Backdrop, tint: Color, radius
     if (usesSoftGlass()) {
         return softGlassSurface(rememberKyantBackdropFromMiuix(backdrop), shape, fill = tint, thick = true, dark = !isLight)
     }
-    val colors = BlurDefaults.blurColors(listOf(BlendColorEntry(tint.copy(alpha = if (isLight) .72f else .62f))), saturation = 1.12f)
-    return drawBackdrop(
+    val colors = BlurDefaults.blurColors(listOf(BlendColorEntry(tint.copy(alpha = if (isLight) .82f else .76f))), saturation = 1.12f)
+    return clip(shape).drawBackdrop(
         backdrop,
         shape = { shape },
         effects = {
-            blur(7.dp.toPx())
+            blur(14.dp.toPx())
             blendColors(colors)
             noiseDither(.004f)
         },

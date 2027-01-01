@@ -511,14 +511,14 @@ private fun TrailingActionButton(
             floating && !useEffects -> if (isDarkTheme) Color(0xFF242424).copy(alpha = .88f) else Color(0xFFF5F5F5).copy(alpha = .82f)
             !floating && useEffects -> if (isDarkTheme) Color.Black.copy(alpha = .58f) else Color.White.copy(alpha = .62f)
             !floating -> MiuixTheme.colorScheme.surface
-            harmony -> if (isDarkTheme) Color.Black.copy(alpha = .36f) else Color(0xFFF5F5F5).copy(alpha = .48f)
-            else -> if (isDarkTheme) Color.Black.copy(alpha = .30f) else Color(0xFFF5F5F5).copy(alpha = .42f)
+            harmony -> if (isDarkTheme) Color(0xFF141416).copy(alpha = .50f) else Color(0xFFF6F6F8).copy(alpha = .60f)
+            else -> if (isDarkTheme) Color(0xFF141416).copy(alpha = .48f) else Color(0xFFF6F6F8).copy(alpha = .58f)
         }
     } else when (style) {
         NavigationStyle.LIQUID_GLASS -> if (isDarkTheme) {
-            Color(0xFF121212).copy(alpha = 0.4f)
+            Color(0xFF161618).copy(alpha = .56f)
         } else {
-            Color(0xFFFAFAFA).copy(alpha = 0.4f)
+            Color(0xFFFAFAFC).copy(alpha = .62f)
         }
         NavigationStyle.HYPER_OS_FLOATING, NavigationStyle.SOFT_GLASS, NavigationStyle.COUI,
         NavigationStyle.ALIVE -> if (isDarkTheme) {
@@ -563,7 +563,7 @@ private fun TrailingActionButton(
         Modifier.softGlassSurface(
             backdrop = backdrop,
             shape = CircleShape,
-            shadow = { floatingShadow },
+            shadow = null,
             dark = isDarkTheme,
             navigationMaterial = material,
         )
@@ -597,7 +597,7 @@ private fun TrailingActionButton(
                     })
                 )
             },
-            shadow = { floatingShadow },
+            shadow = null,
             innerShadow = if (softBackdropShadow) ({
                 InnerShadow(
                     radius = 8.dp * actionPressProgress,
@@ -1058,7 +1058,7 @@ private fun HyperFloatingNavigationBar(
                         Modifier.softGlassSurface(
                             backdrop = backdrop,
                             shape = capsule,
-                            shadow = if (suppressShadow) null else ({ floatingShadow }),
+                            shadow = null,
                             dark = isDarkTheme,
                             navigationMaterial = material,
                         )
@@ -1569,9 +1569,9 @@ private fun LiquidBottomTabs(
         if (isLightTheme) Color(0xFF0088FF) else Color(0xFF0091FF)
     val contentColor = if (isLightTheme) Color.Black else Color.White
     val containerColor = if (isLightTheme) {
-        Color(0xFFFAFAFA).copy(alpha = 0.4f)
+        Color(0xFFFAFAFC).copy(alpha = .62f)
     } else {
-        Color(0xFF121212).copy(alpha = 0.4f)
+        Color(0xFF161618).copy(alpha = .56f)
     }
     val tabsBackdrop = rememberKyantLayerBackdrop()
     val mochi = advancedMaterial && usesMochiGlass(followAppGlassMaterial = false)

@@ -60,17 +60,22 @@ internal data class AuraLayoutInfo(
     val wide get() = width >= 600f
     /** 横屏且宽屏：横屏侧栏、列表/详情双栏等大屏布局触发条件；竖屏手机恒为 false。 */
     val landscapeWide get() = landscape && wide
-    /** 超宽屏内容可读最大宽度；平板与非宽屏不封顶（Dp.Unspecified → widthIn 视为无限约束）。 */
-    val contentMaxWidth get() = if (wide && !tablet) 860.dp else Dp.Unspecified
+    /** 超宽屏内容可读最大宽度。 */
+    val contentMaxWidth get() = when {
+        tablet && landscape -> 800.dp
+        tablet -> 720.dp
+        wide -> 860.dp
+        else -> Dp.Unspecified
+    }
     /** 列表 + 详情左右双栏预留条件；具体页面后续按此开关接入。 */
     val detailTwoPane get() = landscapeWide
 
-    val gridColumns get() = if (tablet) { if (landscape) 6 else 4 } else if (landscape) 4 else 2
-    val listColumns get() = if (tablet) { if (landscape) 3 else 2 } else if (landscape) 2 else 1
+    val gridColumns get() = if (tablet) { if (landscape) 4 else 3 } else if (landscape) 4 else 2
+    val listColumns get() = if (tablet) { if (landscape) 2 else 1 } else if (landscape) 2 else 1
     // 平板横屏左侧有悬浮 Rail，边距由 Rail 避让层 + 这里的内容边距共同组成；
     // 28dp 是相对 Rail 药丸与右缘都适中的内容留白，避免原先 64dp 叠加居中收口造成的大空档。
-    val pageMargin get() = if (tablet) 28.dp else 16.dp
-    val homeTileWidth get() = ((width - pageMargin.value * 2 - 24) / if (tablet || landscape) 4.3f else 2.3f).coerceIn(112f, 156f).dp
+    val pageMargin get() = if (tablet) { if (landscape) 28.dp else 24.dp } else 16.dp
+    val homeTileWidth get() = if (tablet) { if (landscape) 168.dp else 160.dp } else 144.dp
 }
 
 /** 三模导航：手机底栏 / 手机横屏侧栏 / 平板宽屏侧栏，所有页面用同一判定收口。 */
@@ -86,6 +91,16 @@ internal val AuraLayoutInfo.railNavigation get() = navigationMode() != AuraNavig
 
 internal val LocalAuraLayout = staticCompositionLocalOf { AuraLayoutInfo() }
 internal val CompactPreferencePadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+
+@Composable
+internal fun Modifier.centeredFormContent(): Modifier {
+    val layout = LocalAuraLayout.current
+    return if (layout.tablet && layout.contentMaxWidth != Dp.Unspecified) {
+        fillMaxWidth()
+            .wrapContentWidth(Alignment.CenterHorizontally)
+            .widthIn(max = layout.contentMaxWidth)
+    } else this
+}
 
 /**
  * 超宽屏内容统一收口：横向占满、封顶到 [AuraLayoutInfo.contentMaxWidth] 后水平居中，

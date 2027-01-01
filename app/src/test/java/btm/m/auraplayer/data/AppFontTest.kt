@@ -103,8 +103,8 @@ class AppFontTest {
                 MyShortcutAction.LIKED_SONGS,
                 MyShortcutAction.HISTORY,
                 MyShortcutAction.CHARTS,
-                MyShortcutAction.DOWNLOADS,
                 MyShortcutAction.SETTINGS,
+                MyShortcutAction.APPEARANCE,
             ),
             MyShortcutAction.normalize(
                 listOf(

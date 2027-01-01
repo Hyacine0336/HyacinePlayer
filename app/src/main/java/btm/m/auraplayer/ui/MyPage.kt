@@ -296,7 +296,9 @@ internal fun MyPage(
         }
     }
 
-    val sharedCard = MyCardStyle(settings.homeSidebar.cornerRadiusDp.dp, settings.homeSidebar.showBorder)
+    val layout = LocalAuraLayout.current
+    val cardRadius = if (layout.tablet) 22.dp else 20.dp
+    val sharedCard = MyCardStyle(cardRadius, settings.homeSidebar.showBorder)
     CompositionLocalProvider(LocalMyCardStyle provides sharedCard) {
     PullToRefresh(
         isRefreshing = isRefreshing,
@@ -316,24 +318,75 @@ internal fun MyPage(
         WheelLazyColumn(
             modifier = pageContentModifier(),
             contentPadding = PaddingValues(
-                start = LocalAuraLayout.current.pageMargin,
-                end = LocalAuraLayout.current.pageMargin,
+                start = layout.pageMargin,
+                end = layout.pageMargin,
                 top = padding.calculateTopPadding() + 8.dp,
                 bottom = padding.calculateBottomPadding() + 24.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            if (providers.size > 1) item("my_providers") {
-                ProviderRow(providers, current.key, settings.navigation) { model.selectMusicSource(it) }
-            }
-            item("my_account") { AccountCard(current, open) }
-            item("my_signin") { KugouSignCard(model, open) }
-            item("my_listening_stats") { MyListeningStatsCard(model) }
-            item("my_actions") {
-                MyShortcutsCard(
-                    actions = actions,
-                    onCustomize = { showShortcutsSheet = true },
-                )
+            if (layout.tablet && layout.landscape) {
+                item("my_tablet_grid") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(20.dp),
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(0.42f),
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            AccountHeaderCard(current, model, open)
+                            MyShortcutsCard(
+                                actions = actions,
+                                onCustomize = { showShortcutsSheet = true },
+                            )
+                        }
+                        Column(
+                            modifier = Modifier.weight(0.58f),
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            if (providers.size > 1) {
+                                ProviderRow(providers, current.key, settings.navigation) { model.selectMusicSource(it) }
+                            }
+                            MyListeningStatsCard(model)
+                        }
+                    }
+                }
+            } else {
+                val centerOnPortraitTablet: @Composable (@Composable () -> Unit) -> Unit = { content ->
+                    if (layout.tablet) {
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                            Box(Modifier.widthIn(max = 720.dp).fillMaxWidth()) {
+                                content()
+                            }
+                        }
+                    } else {
+                        content()
+                    }
+                }
+                if (providers.size > 1) item("my_providers") {
+                    centerOnPortraitTablet {
+                        ProviderRow(providers, current.key, settings.navigation) { model.selectMusicSource(it) }
+                    }
+                }
+                item("my_account") {
+                    centerOnPortraitTablet {
+                        AccountHeaderCard(current, model, open)
+                    }
+                }
+                item("my_listening_stats") {
+                    centerOnPortraitTablet {
+                        MyListeningStatsCard(model)
+                    }
+                }
+                item("my_actions") {
+                    centerOnPortraitTablet {
+                        MyShortcutsCard(
+                            actions = actions,
+                            onCustomize = { showShortcutsSheet = true },
+                        )
+                    }
+                }
             }
         }
     }
@@ -402,63 +455,102 @@ private fun ProviderRow(
 }
 
 @Composable
-private fun AccountCard(state: MyProviderState, open: (String) -> Unit) {
-    MyGlassCard(Modifier.fillMaxWidth().clickable { open(state.loginRoute) }) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                Modifier
-                    .size(56.dp)
-                    .clip(CircleShape)
-                    .background(MiuixTheme.colorScheme.surfaceContainerHigh),
-                contentAlignment = Alignment.Center,
+private fun AccountHeaderCard(state: MyProviderState, model: AuraViewModel, open: (String) -> Unit) {
+    val colors = MiuixTheme.colorScheme
+    val today = remember { java.time.LocalDate.now() }
+    val signed = today.dayOfMonth in model.kugouSignedDays
+    LaunchedEffect(model.kugouLoggedIn) {
+        if (model.kugouLoggedIn) model.refreshKugouSign()
+    }
+    MyGlassCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { open(state.loginRoute) }
+                    .padding(horizontal = 18.dp, vertical = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                val avatar = state.account?.avatar.orEmpty()
-                if (avatar.isNotEmpty()) {
-                    Artwork(avatar, Modifier.fillMaxSize(), circular = true)
-                } else {
-                    Image(
-                        MiuixIcons.Symbol.ContactsCircle.toImageVector(),
-                        contentDescription = null,
-                        modifier = Modifier.size(30.dp),
-                        colorFilter = ColorFilter.tint(MiuixTheme.colorScheme.onSurfaceVariantSummary),
+                Box(
+                    Modifier
+                        .size(56.dp)
+                        .clip(CircleShape)
+                        .background(colors.surfaceContainerHigh),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val avatar = state.account?.avatar.orEmpty()
+                    if (avatar.isNotEmpty()) {
+                        Artwork(avatar, Modifier.fillMaxSize(), circular = true)
+                    } else {
+                        Image(
+                            MiuixIcons.Symbol.ContactsCircle.toImageVector(),
+                            contentDescription = null,
+                            modifier = Modifier.size(30.dp),
+                            colorFilter = ColorFilter.tint(colors.onSurfaceVariantSummary),
+                        )
+                    }
+                }
+                Column(Modifier.padding(start = 14.dp).weight(1f)) {
+                    Text(
+                        text = state.account?.nickname?.takeIf { it.isNotBlank() }
+                            ?: tr("not_logged_in", "未登录"),
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    val subtitle = buildString {
+                        append(state.title)
+                        if (state.vip.active) {
+                            append(" · ")
+                            append(state.vip.label.ifBlank { tr("vip", "会员") })
+                        }
+                        state.account?.let { if (it.userId > 0L) append(" · ${it.userId}") }
+                    }
+                    Text(
+                        text = subtitle,
+                        color = colors.onSurfaceVariantSummary,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(if (signed) colors.surfaceContainerHigh else colors.primary)
+                        .clickable(enabled = !signed && !model.kugouSigning) {
+                            if (model.kugouLoggedIn) model.kugouSignIn() else open("kugou_login")
+                        }
+                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        when {
+                            !model.kugouLoggedIn -> tr("kugou_login_action", "登录")
+                            model.kugouSigning -> tr("kugou_signing", "签到中…")
+                            signed -> tr("kugou_signed", "已签到")
+                            else -> tr("kugou_sign_action", "签到")
+                        },
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = if (signed) colors.onSurfaceVariantSummary else colors.onPrimary,
+                        maxLines = 1,
                     )
                 }
             }
-            Column(Modifier.padding(start = 14.dp).weight(1f)) {
+            if (model.kugouSignMessage.isNotBlank()) {
                 Text(
-                    text = state.account?.nickname?.takeIf { it.isNotBlank() }
-                        ?: tr("not_logged_in", "未登录"),
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(3.dp))
-                val subtitle = buildString {
-                    append(state.title)
-                    if (state.vip.active) {
-                        append(" · ")
-                        append(state.vip.label.ifBlank { tr("vip", "会员") })
-                    }
-                    state.account?.let { if (it.userId > 0L) append(" · ${it.userId}") }
-                }
-                Text(
-                    text = subtitle,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    fontSize = 12.sp,
+                    model.kugouSignMessage,
+                    modifier = Modifier.padding(start = 18.dp, end = 18.dp, bottom = 12.dp),
+                    fontSize = 11.5.sp,
+                    color = colors.primary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Image(
-                MiuixIcons.Symbol.ChevronForward.toImageVector(),
-                contentDescription = null,
-                modifier = Modifier.size(20.dp),
-                colorFilter = ColorFilter.tint(MiuixTheme.colorScheme.onSurfaceVariantSummary),
-            )
         }
     }
 }
@@ -930,7 +1022,7 @@ private fun MyShortcutsCustomizeSheet(
             )
 
             // 4-column visual icon grid
-            val rows = MyShortcutAction.entries.chunked(4)
+            val rows = MyShortcutAction.entries.filter { it != MyShortcutAction.DOWNLOADS }.chunked(4)
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 rows.forEach { rowItems ->
                     Row(
@@ -1050,128 +1142,7 @@ private fun ShortcutControlIconButton(
     }
 }
 
-@Composable
-private fun KugouSignCard(model: AuraViewModel, open: (String) -> Unit) {
-    val colors = MiuixTheme.colorScheme
-    val today = remember { java.time.LocalDate.now() }
-    val signed = today.dayOfMonth in model.kugouSignedDays
-    val monthDays = remember(today.year, today.monthValue) {
-        java.time.YearMonth.of(today.year, today.monthValue).lengthOfMonth()
-    }
-    val leading = remember(today.year, today.monthValue) {
-        java.time.LocalDate.of(today.year, today.monthValue, 1).dayOfWeek.value - 1
-    }
-    LaunchedEffect(model.kugouLoggedIn) {
-        if (model.kugouLoggedIn) model.refreshKugouSign()
-    }
-    MyGlassCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(tr("kugou_sign_title", "每日签到"), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        if (model.settings.value.kugouAutoSign) {
-                            tr("kugou_sign_subtitle", "自动签到已开启 · 领取畅听与概念版会员")
-                        } else {
-                            tr("kugou_sign_subtitle_manual", "手动签到 · 领取畅听与概念版会员")
-                        },
-                        fontSize = 12.sp,
-                        color = colors.onSurfaceVariantSummary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(if (signed) colors.surfaceContainerHigh else colors.primary)
-                        .clickable(enabled = !signed && !model.kugouSigning) {
-                            if (model.kugouLoggedIn) model.kugouSignIn() else open("kugou_login")
-                        }
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        when {
-                            !model.kugouLoggedIn -> tr("kugou_login_action", "登录")
-                            model.kugouSigning -> tr("kugou_signing", "签到中…")
-                            signed -> tr("kugou_signed", "已签到")
-                            else -> tr("kugou_sign_action", "签到")
-                        },
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = if (signed) colors.onSurfaceVariantSummary else colors.onPrimary,
-                    )
-                }
-            }
-            if (model.kugouSignMessage.isNotBlank()) {
-                Text(
-                    model.kugouSignMessage,
-                    modifier = Modifier.padding(top = 6.dp),
-                    fontSize = 11.5.sp,
-                    color = colors.primary,
-                )
-            }
-            Spacer(Modifier.height(12.dp))
-            Text(
-                "${today.year} 年 ${today.monthValue} 月",
-                fontSize = 12.sp,
-                color = colors.onSurfaceVariantSummary,
-            )
-            Spacer(Modifier.height(8.dp))
-            Row(Modifier.fillMaxWidth()) {
-                listOf("一", "二", "三", "四", "五", "六", "日").forEach { label ->
-                    Text(
-                        label,
-                        modifier = Modifier.weight(1f),
-                        fontSize = 10.5.sp,
-                        color = colors.onSurfaceVariantSummary,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    )
-                }
-            }
-            Spacer(Modifier.height(4.dp))
-            val totalCells = leading + monthDays
-            val rows = (totalCells + 6) / 7
-            repeat(rows) { row ->
-                Row(Modifier.fillMaxWidth()) {
-                    repeat(7) { col ->
-                        val day = row * 7 + col - leading + 1
-                        Box(Modifier.weight(1f).height(30.dp), contentAlignment = Alignment.Center) {
-                            if (day in 1..monthDays) {
-                                val isSigned = day in model.kugouSignedDays
-                                val isToday = day == today.dayOfMonth
-                                Box(
-                                    modifier = Modifier
-                                        .size(26.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            when {
-                                                isSigned -> colors.primary
-                                                isToday -> colors.primaryContainer
-                                                else -> androidx.compose.ui.graphics.Color.Transparent
-                                            },
-                                        ),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        day.toString(),
-                                        fontSize = 11.sp,
-                                        color = when {
-                                            isSigned -> colors.onPrimary
-                                            isToday -> colors.onPrimaryContainer
-                                            else -> colors.onSurfaceVariantSummary
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
+
 
 @Composable
 private fun MyListeningStatsCard(model: AuraViewModel) {

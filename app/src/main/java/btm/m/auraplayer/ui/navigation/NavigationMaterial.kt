@@ -110,7 +110,7 @@ object NavigationMaterialSettings {
             followLight = 125, shadow = 105,
         )
         HyperOsMaterialPreset.HARMONY_OS -> NavigationMaterial(
-            blur = 165, opacity = 68, refraction = 85, thickness = 135,
+            blur = 165, opacity = 84, refraction = 85, thickness = 135,
             highlight = 160, dispersion = true, selectionOpacity = 145,
             pressBoost = 125, innerGlow = 150, innerGlowRange = 135,
             followLight = 140, shadow = 75,
