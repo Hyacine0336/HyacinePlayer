@@ -59,6 +59,7 @@ object HyperLightPresetImporter {
 
     private val METADATA_KEYS = setOf(
         "preset_name", "name", "title", "version", "schema", "author", "description", "timestamp",
+        "appname", "module", "items",
     )
 
     private fun camelToSnake(key: String): String {
@@ -81,6 +82,7 @@ object HyperLightPresetImporter {
         if (trimmed in ALLOWED_KEYS) return trimmed
         val snake = camelToSnake(trimmed).lowercase()
         return when {
+            snake == "global_blur_radius" -> "soft_glass_global_bg_blur_radius"
             snake in ALLOWED_KEYS -> snake
             "soft_glass_global_$snake" in ALLOWED_KEYS -> "soft_glass_global_$snake"
             "soft_glass_$snake" in ALLOWED_KEYS -> "soft_glass_$snake"
@@ -109,12 +111,34 @@ object HyperLightPresetImporter {
                 collectParams(value, recognized, depth + 1, ignoredCounter)
                 continue
             }
-            if (key.equals("presets", ignoreCase = true) && value is org.json.JSONArray) {
+            if (value is org.json.JSONArray) {
+                if (key.equals("presets", ignoreCase = true)) {
+                    for (i in 0 until value.length()) {
+                        val item = value.optJSONObject(i)
+                        if (item != null) {
+                            collectParams(item, recognized, depth + 1, ignoredCounter)
+                            break
+                        }
+                    }
+                    continue
+                }
                 for (i in 0 until value.length()) {
-                    val item = value.optJSONObject(i)
-                    if (item != null) {
-                        collectParams(item, recognized, depth + 1, ignoredCounter)
-                        break
+                    val item = value.optJSONObject(i) ?: continue
+                    val itemKey = item.optString("key").trim()
+                    if (itemKey.isNotEmpty()) {
+                        val canonicalItemKey = canonicalizeKey(itemKey)
+                        val itemValue = when {
+                            item.has("value") && !item.isNull("value") -> item.opt("value")
+                            item.has("val") && !item.isNull("val") -> item.opt("val")
+                            else -> null
+                        }
+                        if (canonicalItemKey != null) {
+                            if (itemValue != null && itemValue != JSONObject.NULL) {
+                                recognized[canonicalItemKey] = itemValue
+                            }
+                        } else {
+                            ignoredCounter[0]++
+                        }
                     }
                 }
                 continue
@@ -139,7 +163,11 @@ object HyperLightPresetImporter {
 
         val presetName = listOf("preset_name", "name", "title")
             .firstNotNullOfOrNull { key -> root.optString(key).trim().takeIf { it.isNotEmpty() && it != "null" } }
-            .orEmpty()
+            ?: run {
+                val appName = root.optString("appName").trim().takeIf { it.isNotEmpty() && it != "null" }
+                val module = root.optString("module").trim().takeIf { it.isNotEmpty() && it != "null" }
+                listOfNotNull(appName, module).joinToString(" · ")
+            }
 
         val recognized = LinkedHashMap<String, Any>()
         val ignoredCounter = intArrayOf(0)
