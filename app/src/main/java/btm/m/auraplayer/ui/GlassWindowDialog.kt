@@ -10,6 +10,7 @@ import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,6 +46,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -250,57 +252,61 @@ fun WindowDialog(
             }
             .pointerInput(Unit) { detectTapGestures { /* Consume taps inside the dialog. */ } }
             .then(
-                Modifier.aliveAwareGlassSurface(activeBackdrop, dialogShape, backgroundColor)
-                    ?: if (usesHyperGlass()) {
-                        Modifier.hyperGlassSurface(
-                            activeBackdrop, dialogShape,
-                            material = GlassDialogDefaults.material(),
-                            stroke = GlassDialogDefaults.stroke(),
-                            fill = GlassDialogDefaults.containerColor(),
-                        )
-                    } else if (usesSoftGlass()) {
-                        Modifier.softGlassSurface(activeBackdrop, dialogShape, fill = backgroundColor, thick = true)
-                    } else if (usesSolidGlass()) {
-                        Modifier
-                            .shadow(16.dp, dialogShape, clip = false)
-                            .clip(dialogShape)
-                            .background(MiuixTheme.colorScheme.surfaceContainer, dialogShape)
-                    } else if (materialUi && expressiveScheme != null) {
-                        Modifier
-                            .shadow(16.dp, dialogShape, clip = false)
-                            .clip(dialogShape)
-                            .background(expressiveScheme.surfaceContainerHigh, dialogShape)
-                    } else {
-                        val advancedMaterial = LocalAdvancedMaterialEnabled.current
-                        val mochi = activeBackdrop != null && usesMochiGlass()
-                        Modifier
-                            .clip(dialogShape)
-                            .then(
-                                if (advancedMaterial && activeBackdrop != null) {
-                                    Modifier.drawLiquidGlassBackdrop(
-                                        backdrop = activeBackdrop,
-                                        shape = { dialogShape },
-                                        effects = {
-                                            vibrancy()
-                                            blur(14.dp.toPx())
-                                            lens(16.dp.toPx(), 16.dp.toPx(), chromaticAberration = true)
-                                        },
-                                        highlight = {
-                                            Highlight.Default.copy(alpha = .70f)
-                                        },
-                                        thick = true,
-                                    )
-                                } else Modifier
+                if (materialUi && expressiveScheme != null) {
+                    Modifier
+                        .shadow(16.dp, dialogShape, clip = false)
+                        .clip(dialogShape)
+                        .background(expressiveScheme.surfaceContainerHigh, dialogShape)
+                        .border(0.75.dp, expressiveScheme.outlineVariant.copy(alpha = 0.28f), dialogShape)
+                } else {
+                    Modifier.aliveAwareGlassSurface(activeBackdrop, dialogShape, backgroundColor)
+                        ?: if (usesHyperGlass()) {
+                            Modifier.hyperGlassSurface(
+                                activeBackdrop, dialogShape,
+                                material = GlassDialogDefaults.material(),
+                                stroke = GlassDialogDefaults.stroke(),
+                                fill = GlassDialogDefaults.containerColor(),
                             )
-                            .background(
-                                color = backgroundColor.copy(alpha = when {
-                                    mochi -> .30f
-                                    advancedMaterial -> .87f
-                                    else -> 1f
-                                }),
-                                shape = dialogShape,
-                            )
-                    }
+                        } else if (usesSoftGlass()) {
+                            Modifier.softGlassSurface(activeBackdrop, dialogShape, fill = backgroundColor, thick = true)
+                        } else if (usesSolidGlass()) {
+                            Modifier
+                                .shadow(16.dp, dialogShape, clip = false)
+                                .clip(dialogShape)
+                                .background(MiuixTheme.colorScheme.surfaceContainer, dialogShape)
+                        } else {
+                            val advancedMaterial = LocalAdvancedMaterialEnabled.current
+                            val mochi = activeBackdrop != null && usesMochiGlass()
+                            Modifier
+                                .clip(dialogShape)
+                                .then(
+                                    if (advancedMaterial && activeBackdrop != null) {
+                                        Modifier.drawLiquidGlassBackdrop(
+                                            backdrop = activeBackdrop,
+                                            shape = { dialogShape },
+                                            effects = {
+                                                vibrancy()
+                                                blur(18.dp.toPx())
+                                                lens(16.dp.toPx(), 16.dp.toPx(), chromaticAberration = true)
+                                            },
+                                            highlight = {
+                                                Highlight.Default.copy(alpha = .70f)
+                                            },
+                                            thick = true,
+                                        )
+                                    } else Modifier
+                                )
+                                .background(
+                                    color = backgroundColor.copy(alpha = when {
+                                        mochi -> .30f
+                                        advancedMaterial -> .90f
+                                        else -> 1f
+                                    }),
+                                    shape = dialogShape,
+                                )
+                                .hyacineGlassRimAndDepth(dialogShape, backgroundColor.luminance() < 0.5f)
+                        }
+                }
             )
             .padding(horizontal = insideMargin.width, vertical = insideMargin.height)
 

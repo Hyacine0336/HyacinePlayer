@@ -22,6 +22,13 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 /** One material implementation for flat and cascading dropdown surfaces. */
 @Composable
 internal fun Modifier.glassMenuSurface(backdrop: Backdrop?, shape: Shape): Modifier {
+    if (LocalAppUiStyle.current == AppUiStyle.MATERIAL) {
+        val scheme = rememberActiveExpressiveScheme()
+        val container = if (scheme.dark) scheme.surfaceContainerHigh else scheme.surfaceContainerLow
+        return shadow(12.dp, shape, clip = false)
+            .background(container, shape)
+            .border(BorderStroke(0.5.dp, scheme.outlineVariant.copy(alpha = if (scheme.dark) .28f else .18f)), shape)
+    }
     aliveAwareGlassSurface(backdrop, shape, MiuixTheme.colorScheme.surfaceContainer, this)?.let { return it }
     val surface = MiuixTheme.colorScheme.surfaceContainer
     val light = surface.luminance() > .5f
@@ -45,20 +52,12 @@ internal fun Modifier.glassMenuSurface(backdrop: Backdrop?, shape: Shape): Modif
             )
     }
     if (usesSoftGlass()) return softGlassSurface(backdrop, shape, thick = true)
-    val uiStyle = LocalAppUiStyle.current
-    if (uiStyle == AppUiStyle.MATERIAL) {
-        val scheme = rememberActiveExpressiveScheme()
-        val container = if (scheme.dark) scheme.surfaceContainerHigh else scheme.surfaceContainerLow
-        return shadow(12.dp, shape, clip = false)
-            .background(container, shape)
-            .border(BorderStroke(0.5.dp, scheme.outlineVariant.copy(alpha = if (scheme.dark) .28f else .18f)), shape)
-    }
-    val tint = (if (light) Color(0xFFF6F6F8) else surface).copy(alpha = if (light) .84f else .82f)
-    val blurRadius = 10.dp
-    val lensHeight = 10.dp
-    val lensAmount = 28.dp
+    val tint = (if (light) Color(0xFFF6F6F9) else surface).copy(alpha = if (light) .88f else .85f)
+    val blurRadius = 16.dp
+    val lensHeight = 14.dp
+    val lensAmount = 32.dp
     val chromatic = true
-    val highlightAlpha = .70f
+    val highlightAlpha = .85f
     val advancedMaterial = LocalAdvancedMaterialEnabled.current && top.yukonga.miuix.kmp.material.isRuntimeShaderSupported()
     if (!advancedMaterial) {
         val solidTint = tint.copy(alpha = 1f)
@@ -85,5 +84,6 @@ internal fun Modifier.glassMenuSurface(backdrop: Backdrop?, shape: Shape): Modif
                 shadow = null,
                 innerShadow = null, onDrawSurface = { drawRect(overlay) }, thick = true,
             )
+            .hyacineGlassRimAndDepth(shape, !light)
     }
 }

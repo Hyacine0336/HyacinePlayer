@@ -242,6 +242,24 @@ private fun MyGlassCard(
     style: MyCardStyle = LocalMyCardStyle.current,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    if (LocalAppUiStyle.current == AppUiStyle.MATERIAL) {
+        val expressive = rememberActiveExpressiveScheme()
+        val shape = RoundedCornerShape(24.dp)
+        Column(
+            modifier
+                .clip(shape)
+                .background(expressive.surfaceContainerLow, shape)
+                .then(
+                    if (style.outlined) {
+                        Modifier.border(0.75.dp, expressive.outlineVariant.copy(alpha = 0.28f), shape)
+                    } else {
+                        Modifier
+                    }
+                ),
+            content = content,
+        )
+        return
+    }
     val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
     val container = MiuixTheme.colorScheme.surfaceContainer.copy(alpha = if (dark) 0.58f else 0.76f)
     Column(
@@ -408,15 +426,24 @@ private fun ProviderRow(
     onSelect: (String) -> Unit,
 ) {
     if (providers.isEmpty()) return
+    val materialUi = LocalAppUiStyle.current == AppUiStyle.MATERIAL
+    val expressive = if (materialUi) rememberActiveExpressiveScheme() else null
     val scheme = MiuixTheme.colorScheme
     val dark = scheme.surface.luminance() < .5f
     val shape = RoundedCornerShape(22.dp)
-    val fill = scheme.surfaceContainer.copy(alpha = if (dark) .58f else .76f)
+    val fill = if (materialUi && expressive != null) {
+        expressive.surfaceContainerHighest
+    } else {
+        scheme.surfaceContainer.copy(alpha = if (dark) .58f else .76f)
+    }
     Box(
         Modifier.fillMaxWidth().height(46.dp)
             .clip(shape)
             .background(fill)
-            .border(0.8.dp, scheme.outline.copy(alpha = 0.10f), shape),
+            .then(
+                if (materialUi) Modifier
+                else Modifier.border(0.8.dp, scheme.outline.copy(alpha = 0.10f), shape)
+            ),
     ) {
         val selectedIndex = providers.indexOfFirst { it.key == selected }.coerceAtLeast(0)
         val progress by animateFloatAsState(
@@ -427,7 +454,11 @@ private fun ProviderRow(
         Canvas(Modifier.fillMaxSize().padding(4.dp)) {
             val segment = size.width / providers.size
             drawRoundRect(
-                color = scheme.primaryContainer.copy(alpha = if (dark) .58f else .72f),
+                color = if (materialUi && expressive != null) {
+                    expressive.secondaryContainer
+                } else {
+                    scheme.primaryContainer.copy(alpha = if (dark) .58f else .72f)
+                },
                 topLeft = Offset(segment * progress, 0f),
                 size = Size(segment, size.height),
                 cornerRadius = CornerRadius(16.dp.toPx()),
@@ -442,7 +473,11 @@ private fun ProviderRow(
                     ) {
                         Text(
                             text = item.title,
-                            color = if (active) scheme.onPrimaryContainer else scheme.onSurfaceVariantSummary,
+                            color = if (materialUi && expressive != null) {
+                                if (active) expressive.onSecondaryContainer else expressive.onSurfaceVariant
+                            } else {
+                                if (active) scheme.onPrimaryContainer else scheme.onSurfaceVariantSummary
+                            },
                             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                             fontSize = 13.sp,
                             maxLines = 1,

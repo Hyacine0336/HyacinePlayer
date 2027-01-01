@@ -3395,57 +3395,67 @@ private fun FullPlayerMetadataAndActionsLayer(
                     this.alpha = if (mixVisual == null) trackFade.value else mixFromAlpha
                 },
         ) {
-            Box(Modifier.fillMaxWidth()) {
-                Text(
-                    mixVisual?.fromTitle ?: song.title,
-                    color = miniColor,
-                    fontSize = 20.sp,
-                    lineHeight = 25.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    mixVisual?.fromTitle ?: song.title,
-                    color = m.lyricInk,
-                    fontSize = 20.sp,
-                    lineHeight = 25.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.graphicsLayer { alpha = m.e.coerceIn(0f, 1f) },
-                )
-            }
-            Box(Modifier.fillMaxWidth()) {
-                if (showMiniArtist) {
-                    Box(
-                        Modifier.graphicsLayer {
-                            alpha = (1f - m.e * 2f).coerceIn(0f, 1f)
-                        },
-                    ) {
-                        PlayerMetadataArtistLine(
-                            model = model,
-                            songArtist = song.artist,
-                            overrideText = mixVisual?.fromArtist,
-                            color = miniColor.copy(alpha = .8f),
+            AnimatedContent(
+                targetState = song.key,
+                transitionSpec = {
+                    fadeIn(AuraMotion.quickFade(180)) togetherWith fadeOut(AuraMotion.quickFadeOut(120))
+                },
+                label = "miniPlayerTrackMeta",
+            ) { _ ->
+                Column(Modifier.fillMaxWidth()) {
+                    Box(Modifier.fillMaxWidth()) {
+                        Text(
+                            mixVisual?.fromTitle ?: song.title,
+                            color = miniColor,
+                            fontSize = 20.sp,
+                            lineHeight = 25.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            mixVisual?.fromTitle ?: song.title,
+                            color = m.lyricInk,
+                            fontSize = 20.sp,
+                            lineHeight = 25.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.graphicsLayer { alpha = m.e.coerceIn(0f, 1f) },
+                        )
+                    }
+                    Box(Modifier.fillMaxWidth()) {
+                        if (showMiniArtist) {
+                            Box(
+                                Modifier.graphicsLayer {
+                                    alpha = (1f - m.e * 2f).coerceIn(0f, 1f)
+                                },
+                            ) {
+                                PlayerMetadataArtistLine(
+                                    model = model,
+                                    songArtist = song.artist,
+                                    overrideText = mixVisual?.fromArtist,
+                                    color = miniColor.copy(alpha = .8f),
+                                    fontSize = 16.sp,
+                                    lineHeight = 21.sp,
+                                    static = false,
+                                )
+                            }
+                        }
+                        Text(
+                            song.artist,
+                            color = artistColor,
                             fontSize = 16.sp,
                             lineHeight = 21.sp,
-                            static = false,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.graphicsLayer {
+                                alpha = ((m.e - .5f) * 2f).coerceIn(0f, 1f)
+                            },
                         )
                     }
                 }
-                Text(
-                    song.artist,
-                    color = artistColor,
-                    fontSize = 16.sp,
-                    lineHeight = 21.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.graphicsLayer {
-                        alpha = ((m.e - .5f) * 2f).coerceIn(0f, 1f)
-                    },
-                )
             }
             if (mixVisual != null) {
                 Column(

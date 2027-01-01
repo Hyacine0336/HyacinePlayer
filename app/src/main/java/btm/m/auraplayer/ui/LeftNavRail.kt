@@ -380,7 +380,7 @@ private fun RailTabStrip(
     var touchY by remember { mutableFloatStateOf(0f) }
     var dragY by remember { mutableFloatStateOf(0f) }
     var pressedIndex by remember { mutableIntStateOf(-1) }
-    val navSpring = spring<Float>(dampingRatio = 0.80f, stiffness = 380f)
+    val navSpring = AuraMotion.splitSelectSpring<Float>(isMaterial)
     val railScope = rememberCoroutineScope()
     val glowProgress by animateFloatAsState(
         targetValue = if (touching) 1f else 0f,

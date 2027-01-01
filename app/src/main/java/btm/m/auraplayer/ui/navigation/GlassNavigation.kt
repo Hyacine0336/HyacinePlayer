@@ -511,14 +511,14 @@ private fun TrailingActionButton(
             floating && !useEffects -> if (isDarkTheme) Color(0xFF242424).copy(alpha = .88f) else Color(0xFFF5F5F5).copy(alpha = .82f)
             !floating && useEffects -> if (isDarkTheme) Color.Black.copy(alpha = .58f) else Color.White.copy(alpha = .62f)
             !floating -> MiuixTheme.colorScheme.surface
-            harmony -> if (isDarkTheme) Color(0xFF141416).copy(alpha = .50f) else Color(0xFFF6F6F8).copy(alpha = .60f)
-            else -> if (isDarkTheme) Color(0xFF141416).copy(alpha = .48f) else Color(0xFFF6F6F8).copy(alpha = .58f)
+            harmony -> if (isDarkTheme) Color(0xFF141416).copy(alpha = .66f) else Color(0xFFF6F6F8).copy(alpha = .74f)
+            else -> if (isDarkTheme) Color(0xFF141416).copy(alpha = .66f) else Color(0xFFF6F6F8).copy(alpha = .74f)
         }
     } else when (style) {
         NavigationStyle.LIQUID_GLASS -> if (isDarkTheme) {
-            Color(0xFF161618).copy(alpha = .56f)
+            Color(0xFF161618).copy(alpha = .66f)
         } else {
-            Color(0xFFFAFAFC).copy(alpha = .62f)
+            Color(0xFFFAFAFC).copy(alpha = .74f)
         }
         NavigationStyle.HYPER_OS_FLOATING, NavigationStyle.SOFT_GLASS, NavigationStyle.COUI,
         NavigationStyle.ALIVE -> if (isDarkTheme) {
@@ -1569,9 +1569,9 @@ private fun LiquidBottomTabs(
         if (isLightTheme) Color(0xFF0088FF) else Color(0xFF0091FF)
     val contentColor = if (isLightTheme) Color.Black else Color.White
     val containerColor = if (isLightTheme) {
-        Color(0xFFFAFAFC).copy(alpha = .62f)
+        Color(0xFFFAFAFC).copy(alpha = .74f)
     } else {
-        Color(0xFF161618).copy(alpha = .56f)
+        Color(0xFF161618).copy(alpha = .66f)
     }
     val tabsBackdrop = rememberKyantLayerBackdrop()
     val mochi = advancedMaterial && usesMochiGlass(followAppGlassMaterial = false)

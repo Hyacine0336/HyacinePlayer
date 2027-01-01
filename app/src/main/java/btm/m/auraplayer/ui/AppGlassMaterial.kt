@@ -2,6 +2,7 @@
 package btm.m.auraplayer.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerBasedShape
@@ -18,6 +19,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
@@ -131,12 +133,38 @@ internal fun Modifier.hyperGlassProgressiveBlur(
     )
 }
 
+internal fun Modifier.hyacineGlassRimAndDepth(
+    shape: Shape,
+    dark: Boolean,
+    strength: Float = 1f,
+): Modifier = border(
+    width = 1.dp,
+    brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+        0f to Color.White.copy(alpha = ((if (dark) 0.28f else 0.48f) * strength).coerceIn(0f, 1f)),
+        0.45f to Color.White.copy(alpha = ((if (dark) 0.11f else 0.16f) * strength).coerceIn(0f, 1f)),
+        1f to Color.White.copy(alpha = ((if (dark) 0.04f else 0.06f) * strength).coerceIn(0f, 1f)),
+    ),
+    shape = shape,
+).drawWithContent {
+    drawContent()
+    val sheenHeight = size.height * 0.38f
+    if (sheenHeight > 0f) {
+        drawRect(
+            brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                0f to Color.White.copy(alpha = ((if (dark) 0.08f else 0.14f) * strength).coerceIn(0f, 1f)),
+                1f to Color.Transparent,
+                endY = sheenHeight,
+            ),
+        )
+    }
+}
+
 @Composable
 internal fun GlassMaterial.translucentHyperGlass(navigationMaterial: NavigationMaterial? = null): GlassMaterial =
     remember(this, navigationMaterial?.blur, navigationMaterial?.opacity) {
-        fun Color.translucent() = copy(alpha = navigationMaterial?.alpha(alpha * .82f) ?: (alpha * .82f))
+        fun Color.translucent() = copy(alpha = navigationMaterial?.alpha(alpha * .92f) ?: (alpha * .92f))
         copy(
-            blurRadius = blurRadius * (.88f * (navigationMaterial?.blur ?: 100) / 100f),
+            blurRadius = blurRadius * (1.05f * (navigationMaterial?.blur ?: 100) / 100f),
             first = first.copy(color = first.color.translucent()),
             second = second?.let { it.copy(color = it.color.translucent()) },
             third = third?.let { it.copy(color = it.color.translucent()) },
@@ -201,6 +229,11 @@ internal fun Modifier.miuixHyperGlassSurface(
     alpha: Float = 1f,
     navigationMaterial: NavigationMaterial? = null,
 ): Modifier {
+    if (LocalAppUiStyle.current == AppUiStyle.MATERIAL) {
+        val scheme = rememberActiveExpressiveScheme()
+        return background(scheme.surfaceContainerHigh, shape)
+            .border(0.75.dp, scheme.outlineVariant.copy(alpha = 0.35f), shape)
+    }
     val glassShape = remember(shape) {
         when (shape) {
             is GlassShape -> shape
@@ -213,6 +246,7 @@ internal fun Modifier.miuixHyperGlassSurface(
     if (!LocalAdvancedMaterialEnabled.current || backdrop == null || !isRuntimeShaderSupported()) {
         return background(fill.copy(alpha = alpha), shape)
     }
+    val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
     val base = if (shadow != null) {
         materialSurfaceShadow(shape, Shadow.Default.copy(radius = 8.dp, alpha = .20f)).clip(shape)
     } else {
@@ -225,9 +259,9 @@ internal fun Modifier.miuixHyperGlassSurface(
         stroke = stroke,
         shadow = null,
         alpha = alpha,
-        shading = false,
+        shading = true,
         fallback = Modifier.background(fill.copy(alpha = 1f), shape),
-    )
+    ).hyacineGlassRimAndDepth(shape, dark)
 }
 
 @Composable
@@ -241,6 +275,14 @@ internal fun Modifier.drawAppGlassBackdrop(
     layerBlock: (GraphicsLayerScope.() -> Unit)? = null,
     onDrawSurface: (DrawScope.() -> Unit)? = null,
 ): Modifier {
+    if (LocalAppUiStyle.current == AppUiStyle.MATERIAL) {
+        val scheme = rememberActiveExpressiveScheme()
+        val m3Outline = shape()
+        return background(scheme.surfaceContainerHigh, m3Outline)
+            .border(0.75.dp, scheme.outlineVariant.copy(alpha = 0.35f), m3Outline)
+            .clip(m3Outline)
+            .drawBehind { onDrawSurface?.invoke(this) }
+    }
     val aliveSettings = rememberAliveMaterialSettings()
     if (usesAliveGlass()) {
         val aliveOutline = shape()
@@ -291,6 +333,14 @@ internal fun Modifier.drawAppGlassPlainBackdrop(
     effects: BackdropEffectScope.() -> Unit,
     onDrawSurface: DrawScope.() -> Unit,
 ): Modifier {
+    if (LocalAppUiStyle.current == AppUiStyle.MATERIAL) {
+        val scheme = rememberActiveExpressiveScheme()
+        val m3Outline = shape()
+        return background(scheme.surfaceContainerHigh, m3Outline)
+            .border(0.75.dp, scheme.outlineVariant.copy(alpha = 0.35f), m3Outline)
+            .clip(m3Outline)
+            .drawBehind(onDrawSurface)
+    }
     val aliveSettings = rememberAliveMaterialSettings()
     if (usesAliveGlass()) {
         val aliveOutline = shape()
@@ -341,6 +391,23 @@ internal fun AuraCapsuleGlassFloatingToolbar(
 ) {
     val capsuleShape = remember {
         GlassShape(CornerSize(50), CornerSize(50), CornerSize(50), CornerSize(50))
+    }
+    if (LocalAppUiStyle.current == AppUiStyle.MATERIAL) {
+        val scheme = rememberActiveExpressiveScheme()
+        GlassFloatingToolbar(
+            modifier = modifier
+                .background(scheme.surfaceContainerHigh, CircleShape)
+                .border(0.75.dp, scheme.outlineVariant.copy(alpha = 0.35f), CircleShape),
+            backdrop = null,
+            cornerRadius = GlassFloatingToolbarDefaults.CornerRadius,
+            shape = capsuleShape,
+            outSidePadding = outSidePadding,
+            fill = Color.Transparent,
+            stroke = null,
+            shadow = null,
+            content = content,
+        )
+        return
     }
     if (usesHyperGlass() && !usesSolidGlass()) {
         GlassFloatingToolbar(

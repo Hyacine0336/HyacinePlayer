@@ -6,9 +6,10 @@ import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.TweenSpec
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import top.yukonga.miuix.kmp.anim.folmeSpring
 
 /**
- * 集中动效参数表（融合 upstream-alives / PEACE-MUSIC 规范）。
+ * 集中动效参数表（融合 MiuiX Folme 物理规范与 Material 3 Expressive 规范）。
  *
  * 使用物理弹簧驱动位移与缩放（带轻盈阻尼和速度承接），配合强调减速/加速曲线驱动透明度，
  * 避免固定时长 linear/tween 带来的机械感。
@@ -99,4 +100,20 @@ internal object AuraMotion {
         stiffness = (SeamlessRecoverStiffness * speed * speed).coerceIn(100f, 1800f),
         visibilityThreshold = SeamlessRecoverVisibilityThreshold,
     )
+
+    /** 双栏协同入场弹簧：HyperOS 走 MiuiX Folme，Material 走 M3 Expressive 空间弹簧。 */
+    fun <T> splitEnterSpring(material: Boolean): SpringSpec<T> =
+        if (material) m3ExpressiveSpatialSpring() else folmeSpring(damping = 0.90f, response = 0.36f)
+
+    /** 双栏右栏同级切换弹簧。 */
+    fun <T> splitSwapSpring(material: Boolean): SpringSpec<T> =
+        if (material) m3ExpressiveSpatialSpring() else folmeSpring(damping = 0.92f, response = 0.32f)
+
+    /** 双栏左栏选中指示器/底色过渡弹簧。 */
+    fun <T> splitSelectSpring(material: Boolean): SpringSpec<T> =
+        if (material) m3ExpressiveEffectsSpring() else folmeSpring(damping = 0.92f, response = 0.28f)
+
+    /** 双栏右栏内部子页压栈/出栈弹簧。 */
+    fun <T> splitPushSpring(material: Boolean): SpringSpec<T> =
+        if (material) m3ExpressiveSpatialSpring() else folmeSpring(damping = 0.92f, response = 0.34f)
 }

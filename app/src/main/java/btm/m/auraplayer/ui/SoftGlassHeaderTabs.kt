@@ -86,19 +86,65 @@ internal fun SoftGlassHeaderTabs(
     pillInset: Dp? = null,
     onSelected: (Int) -> Unit,
 ) {
-    if (!forceSoft) {
-        when (if (usesHyperGlass() && material != null) AppUiStyle.HYPER else LocalAppUiStyle.current) {
-            AppUiStyle.MATERIAL -> {
-                MaterialExpressiveSegmentedTabs(
-                    tabs = tabs,
-                    selected = selected,
-                    scrollable = scrollable && !LocalAuraLayout.current.tablet,
-                    onSelected = onSelected,
-                )
-                return
+    if (LocalAppUiStyle.current == AppUiStyle.MATERIAL) {
+        val expressive = rememberActiveExpressiveScheme()
+        val layout = LocalAuraLayout.current
+        val inset = pillInset ?: layout.pageMargin
+        val shape = remember { Capsule() }
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val effectiveWidthScale = if (layout.tablet) 1f else widthScale
+            val effectiveFinalWidthScale = if (layout.tablet) 1f else finalWidthScale
+            val tabsWidth = ((maxWidth - inset * 2).coerceAtLeast(0.dp) * effectiveWidthScale)
+                .coerceAtMost(maxWidth) * effectiveFinalWidthScale
+            val useScroll = scrollable && !layout.tablet && tabsWidth < (tabs.size * 84).dp
+            Row(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .width(tabsWidth)
+                    .padding(vertical = 8.dp)
+                    .clip(shape)
+                    .background(expressive.surfaceContainerHighest, shape)
+                    .padding(4.dp)
+                    .then(if (useScroll) Modifier.horizontalScroll(rememberScrollState()) else Modifier),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                tabs.forEachIndexed { index, label ->
+                    val active = index == selected
+                    val interaction = remember { MutableInteractionSource() }
+                    val tabBackground by animateColorAsState(
+                        if (active) expressive.secondaryContainer else Color.Transparent,
+                        m3ExpressiveSpatialSpring(),
+                        label = "m3TabContainer$index",
+                    )
+                    val tabTextColor by animateColorAsState(
+                        if (active) expressive.onSecondaryContainer else expressive.onSurfaceVariant,
+                        m3ExpressiveSpatialSpring(),
+                        label = "m3TabText$index",
+                    )
+                    Box(
+                        (if (useScroll) Modifier.width(80.dp) else Modifier.weight(1f))
+                            .height(53.dp * 0.93f * 0.97f * 0.92f - 8.dp)
+                            .pressScale(interaction, pressedScale = .97f)
+                            .clip(shape)
+                            .background(tabBackground, shape)
+                            .clickable(interactionSource = interaction, indication = null) { onSelected(index) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            label,
+                            color = tabTextColor,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                            fontSize = 14.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 6.dp),
+                        )
+                    }
+                }
             }
-            AppUiStyle.HYPER -> Unit
         }
+        return
     }
     val backdrop = LocalToolbarBackdrop.current
     val scheme = MiuixTheme.colorScheme

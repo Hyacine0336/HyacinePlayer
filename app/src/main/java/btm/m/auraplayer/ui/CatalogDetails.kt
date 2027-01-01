@@ -603,6 +603,295 @@ internal fun CatalogDetailPage(
         mutableStateOf(favoritePrefs.getBoolean(collection.key, false))
     }
     fun openAlbum(album: CatalogAlbum) { model.openCatalogAlbum(album, cloud = collection.key.startsWith("cloud:")) }
+    val splitPane = layout.tablet && layout.landscape && layout.width >= 840f
+    val detailSections: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {
+        if (artist && related.isNotEmpty()) item("new_release") {
+            val release = related.maxByOrNull { it.published }!!
+            Row(Modifier.padding(horizontal = margin, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                .background(heroCardFill).clickable { openAlbum(release) }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Artwork(release.artwork, Modifier.size(74.dp), cornerRadius = 20.dp - 12.dp)
+                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                    Text(if (release.published > 0) dateText(release.published) else tr("latest_release", "最新发行"), color = muted, fontSize = 11.sp)
+                    Text(release.title, color = foreground, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (release.count > 0) Text("${release.count} ${tr("song_count", "首歌曲")}", color = muted, fontSize = 11.sp)
+                }
+                Text("+", color = foreground, fontSize = 24.sp)
+            }
+        }
+        if (artist) item("top_songs") {
+            CatalogSectionLink(tr("top_songs", "热门歌曲"), margin, foreground) { open("artistSongs:$destinationId") }
+            PopularSongStrip(tracks.take(15), model, margin, foreground, muted, accent) { index ->
+                model.playCollectionFromTap(tracks, index, cloud)
+            }
+            if (cloud != null && tracks.isEmpty() && (cloud.loading || cloud.failed))
+                CloudPagingFooter(cloud.loading, cloud.failed) { model.loadMoreCloudSongsFor(cloud) }
+        }
+        itemsIndexed(if (artist) emptyList() else tracks, key = { _, song -> song.key }) { index, song ->
+            Column(Modifier.padding(horizontal = margin)) {
+                HorizontalDivider(color = foreground.copy(alpha = .12f))
+                // Keep the 44 dp action; apply the successive height reductions to the whole row.
+                val trackPadding = if (artist) 8.dp else AlbumTrackRowVerticalPadding
+                val showTrackArtist = !artist && shouldShowAlbumTrackArtist(song, albumArtist)
+                Row(Modifier.fillMaxWidth().clickable { model.playCollectionFromTap(tracks, index, cloud) }.padding(vertical = trackPadding), verticalAlignment = Alignment.CenterVertically) {
+                    if (artist) Artwork(song.artwork, Modifier.size(42.dp), cornerRadius = ListArtworkCornerRadius)
+                    else Text("${index + 1}", color = muted, fontSize = 13.sp, modifier = Modifier.width(28.dp))
+                    val showVip = song.shouldShowVipBadge(model.settings.value)
+                    Column(Modifier.weight(1f).padding(start = if (artist) 12.dp else 0.dp)) {
+                        Text(song.title, color = if (model.current?.key == song.key) accent else foreground, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                        if (artist) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                if (showVip) SongVipBadge(accent)
+                                Text(formatArtistSongAlbumYear(song), color = muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        } else if (showTrackArtist || showVip) {
+                            Row(
+                                modifier = Modifier.padding(top = 1.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                if (showVip) SongVipBadge(accent)
+                                val artistLabel = if (showTrackArtist) song.artist.trim() else song.artist.trim().ifEmpty { albumArtist }
+                                if (artistLabel.isNotEmpty()) Text(artistLabel, color = foreground.copy(alpha = .56f), fontSize = 11.sp,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                    IconButton(onClick = { openSongActions(SongActionRequest(song, songActionsBackdrop)) }, modifier = Modifier.size(44.dp)) {
+                        Image(AuraMoreHorizontalIcon, tr("more", "更多"), Modifier.size(20.dp), colorFilter = ColorFilter.tint(muted))
+                    }
+                }
+            }
+        }
+        if (!artist && cloud != null && (cloud.loading || cloud.failed || cloud.hasMore)) item("catalog_paging") {
+            CloudPagingFooter(cloud.loading, cloud.failed) { model.loadMoreCloudSongsFor(cloud) }
+        }
+        if (!artist) item("release_info") {
+            val dateLabel = when {
+                info != null && info.published > 0 -> dateText(info.published)
+                else -> tracks.firstOrNull()?.year?.takeIf { it > 0 }?.toString()
+            }
+            val summaryText = formatAlbumReleaseSummary(dateLabel, formatAlbumTotalDuration(tracks))
+            val recordLabelText = formatAlbumReleaseRecordLabel(
+                appleMusicEnabled = nowPlayingConfig.appleMusicAlbumRecordLabel,
+                appleMusicRecordLabel = appleMusicRecordLabel,
+                fallbackCompany = info?.company,
+            )
+            if (summaryText != null || recordLabelText != null) {
+                Column(Modifier.padding(horizontal = margin, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    summaryText?.let { Text(it, color = muted, fontSize = 13.sp) }
+                    recordLabelText?.let { Text(it, color = muted, fontSize = 13.sp) }
+                }
+            }
+        }
+        if (artist) {
+            val (artistSingles, artistAlbums) = (cloud?.albums?.takeIf { it.isNotEmpty() } ?: related).partition(::isArtistSingleOrEp)
+            val albumWidth = (layout.width.dp - margin * 2 - 24.dp) / 3
+            if (artistAlbums.isNotEmpty()) item("artist_albums") {
+                ArtistReleaseStrip(
+                    title = tr("albums", "专辑"),
+                    albums = artistAlbums,
+                    albumWidth = albumWidth,
+                    margin = margin,
+                    foreground = foreground,
+                    onHeaderClick = { open("artistAlbums:$destinationId") },
+                    onAlbumClick = ::openAlbum,
+                )
+            }
+            if (artistSingles.isNotEmpty()) item("artist_singles") {
+                ArtistReleaseStrip(
+                    title = tr("singles_and_eps", "单曲与EP"),
+                    albums = artistSingles,
+                    albumWidth = albumWidth,
+                    margin = margin,
+                    foreground = foreground,
+                    onHeaderClick = { open("artistSingles:$destinationId") },
+                    onAlbumClick = ::openAlbum,
+                )
+            }
+        }
+        if (!artist && related.isNotEmpty()) item("related_albums") {
+            Column(Modifier.padding(horizontal = margin, vertical = 12.dp).clip(RoundedCornerShape(24.dp))
+                .background(foreground.copy(alpha = .07f)).padding(vertical = 18.dp)) {
+                Text(if (artist) tr("albums", "专辑") else tr("more_by_artist", "更多该艺术家的作品"), color = foreground, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp))
+                LazyRow(contentPadding = PaddingValues(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 14.dp)) {
+                    items(related, key = { it.id }) { album ->
+                        Column(Modifier.width(140.dp).clickable { openAlbum(album) }) {
+                            Artwork(album.artwork, Modifier.size(140.dp))
+                            Text(album.title, color = foreground, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 7.dp))
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (splitPane) {
+        HyacineSplitScaffold(
+            masterWidth = 320.dp,
+            topPadding = padding.calculateTopPadding() + 8.dp,
+            bottomPadding = padding.calculateBottomPadding() + 12.dp,
+            canvasColor = Color.Transparent,
+            detailSurfaceOverride = foreground.copy(alpha = 0.04f),
+            masterPane = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(heroCardFill)
+                        .verticalScroll(rememberScrollState())
+                        .padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    if (artist) {
+                        Box(
+                            modifier = Modifier
+                                .size(200.dp)
+                                .clip(CircleShape)
+                                .then(heroArtworkSource?.modifier ?: Modifier),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (collection.artwork.isNotBlank()) {
+                                AsyncImage(
+                                    collection.artwork,
+                                    collection.title,
+                                    Modifier.fillMaxSize(),
+                                    contentScale = ContentScale.Crop,
+                                )
+                            } else {
+                                Artwork("", Modifier.fillMaxSize(), cornerRadius = 100.dp)
+                            }
+                        }
+                        Text(
+                            collection.title,
+                            color = foreground,
+                            style = MiuixTheme.textStyles.title3,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        val artistSubtitle = info?.artistIdentity?.takeIf { it.isNotBlank() } ?: collection.subtitle
+                        if (artistSubtitle.isNotBlank()) {
+                            Text(
+                                artistSubtitle,
+                                color = muted,
+                                style = MiuixTheme.textStyles.body2,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Row(
+                            Modifier.padding(top = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            IconButton(
+                                onClick = { heroArtworkSource.runClick { if (destinationId > 0) open("artistInfo:$destinationId") } },
+                                modifier = Modifier.size(42.dp).background(foreground.copy(alpha = 0.12f), CircleShape),
+                                enabled = destinationId > 0,
+                            ) {
+                                Image(
+                                    painterResource(R.drawable.ic_album_info),
+                                    tr("artist_details", "艺术家详情"),
+                                    Modifier.size(24.dp),
+                                    colorFilter = ColorFilter.tint(foreground),
+                                )
+                            }
+                            IconButton(
+                                { model.playCollection(tracks, content = cloud) },
+                                Modifier.size(56.dp).background(accent, CircleShape),
+                                enabled = tracks.isNotEmpty(),
+                            ) {
+                                Image(
+                                    painterResource(R.drawable.ic_player_play),
+                                    tr("play", "播放"),
+                                    Modifier.size(28.dp),
+                                    colorFilter = ColorFilter.tint(onAccent),
+                                )
+                            }
+                            IconButton(
+                                onClick = {
+                                    val next = !artistFavorite
+                                    artistFavorite = next
+                                    favoritePrefs.edit().putBoolean(collection.key, next).apply()
+                                },
+                                modifier = Modifier.size(42.dp).background(foreground.copy(alpha = 0.12f), CircleShape),
+                            ) {
+                                Image(
+                                    painterResource(if (artistFavorite) R.drawable.ic_player_favorite_on else R.drawable.ic_player_favorite),
+                                    tr("favorite_artist", "收藏艺术家"),
+                                    Modifier.size(22.dp),
+                                    colorFilter = ColorFilter.tint(foreground),
+                                )
+                            }
+                        }
+                    } else {
+                        Artwork(
+                            collection.artwork,
+                            Modifier.size(200.dp).then(infoArtworkSource?.modifier ?: Modifier),
+                            cornerRadius = 16.dp,
+                        )
+                        Text(
+                            collection.title,
+                            style = MiuixTheme.textStyles.title3,
+                            fontWeight = FontWeight.Bold,
+                            color = foreground,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (albumArtist.isNotBlank()) {
+                            Text(
+                                albumArtist,
+                                color = muted,
+                                style = MiuixTheme.textStyles.body2,
+                                modifier = Modifier.clickable { tracks.firstOrNull()?.let(model::openSongArtist) },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        val releaseDate = info?.published?.takeIf { it > 0 }?.let(::dateText)
+                            ?: tracks.firstOrNull()?.year?.takeIf { it > 0 }?.toString()
+                        val metaSummary = formatAlbumReleaseSummary(releaseDate, formatAlbumTotalDuration(tracks))
+                        if (metaSummary != null) {
+                            Text(
+                                metaSummary,
+                                color = muted,
+                                fontSize = 12.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Box(Modifier.padding(top = 6.dp)) {
+                            AlbumHeroActions(
+                                tracks = tracks,
+                                destinationId = destinationId,
+                                isFavorite = model.isAlbumFavorite(collection.key, albumId, isQq = false, isKugou = isKugouAlbum),
+                                iconButtonFill = foreground.copy(alpha = .12f),
+                                foreground = foreground,
+                                accent = accent,
+                                onAccent = onAccent,
+                                onInfo = { infoArtworkSource.runClick { open("albumInfo:$destinationId") } },
+                                onFavorite = { model.toggleAlbumFavorite(collection, albumId, isQq = false, tracks = tracks, isKugou = isKugouAlbum) },
+                                onPlay = { model.playCollection(tracks, content = cloud) },
+                                onShuffle = { model.playCollection(tracks, content = cloud, shuffle = true) },
+                            )
+                        }
+                    }
+                }
+            },
+            detailPane = {
+                WheelLazyColumn(
+                    pageContentModifier(),
+                    contentPadding = PaddingValues(top = 8.dp, bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(0.dp),
+                    content = detailSections,
+                )
+            },
+        )
+    } else {
     WheelLazyColumn(pageContentModifier(), contentPadding = PaddingValues(bottom = padding.calculateBottomPadding()),
         verticalArrangement = Arrangement.spacedBy(0.dp)) {
         if (artist) item("hero") {
@@ -849,128 +1138,8 @@ internal fun CatalogDetailPage(
                 }
             }
         }
-        if (artist && related.isNotEmpty()) item("new_release") {
-            val release = related.maxByOrNull { it.published }!!
-            Row(Modifier.padding(horizontal = margin, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp))
-                .background(heroCardFill).clickable { openAlbum(release) }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Artwork(release.artwork, Modifier.size(74.dp), cornerRadius = 20.dp - 12.dp)
-                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                    Text(if (release.published > 0) dateText(release.published) else tr("latest_release", "最新发行"), color = muted, fontSize = 11.sp)
-                    Text(release.title, color = foreground, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    if (release.count > 0) Text("${release.count} ${tr("song_count", "首歌曲")}", color = muted, fontSize = 11.sp)
-                }
-                Text("+", color = foreground, fontSize = 24.sp)
-            }
-        }
-        if (artist) item("top_songs") {
-            CatalogSectionLink(tr("top_songs", "热门歌曲"), margin, foreground) { open("artistSongs:$destinationId") }
-            PopularSongStrip(tracks.take(15), model, margin, foreground, muted, accent) { index ->
-                model.playCollectionFromTap(tracks, index, cloud)
-            }
-            if (cloud != null && tracks.isEmpty() && (cloud.loading || cloud.failed))
-                CloudPagingFooter(cloud.loading, cloud.failed) { model.loadMoreCloudSongsFor(cloud) }
-        }
-        itemsIndexed(if (artist) emptyList() else tracks, key = { _, song -> song.key }) { index, song ->
-            Column(Modifier.padding(horizontal = margin)) {
-                HorizontalDivider(color = foreground.copy(alpha = .12f))
-                // Keep the 44 dp action; apply the successive height reductions to the whole row.
-                val trackPadding = if (artist) 8.dp else AlbumTrackRowVerticalPadding
-                val showTrackArtist = !artist && shouldShowAlbumTrackArtist(song, albumArtist)
-                Row(Modifier.fillMaxWidth().clickable { model.playCollectionFromTap(tracks, index, cloud) }.padding(vertical = trackPadding), verticalAlignment = Alignment.CenterVertically) {
-                    if (artist) Artwork(song.artwork, Modifier.size(42.dp), cornerRadius = ListArtworkCornerRadius)
-                    else Text("${index + 1}", color = muted, fontSize = 13.sp, modifier = Modifier.width(28.dp))
-                    val showVip = song.shouldShowVipBadge(model.settings.value)
-                    Column(Modifier.weight(1f).padding(start = if (artist) 12.dp else 0.dp)) {
-                        Text(song.title, color = if (model.current?.key == song.key) accent else foreground, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                        if (artist) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                            ) {
-                                if (showVip) SongVipBadge(accent)
-                                Text(formatArtistSongAlbumYear(song), color = muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        } else if (showTrackArtist || showVip) {
-                            Row(
-                                modifier = Modifier.padding(top = 1.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                            ) {
-                                if (showVip) SongVipBadge(accent)
-                                val artistLabel = if (showTrackArtist) song.artist.trim() else song.artist.trim().ifEmpty { albumArtist }
-                                if (artistLabel.isNotEmpty()) Text(artistLabel, color = foreground.copy(alpha = .56f), fontSize = 11.sp,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                    }
-                    IconButton(onClick = { openSongActions(SongActionRequest(song, songActionsBackdrop)) }, modifier = Modifier.size(44.dp)) {
-                        Image(AuraMoreHorizontalIcon, tr("more", "更多"), Modifier.size(20.dp), colorFilter = ColorFilter.tint(muted))
-                    }
-                }
-            }
-        }
-        if (!artist && cloud != null && (cloud.loading || cloud.failed || cloud.hasMore)) item("catalog_paging") {
-            CloudPagingFooter(cloud.loading, cloud.failed) { model.loadMoreCloudSongsFor(cloud) }
-        }
-        if (!artist) item("release_info") {
-            val dateLabel = when {
-                info != null && info.published > 0 -> dateText(info.published)
-                else -> tracks.firstOrNull()?.year?.takeIf { it > 0 }?.toString()
-            }
-            val summaryText = formatAlbumReleaseSummary(dateLabel, formatAlbumTotalDuration(tracks))
-            val recordLabelText = formatAlbumReleaseRecordLabel(
-                appleMusicEnabled = nowPlayingConfig.appleMusicAlbumRecordLabel,
-                appleMusicRecordLabel = appleMusicRecordLabel,
-                fallbackCompany = info?.company,
-            )
-            if (summaryText != null || recordLabelText != null) {
-                Column(Modifier.padding(horizontal = margin, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    summaryText?.let { Text(it, color = muted, fontSize = 13.sp) }
-                    recordLabelText?.let { Text(it, color = muted, fontSize = 13.sp) }
-                }
-            }
-        }
-        if (artist) {
-            val (artistSingles, artistAlbums) = (cloud?.albums?.takeIf { it.isNotEmpty() } ?: related).partition(::isArtistSingleOrEp)
-            val albumWidth = (layout.width.dp - margin * 2 - 24.dp) / 3
-            if (artistAlbums.isNotEmpty()) item("artist_albums") {
-                ArtistReleaseStrip(
-                    title = tr("albums", "专辑"),
-                    albums = artistAlbums,
-                    albumWidth = albumWidth,
-                    margin = margin,
-                    foreground = foreground,
-                    onHeaderClick = { open("artistAlbums:$destinationId") },
-                    onAlbumClick = ::openAlbum,
-                )
-            }
-            if (artistSingles.isNotEmpty()) item("artist_singles") {
-                ArtistReleaseStrip(
-                    title = tr("singles_and_eps", "单曲与EP"),
-                    albums = artistSingles,
-                    albumWidth = albumWidth,
-                    margin = margin,
-                    foreground = foreground,
-                    onHeaderClick = { open("artistSingles:$destinationId") },
-                    onAlbumClick = ::openAlbum,
-                )
-            }
-        }
-        if (!artist && related.isNotEmpty()) item("related_albums") {
-            Column(Modifier.padding(horizontal = margin, vertical = 12.dp).clip(RoundedCornerShape(24.dp))
-                .background(foreground.copy(alpha = .07f)).padding(vertical = 18.dp)) {
-                Text(if (artist) tr("albums", "专辑") else tr("more_by_artist", "更多该艺术家的作品"), color = foreground, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp))
-                LazyRow(contentPadding = PaddingValues(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 14.dp)) {
-                    items(related, key = { it.id }) { album ->
-                        Column(Modifier.width(140.dp).clickable { openAlbum(album) }) {
-                            Artwork(album.artwork, Modifier.size(140.dp))
-                            Text(album.title, color = foreground, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 7.dp))
-                        }
-                    }
-                }
-            }
-        }
+        detailSections()
+    }
     }
 }
 

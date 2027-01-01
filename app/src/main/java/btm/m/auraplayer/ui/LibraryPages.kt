@@ -1476,9 +1476,6 @@ private fun PlaylistSideHeroPanel(
     coverUri: String,
     metaText: String,
     bannerTheme: HomeBannerTheme,
-    topPadding: Dp,
-    bottomPadding: Dp,
-    pageMargin: Dp,
     playEnabled: Boolean,
     onPlay: () -> Unit,
     onShuffle: () -> Unit,
@@ -1504,22 +1501,13 @@ private fun PlaylistSideHeroPanel(
     } else {
         MiuixTheme.colorScheme.surfaceContainer
     }
-    val borderColor = MiuixTheme.colorScheme.outline.copy(alpha = 0.12f)
 
-    Box(
-        modifier = modifier
-            .padding(
-                start = pageMargin,
-                top = topPadding + 8.dp,
-                bottom = bottomPadding + 12.dp,
-            ),
-    ) {
+    Box(modifier = modifier) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .clip(cardShape)
                 .background(cardColor, cardShape)
-                .border(0.5.dp, borderColor, cardShape)
                 .verticalScroll(rememberScrollState())
                 .padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -2000,29 +1988,10 @@ internal fun CollectionPage(
             tr("refresh_completed", "刷新完成"),
         ),
     ) {
-        Row(
-            modifier = Modifier.fillMaxSize(),
-            horizontalArrangement = Arrangement.spacedBy(if (twoPane) 24.dp else 0.dp),
-        ) {
-            if (twoPane) {
-                PlaylistSideHeroPanel(
-                    title = collection.title,
-                    coverUri = coverUri,
-                    metaText = metaText,
-                    bannerTheme = resolvedTheme,
-                    topPadding = activeTopPadding,
-                    bottomPadding = padding.calculateBottomPadding(),
-                    pageMargin = pageMargin,
-                    playEnabled = displayTracks.isNotEmpty(),
-                    onPlay = { model.playCollection(displayTracks, content = if (filtering) null else cloud) },
-                    onShuffle = { model.playCollection(displayTracks, content = if (filtering) null else cloud, shuffle = true) },
-                    collected = kugouCollectable?.let { model.isKugouCollected(it.remoteId) },
-                    onToggleCollect = { kugouCollectable?.let { model.toggleKugouCollect(it) } },
-                    modifier = Modifier.width(320.dp).fillMaxHeight(),
-                )
-            }
+        val detailContent: @Composable () -> Unit = {
             Box(
-                modifier = (if (twoPane) Modifier.weight(1f).fillMaxHeight() else Modifier.fillMaxSize())
+                modifier = Modifier
+                    .fillMaxSize()
                     .onGloballyPositioned {
                         if (selectionMode && canReorder) containerWindowPos = it.positionInWindow()
                     },
@@ -2036,9 +2005,8 @@ internal fun CollectionPage(
             state = listState,
             contentPadding = if (twoPane) {
                 PaddingValues(
-                    top = activeTopPadding + 8.dp,
-                    bottom = padding.calculateBottomPadding() + bottomExtra + 12.dp,
-                    end = pageMargin,
+                    top = 8.dp,
+                    bottom = bottomExtra + 12.dp,
                 )
             } else {
                 PaddingValues(
@@ -2347,9 +2315,37 @@ internal fun CollectionPage(
         }
         }
         }
-    }
+        if (twoPane) {
+            HyacineSplitScaffold(
+                masterWidth = 320.dp,
+                topPadding = activeTopPadding + 8.dp,
+                bottomPadding = padding.calculateBottomPadding() + 12.dp,
+                startMargin = pageMargin,
+                endMargin = pageMargin,
+                canvasColor = Color.Transparent,
+                detailSurfaceOverride = if (resolvedTheme.isCustom) resolvedTheme.surfaceColor else null,
+                masterPane = {
+                    PlaylistSideHeroPanel(
+                        title = collection.title,
+                        coverUri = coverUri,
+                        metaText = metaText,
+                        bannerTheme = resolvedTheme,
+                        playEnabled = displayTracks.isNotEmpty(),
+                        onPlay = { model.playCollection(displayTracks, content = if (filtering) null else cloud) },
+                        onShuffle = { model.playCollection(displayTracks, content = if (filtering) null else cloud, shuffle = true) },
+                        collected = kugouCollectable?.let { model.isKugouCollected(it.remoteId) },
+                        onToggleCollect = { kugouCollectable?.let { model.toggleKugouCollect(it) } },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                },
+                detailPane = detailContent,
+            )
+        } else {
+            detailContent()
+        }
     }
     if (addToPlaylist && localPlaylist != null) PlaylistSongPicker(model, localPlaylist, onDismissAddToPlaylist)
+}
 }
 
 @OptIn(ExperimentalFoundationApi::class)

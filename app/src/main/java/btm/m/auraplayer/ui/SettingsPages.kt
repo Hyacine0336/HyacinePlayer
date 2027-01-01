@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
@@ -128,20 +129,56 @@ fun SettingsPage(
     }
     val layout = LocalAuraLayout.current
     val twoPane = layout.tablet && layout.landscape && layout.width >= 840f && !filtering
-    val inlineRoutes = remember {
+    val inlineDetailRoutes = remember {
         setOf(
             "appearance_settings",
+            "cloud_settings",
             "local_settings",
+            "search_settings",
+            "home_sidebar_settings",
             "now_playing_settings",
             "lyrics_settings",
+            "audio_settings",
+            "desktop_widget_settings",
             "diagnostics",
             "about",
+            "theme",
+            "navigation_material",
+            "alive_material",
+            "home_order",
+            "kugou_login",
+            "blocked_songs",
+            "artist_album_settings",
+            "cutout_ring",
+            "software_update",
+            "update_log",
+            "performance_monitor",
+            "crash_log",
+            "donate",
         )
     }
-    var selectedRoute by rememberSaveable { mutableStateOf("appearance_settings") }
-    val openOrSelect: (String) -> Unit = { route ->
-        if (twoPane && route in inlineRoutes) {
-            selectedRoute = route
+    var detailStack by rememberSaveable { mutableStateOf(listOf("appearance_settings")) }
+    var lastTransitionIsPush by remember { mutableStateOf<Boolean?>(null) }
+    var cloudTab by rememberSaveable { mutableIntStateOf(0) }
+    var widgetTierTab by rememberSaveable { mutableIntStateOf(0) }
+    val currentDetailRoute = detailStack.lastOrNull() ?: "appearance_settings"
+    val rootCategory = detailStack.firstOrNull() ?: "appearance_settings"
+    BackHandler(enabled = twoPane && detailStack.size > 1) {
+        lastTransitionIsPush = false
+        detailStack = detailStack.dropLast(1)
+    }
+    val selectCategory: (String) -> Unit = { route ->
+        if (twoPane && route in inlineDetailRoutes) {
+            lastTransitionIsPush = null
+            detailStack = listOf(route)
+        } else {
+            open(route)
+        }
+    }
+    val inPaneOpen: (String) -> Unit = { route ->
+        if (twoPane && route in inlineDetailRoutes) {
+            lastTransitionIsPush = true
+            detailStack = detailStack + route
         } else {
             open(route)
         }
@@ -214,12 +251,12 @@ fun SettingsPage(
             item {
                 SeamlessCard(Modifier.fillMaxWidth(), cornerRadius = 22.5.dp, insideMargin = PaddingValues(0.dp)) {
                     SettingsHighlightItem("appearance_settings") {
-                        SelectableSettingsEntry(selected = twoPane && selectedRoute == "appearance_settings") {
+                        HyacineSplitSelectItem(selected = twoPane && rootCategory == "appearance_settings") {
                             Preference(
                                 title = tr("appearance", "外观"),
                                 summary = tr("appearance_entry_summary", "主题风格、深浅模式、取色和导航栏"),
                                 startAction = iconSlot(MiuixIcons.Symbol.Theme.toImageVector(), hyperPurple),
-                            ) { openOrSelect("appearance_settings") }
+                            ) { selectCategory("appearance_settings") }
                         }
                     }
                 }
@@ -227,78 +264,88 @@ fun SettingsPage(
             item {
                 SeamlessCard(Modifier.fillMaxWidth(), cornerRadius = 22.5.dp, insideMargin = PaddingValues(0.dp)) {
                     BlurAnimatedVisibility(visible = !value.cloudDisabled, label = "cloud-settings-entry") {
-                        Preference(
-                            title = tr("cloud", "云端"),
-                            summary = tr("cloud_entry_summary", "酷狗概念版登录、音质和自动签到"),
-                            startAction = iconSlot(MiuixIcons.Symbol.CloudFill.toImageVector(), hyperBlue),
-                        ) { openOrSelect("cloud_settings") }
+                        HyacineSplitSelectItem(selected = twoPane && rootCategory == "cloud_settings") {
+                            Preference(
+                                title = tr("cloud", "云端"),
+                                summary = tr("cloud_entry_summary", "酷狗概念版登录、音质和自动签到"),
+                                startAction = iconSlot(MiuixIcons.Symbol.CloudFill.toImageVector(), hyperBlue),
+                            ) { selectCategory("cloud_settings") }
+                        }
                     }
-                    SelectableSettingsEntry(selected = twoPane && selectedRoute == "local_settings") {
+                    HyacineSplitSelectItem(selected = twoPane && rootCategory == "local_settings") {
                         Preference(
                             title = tr("local", "本地"),
                             summary = tr("local_entry_summary", "本地扫描、文件夹和歌曲过滤"),
                             startAction = iconSlot(MiuixIcons.Symbol.MyDevice.toImageVector(), hyperGreen),
-                        ) { openOrSelect("local_settings") }
+                        ) { selectCategory("local_settings") }
                     }
-                    Preference(
-                        title = tr("category_search_title", "搜索"),
-                        summary = tr("search_entry_summary", "搜索栏样式、热词和历史记录"),
-                        startAction = iconSlot(MiuixIcons.Symbol.Search.toImageVector(), hyperYellow),
-                    ) { openOrSelect("search_settings") }
-                    Preference(
-                        title = tr("home_sidebar", "首页侧边栏"),
-                        summary = tr("home_sidebar_entry_summary", "听歌统计与侧边栏开关"),
-                        startAction = iconSlot(MiuixIcons.Symbol.Sidebar.toImageVector(), hyperPurple),
-                    ) { openOrSelect("home_sidebar_settings") }
+                    HyacineSplitSelectItem(selected = twoPane && rootCategory == "search_settings") {
+                        Preference(
+                            title = tr("category_search_title", "搜索"),
+                            summary = tr("search_entry_summary", "搜索栏样式、热词和历史记录"),
+                            startAction = iconSlot(MiuixIcons.Symbol.Search.toImageVector(), hyperYellow),
+                        ) { selectCategory("search_settings") }
+                    }
+                    HyacineSplitSelectItem(selected = twoPane && rootCategory == "home_sidebar_settings") {
+                        Preference(
+                            title = tr("home_sidebar", "首页侧边栏"),
+                            summary = tr("home_sidebar_entry_summary", "听歌统计与侧边栏开关"),
+                            startAction = iconSlot(MiuixIcons.Symbol.Sidebar.toImageVector(), hyperPurple),
+                        ) { selectCategory("home_sidebar_settings") }
+                    }
                 }
             }
             item {
                 SeamlessCard(Modifier.fillMaxWidth(), cornerRadius = 22.5.dp, insideMargin = PaddingValues(0.dp)) {
-                    SelectableSettingsEntry(selected = twoPane && selectedRoute == "now_playing_settings") {
+                    HyacineSplitSelectItem(selected = twoPane && rootCategory == "now_playing_settings") {
                         Preference(
                             title = tr("now_playing_page", "正在播放界面"),
                             summary = tr("now_playing_entry_summary", "封面样式、背景动效和播放页布局"),
                             startAction = iconSlot(MiuixIcons.Symbol.WeatherForecastPlay.toImageVector(), hyperPurple),
-                        ) { openOrSelect("now_playing_settings") }
+                        ) { selectCategory("now_playing_settings") }
                     }
-                    SelectableSettingsEntry(selected = twoPane && selectedRoute == "lyrics_settings") {
+                    HyacineSplitSelectItem(selected = twoPane && rootCategory == "lyrics_settings") {
                         Preference(
                             title = tr("lyrics", "歌词"),
                             summary = tr("lyrics_entry_summary", "逐字歌词、SuperLyric、状态栏与蓝牙歌词"),
                             startAction = iconSlot(MiuixIcons.Symbol.PptNotes.toImageVector(), hyperBlue),
-                        ) { openOrSelect("lyrics_settings") }
+                        ) { selectCategory("lyrics_settings") }
                     }
-                    Preference(
-                        title = tr("audio_settings", "音频"),
-                        summary = tr("audio_entry_summary", "输出设备、USB 独占、淡入淡出和缓存"),
-                        startAction = iconSlot(MiuixIcons.Symbol.Audio.toImageVector(), hyperRed),
-                    ) { openOrSelect("audio_settings") }
+                    HyacineSplitSelectItem(selected = twoPane && rootCategory == "audio_settings") {
+                        Preference(
+                            title = tr("audio_settings", "音频"),
+                            summary = tr("audio_entry_summary", "输出设备、USB 独占、淡入淡出和缓存"),
+                            startAction = iconSlot(MiuixIcons.Symbol.Audio.toImageVector(), hyperRed),
+                        ) { selectCategory("audio_settings") }
+                    }
                 }
             }
             item {
                 SeamlessCard(Modifier.fillMaxWidth(), cornerRadius = 22.5.dp, insideMargin = PaddingValues(0.dp)) {
-                    Preference(
-                        title = tr("desktop_widgets", "桌面小部件"),
-                        summary = tr("desktop_widgets_entry_summary", "桌面卡片样式、透明度和刷新设置"),
-                        startAction = iconSlot(MiuixIcons.Symbol.Widget.toImageVector(), hyperBlue),
-                    ) { openOrSelect("desktop_widget_settings") }
+                    HyacineSplitSelectItem(selected = twoPane && rootCategory == "desktop_widget_settings") {
+                        Preference(
+                            title = tr("desktop_widgets", "桌面小部件"),
+                            summary = tr("desktop_widgets_entry_summary", "桌面卡片样式、透明度和刷新设置"),
+                            startAction = iconSlot(MiuixIcons.Symbol.Widget.toImageVector(), hyperBlue),
+                        ) { selectCategory("desktop_widget_settings") }
+                    }
                 }
             }
             item {
                 SeamlessCard(Modifier.fillMaxWidth(), cornerRadius = 22.5.dp, insideMargin = PaddingValues(0.dp)) {
-                    SelectableSettingsEntry(selected = twoPane && selectedRoute == "diagnostics") {
+                    HyacineSplitSelectItem(selected = twoPane && rootCategory == "diagnostics") {
                         Preference(
                             title = tr("diagnostics_center", "诊断与导出"),
                             summary = tr("diagnostics_center_summary", "导出日志、性能查看和设置备份"),
                             startAction = iconSlot(MiuixIcons.Symbol.SearchDevice.toImageVector(), hyperBlue),
-                        ) { openOrSelect("diagnostics") }
+                        ) { selectCategory("diagnostics") }
                     }
-                    SelectableSettingsEntry(selected = twoPane && selectedRoute == "about") {
+                    HyacineSplitSelectItem(selected = twoPane && rootCategory == "about") {
                         Preference(
                             title = tr("about", "关于"),
                             summary = tr("about_entry_summary", "版本信息、开源许可和项目主页"),
                             startAction = iconSlot(MiuixIcons.Symbol.Info.toImageVector(), hyperGray),
-                        ) { openOrSelect("about") }
+                        ) { selectCategory("about") }
                     }
                 }
             }
@@ -306,84 +353,134 @@ fun SettingsPage(
     }
 
     if (twoPane) {
-        val detailSurface = MiuixTheme.colorScheme.surface
-        val detailOutline = MiuixTheme.colorScheme.outline.copy(alpha = 0.12f)
         val innerDetailPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
-        val detailTitle = when (selectedRoute) {
+        val detailTitle = when (currentDetailRoute) {
+            "cloud_settings" -> tr("cloud", "云端")
             "local_settings" -> tr("local", "本地")
+            "search_settings" -> tr("category_search_title", "搜索")
+            "home_sidebar_settings" -> tr("home_sidebar", "首页侧边栏")
             "now_playing_settings" -> tr("now_playing_page", "正在播放界面")
             "lyrics_settings" -> tr("lyrics", "歌词")
+            "audio_settings" -> tr("audio_settings", "音频")
+            "desktop_widget_settings" -> tr("desktop_widgets", "桌面小部件")
             "diagnostics" -> tr("diagnostics_center", "诊断与导出")
             "about" -> tr("about", "关于")
+            "theme" -> tr("theme", "主题")
+            "navigation_material" -> tr("navigation_material", "导航栏材质")
+            "alive_material" -> tr("alive_material", "Alive 材质")
+            "home_order" -> tr("home_order", "首页排序")
+            "kugou_login" -> tr("kugou_concept_edition", "酷狗概念版")
+            "blocked_songs" -> tr("blocked_songs", "已屏蔽歌曲")
+            "artist_album_settings" -> tr("artist_album_settings", "歌手与专辑")
+            "cutout_ring" -> tr("cutout_ring", "挖孔环")
+            "software_update" -> tr("software_update", "软件更新")
+            "update_log" -> tr("update_log", "更新日志")
+            "performance_monitor" -> tr("performance_monitor", "性能监控")
+            "crash_log" -> tr("crash_log", "崩溃日志")
+            "donate" -> tr("donate", "赞赏支持")
             else -> tr("appearance", "外观")
         }
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(settingsBackground),
-            horizontalArrangement = Arrangement.spacedBy(20.dp),
-        ) {
-            WheelLazyColumn(
-                modifier = Modifier
-                    .width(340.dp)
-                    .fillMaxHeight(),
-                state = listState,
-                contentPadding = PaddingValues(
-                    start = layout.pageMargin,
-                    end = 0.dp,
-                    top = padding.calculateTopPadding(),
-                    bottom = padding.calculateBottomPadding(),
-                ),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                content = settingsListContent,
-            )
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .padding(
-                        top = padding.calculateTopPadding(),
-                        bottom = padding.calculateBottomPadding(),
-                        end = layout.pageMargin,
-                    )
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(detailSurface)
-                    .border(0.5.dp, detailOutline, RoundedCornerShape(24.dp)),
-            ) {
-                Text(
-                    text = detailTitle,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MiuixTheme.colorScheme.onSurface,
+        val detailHeaderExtra: (@Composable () -> Unit)? = if (currentDetailRoute == "cloud_settings") {
+            {
+                val pillBg = MiuixTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
+                val activeBg = MiuixTheme.colorScheme.primary
+                val activeInk = MiuixTheme.colorScheme.onPrimary
+                val inactiveInk = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                Row(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 16.dp),
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(0.5.dp)
-                        .background(detailOutline),
-                )
-                AnimatedContent(
-                    targetState = selectedRoute,
-                    transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
-                    label = "settingsDetailPane",
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                ) { route ->
-                    when (route) {
-                        "local_settings" -> LocalSettingsPage(model, innerDetailPadding)
-                        "now_playing_settings" -> NowPlayingSettingsPage(innerDetailPadding, open)
-                        "lyrics_settings" -> LyricsSettingsPage(innerDetailPadding, open)
-                        "diagnostics" -> DiagnosticsPage(model, innerDetailPadding, open)
-                        "about" -> AboutPage(model, innerDetailPadding, open)
-                        else -> AppearanceSettingsPage(model, innerDetailPadding, open)
+                        .clip(CircleShape)
+                        .background(pillBg)
+                        .padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    listOf(
+                        0 to tr("general", "通用"),
+                        3 to tr("kugou_concept_edition", "酷狗概念版"),
+                    ).forEach { (tabIdx, label) ->
+                        val active = cloudTab == tabIdx
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(if (active) activeBg else Color.Transparent)
+                                .clickable { cloudTab = tabIdx }
+                                .padding(horizontal = 12.dp, vertical = 5.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = label,
+                                color = if (active) activeInk else inactiveInk,
+                                fontSize = 12.sp,
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                                maxLines = 1,
+                            )
+                        }
                     }
                 }
             }
+        } else {
+            null
         }
+        HyacineSplitScaffold(
+            masterWidth = 340.dp,
+            topPadding = padding.calculateTopPadding(),
+            bottomPadding = padding.calculateBottomPadding(),
+            canvasColor = settingsBackground,
+            detailTitle = detailTitle,
+            canNavigateBack = detailStack.size > 1,
+            onNavigateBack = {
+                lastTransitionIsPush = false
+                detailStack = detailStack.dropLast(1)
+            },
+            detailHeaderExtra = detailHeaderExtra,
+            masterPane = {
+                WheelLazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    state = listState,
+                    contentPadding = PaddingValues(0.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    content = settingsListContent,
+                )
+            },
+            detailPane = {
+                HyacineSplitDetailTransition(
+                    targetState = currentDetailRoute,
+                    isPush = lastTransitionIsPush,
+                    modifier = Modifier.fillMaxSize(),
+                ) { route ->
+                    when (route) {
+                        "cloud_settings" -> CloudSettingsPage(model, innerDetailPadding, cloudTab, inPaneOpen)
+                        "local_settings" -> LocalSettingsPage(model, innerDetailPadding)
+                        "search_settings" -> SearchSettingsPage(model, innerDetailPadding)
+                        "home_sidebar_settings" -> HomeSidebarSettingsPage(model, innerDetailPadding)
+                        "now_playing_settings" -> NowPlayingSettingsPage(innerDetailPadding, inPaneOpen)
+                        "lyrics_settings" -> LyricsSettingsPage(innerDetailPadding, inPaneOpen)
+                        "audio_settings" -> AudioPreferencesPage(model, innerDetailPadding, inPaneOpen)
+                        "desktop_widget_settings" -> DesktopWidgetSettingsPage(model, innerDetailPadding, widgetTierTab)
+                        "diagnostics" -> DiagnosticsPage(model, innerDetailPadding, inPaneOpen)
+                        "about" -> AboutPage(model, innerDetailPadding, inPaneOpen)
+                        "theme" -> ThemePage(model, innerDetailPadding)
+                        "navigation_material" -> NavigationMaterialPage(model, innerDetailPadding)
+                        "alive_material" -> AliveMaterialPage(model, innerDetailPadding)
+                        "home_order" -> HomeOrderPage(
+                            model = model,
+                            target = btm.m.auraplayer.data.HomeSectionTarget.KUGOU,
+                            padding = innerDetailPadding,
+                        )
+                        "kugou_login" -> CloudSettingsPage(model, innerDetailPadding, 3, inPaneOpen)
+                        "blocked_songs" -> BlockedSongsPage(model, innerDetailPadding)
+                        "artist_album_settings" -> ArtistAlbumSettingsPage(innerDetailPadding)
+                        "cutout_ring" -> CutoutRingSettingsPage(innerDetailPadding)
+                        "software_update" -> SoftwareUpdatePage(innerDetailPadding, inPaneOpen)
+                        "update_log" -> UpdateLogPage(innerDetailPadding)
+                        "performance_monitor" -> PerformanceMonitorPage(model, innerDetailPadding)
+                        "crash_log" -> CrashLogPage(innerDetailPadding)
+                        "donate" -> DonatePage(innerDetailPadding)
+                        else -> AppearanceSettingsPage(model, innerDetailPadding, inPaneOpen)
+                    }
+                }
+            },
+        )
     } else {
         WheelLazyColumn(
             (if (layout.tablet && !filtering) settingsFormModifier() else pageContentModifier())
@@ -394,27 +491,6 @@ fun SettingsPage(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             content = settingsListContent,
         )
-    }
-}
-
-@Composable
-private fun SelectableSettingsEntry(
-    selected: Boolean,
-    content: @Composable () -> Unit,
-) {
-    if (!selected) {
-        content()
-        return
-    }
-    val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 6.dp, vertical = 2.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(MiuixTheme.colorScheme.primary.copy(alpha = if (dark) 0.18f else 0.12f)),
-    ) {
-        content()
     }
 }
 
