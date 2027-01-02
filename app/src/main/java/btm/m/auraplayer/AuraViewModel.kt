@@ -283,6 +283,7 @@ class AuraViewModel(application: Application) : AndroidViewModel(application) {
     var searchHits by mutableStateOf<List<MusicSearchHit>>(emptyList()); private set
     var searchHistory by mutableStateOf<List<String>>(emptyList()); private set
     private val queries = MutableStateFlow(MusicSearchRequest())
+    private val searchPageCache = SearchPageCache(maxEntries = 40)
     private var searchRevision = 0
     var subscribedAlbumStates by mutableStateOf<Map<String, Boolean>>(emptyMap()); private set
     private val albumTracksCache = object : LinkedHashMap<Pair<String, Long>, List<Song>>(128, 0.75f, true) {
@@ -1750,16 +1751,21 @@ class AuraViewModel(application: Application) : AndroidViewModel(application) {
                         searching = false
                         searchHits = emptyList(); searchResults = emptyList(); searchHasMore = false
                     } else {
+                        val cacheKey = searchCacheKey(request.query, request.cloud, request.category, request.source)
+                        searchPageCache.get(cacheKey, songs)?.let { cached ->
+                            applySearchPage(cached)
+                            searching = false
+                            return@collectLatest
+                        }
                         indicatorJob = launch {
-                            delay(if (searchHits.isNotEmpty()) 380L else if (request.cloud) 200L else 140L)
+                            delay(if (searchHits.isNotEmpty()) 260L else if (request.cloud) 180L else 120L)
                             if (queries.value == request) searching = true
                         }
                         val page = if (request.cloud) cloudSearch(request.query, request.category, 0) else localSearch(request)
                         ensureActive()
                         if (request != queries.value) return@collectLatest
-                        searchHits = page.items; searchHasMore = page.hasMore; cloudSearchOffset = page.nextOffset
-                        searchResults = page.items.filter { it.kind == SearchCategory.SONG || it.kind == SearchCategory.LYRICS }.mapNotNull { it.song }
-                        registerSongs(searchResults)
+                        searchPageCache.put(cacheKey, page, songs)
+                        applySearchPage(page)
                     }
                 } catch (e: CancellationException) { throw e }
                 catch (_: Exception) { error = tr("cloud_search_failed", "云端搜索失败，请重试") }
@@ -3730,12 +3736,36 @@ class AuraViewModel(application: Application) : AndroidViewModel(application) {
         searchCategory = nextCategory
         submitSearch(immediate = true, clearImmediately = false)
     }
+    private fun searchCacheKey(query: String, cloud: Boolean, category: SearchCategory, source: String): SearchCacheKey {
+        val cfg = settings.value.search
+        val sig = listOf(cfg.localFields, cfg.multiKeyword, cfg.ignoreCase, cfg.prioritizeTitleMatch, cfg.searchLyrics).hashCode()
+        return SearchCacheKey(query.trim(), cloud, category, source, sig, if (cloud) cloudGeneration else 0)
+    }
+
+    private fun applySearchPage(page: CloudPage<MusicSearchHit>) {
+        searchHits = page.items
+        searchHasMore = page.hasMore
+        cloudSearchOffset = page.nextOffset
+        searchResults = page.items.filter { it.kind == SearchCategory.SONG || it.kind == SearchCategory.LYRICS }.mapNotNull { it.song }
+        registerSongs(searchResults)
+    }
+
     private fun submitSearch(immediate: Boolean = false, clearImmediately: Boolean = false) {
         searchJob?.cancel()
         if (searchQuery.isBlank() || clearImmediately) {
             searchHits = emptyList(); searchResults = emptyList(); searchHasMore = false
+            if (searchQuery.isBlank()) searching = false
+            queries.value = MusicSearchRequest(searchQuery, searchCloud, searchCategory, PROVIDER_KUGOU, ++searchRevision, immediate = immediate)
+            return
         }
-        if (searchQuery.isBlank()) searching = false
+        val key = searchCacheKey(searchQuery, searchCloud, searchCategory, PROVIDER_KUGOU)
+        val cached = searchPageCache.get(key, songs)
+        if (cached != null) {
+            applySearchPage(cached)
+            searching = false
+            queries.value = MusicSearchRequest(searchQuery, searchCloud, searchCategory, PROVIDER_KUGOU, ++searchRevision, immediate = true)
+            return
+        }
         queries.value = MusicSearchRequest(searchQuery, searchCloud, searchCategory, PROVIDER_KUGOU, ++searchRevision, immediate = immediate)
     }
     fun loadMoreSearch() {
@@ -3746,10 +3776,10 @@ class AuraViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 val page = cloudSearch(request.query, request.category, cloudSearchOffset)
                 if (request == queries.value) {
-                    cloudSearchOffset = page.nextOffset; searchHasMore = page.hasMore
-                    searchHits = (searchHits + page.items).distinctBy { it.key }
-                    searchResults = searchHits.filter { it.kind == SearchCategory.SONG || it.kind == SearchCategory.LYRICS }.mapNotNull { it.song }
-                    registerSongs(searchResults)
+                    val merged = (searchHits + page.items).distinctBy { it.key }
+                    val mergedPage = CloudPage(merged, page.nextOffset, page.hasMore, page.total)
+                    searchPageCache.put(searchCacheKey(request.query, request.cloud, request.category, request.source), mergedPage, songs)
+                    applySearchPage(mergedPage)
                 }
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { error = tr("cloud_search_failed", "云端搜索失败，请重试") }

@@ -2,6 +2,24 @@
 
 All notable changes to **HyacinePlayer** are documented in this file.
 
+## v1.0.8.1 (2027-01-02)
+
+### 中文
+
+- **搜索页底层重构（彻底解决点击标签闪烁）**：新增独立的 `SearchPage`，将搜索状态读取与重组完全隔离在搜索页内部，不再触发 `AuraRoot` 全壳重组；移除平底上强制叠加的 `SoftGlass` 离屏着色器，改用原生材质输入栏与带连续滑动指示器的分类栏（支持窄屏横向滚动与多标签滚动位置记忆）。
+- **搜索结果缓存与流畅度优化**：新增 `SearchPageCache`（按关键词、源、分类、设置与云端代数缓存，支持本地曲库变更自动失效与 LRU 淘汰）；搜索结果缩略图直出不再延迟闪烁，加载状态改为固定高度的细线提示。
+- **修复搜索页歌曲三点菜单模糊背景错位**：搜索页建立独立的 `LayerBackdrop`，点击歌曲三点打开的 `SongActionsSheet`（及歌单选择/音频信息等后续弹层）改为实时采样搜索页本身，不再错误模糊背后的首页。
+- **关联修复**：包含 `SoftGlassMaterial` 缓存稳定性修复、`SoftGlassHeaderTabs` 背景与标签项拆分解耦，以及 `AuraViewModel` 搜索加载状态平滑处理。
+
+### English
+
+- **Ground-up Search page refactor (eliminates tab-click flash)**: Introduced a self-contained `SearchPage` that isolates all search state reads from `AuraRoot`, removes forced offscreen `SoftGlass` shaders over the flat background, and replaces them with a native themed search bar and a continuous draw-phase sliding category indicator (with scrollable narrow-screen fallback and per-tab scroll position memory).
+- **Per-query search caching & smoother list rendering**: Added `SearchPageCache` keyed by query, scope, category, settings signature, and cloud generation (auto-invalidated on local library changes, LRU-bounded); disabled deferred placeholder stagger on search thumbnails and replaced list dimming with a fixed-height loading hairline.
+- **Fixed three-dots song menu blur backdrop on Search**: Wrapped `SearchPage` in its own `LayerBackdrop` so `SongActionsSheet` and downstream dialogs blur the live Search page instead of the hidden Home screen.
+- **Related fixes**: Included `SoftGlassMaterial` lambda memoization, `SoftGlassHeaderTabs` backdrop/item isolation, and smoother search indicator timing in `AuraViewModel`.
+
+---
+
 ## v1.0.8 (2027-01-02)
 
 ### 中文

@@ -454,7 +454,6 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
     val searchStateHolder = rememberSaveableStateHolder()
     val searchConfig = settings.search
     val searchOwnsBack = searchVisible && searchReturnDepth == null
-    val searchBlurDp = 20f * searchConfig.fullScreenBlurScale
     var homeSidebarOpen by rememberSaveable { mutableStateOf(false) }
     var homeSidebarProgress by remember { mutableFloatStateOf(0f) }
     var homeSidebarDragProgress by remember { mutableStateOf<Float?>(null) }
@@ -751,7 +750,6 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
         // MIUIX PopupLayout(renderInRootScaffold=true) must be hosted outside recorded pages.
         Scaffold(containerColor = Color.Transparent) {
             val bypassShellBackdropLayer = bypassShellBackdropLayerState.value
-            val searchPageBackdrop = if (searchVisible) rememberLayerBackdrop { drawRect(surface); drawContent() } else null
             val usbHudBackdrop = rememberLayerBackdrop { drawRect(surface); drawContent() }
             var usbHudMounted by remember { mutableStateOf(false) }
             Box(Modifier.fillMaxSize().background(surface)) {
@@ -775,7 +773,7 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                         } else {
                             0f
                         }
-                        val radiusDp = if (smoothMaterial) 0f else (searchProgress * searchBlurDp + bannerOverviewProgress * 10f + sidebarBlur + expansionBlur).coerceAtMost(12f)
+                        val radiusDp = if (smoothMaterial) 0f else (bannerOverviewProgress * 10f + sidebarBlur + expansionBlur).coerceAtMost(12f)
                         renderEffect = if (!covered && radiusDp > 0.4f) {
                             HardwareBlurCache.get(radiusDp * density, maxPx = 12f * density)
                         } else {
@@ -793,7 +791,7 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                 val pageCoveredSkipModifier = Modifier.drawWithContent {
                     if (playerExpansion < 1f) drawContent()
                 }
-                Box((if (searchPageBackdrop != null) Modifier.layerBackdrop(searchPageBackdrop).then(pageBlurModifier) else pageBlurModifier).then(pageCoveredSkipModifier)) {
+                Box(pageBlurModifier.then(pageCoveredSkipModifier)) {
                 Box(pageBackdropModifier) {
                 val homeSwipeGesture = settings.homeSidebar.swipeGesture
                 // 一镜页展开/收起期间把首页整页冻结成一张快照，避免底下的首页每帧继续重绘列表/横幅。
@@ -1333,130 +1331,26 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                     onProgress = { homeSidebarProgress = it },
                     rightAligned = railChrome,
                 )
-                if (searchPageBackdrop != null) {
-                    val searchMaterial = searchConfig.material
-                    val explicitLiquid = searchMaterial == SearchMaterial.LIQUID_GLASS
-                    val searchNavigationStyle = if (explicitLiquid) NavigationStyle.LIQUID_GLASS.preferenceValue else settings.navigation
-                    CompositionLocalProvider(
-                        LocalToolbarBackdrop provides searchPageBackdrop,
-                        LocalAdvancedMaterialEnabled provides (LocalAdvancedMaterialEnabled.current && searchMaterial != SearchMaterial.SOLID &&
-                            (searchMaterial.glassMaterial ?: settings.appGlassMaterial) != btm.m.auraplayer.data.AppGlassMaterial.SOLID),
-                        LocalAppGlassMaterial provides (searchMaterial.glassMaterial ?: settings.appGlassMaterial),
-                        LocalLiquidGlassVersion provides LiquidGlassVersion.V26,
-                        LocalAppUiStyle provides if (explicitLiquid && LocalAppUiStyle.current != AppUiStyle.MATERIAL) AppUiStyle.HYPER else LocalAppUiStyle.current,
-                    ) {
-                        val allowedScopes = searchConfig.effectiveSources(settings.cloudDisabled)
-                        val showScopeTabs = model.cloudEnabled && allowedScopes.size > 1
-                        val emptyHint = when {
-                            !model.cloudEnabled || allowedScopes == setOf(btm.m.auraplayer.data.SearchContentScope.LOCAL) ->
-                                tr("search_start_local_only", "搜索本地歌曲、艺术家或专辑")
-                            allowedScopes == setOf(btm.m.auraplayer.data.SearchContentScope.CLOUD) ->
-                                tr("search_start_cloud_only", "搜索云端歌曲、艺术家或专辑")
-                            else -> tr("category_search_start", "搜索本地与酷狗歌曲、歌手或专辑")
-                        }
-                        val hits = model.searchHits
-                        val hasMore = model.searchHasMore
-                        val moreLabel = tr("load_more", "加载更多")
-                        val results = remember(hits, hasMore, settings, backdrop, I18n.language) {
-                            hits.map { hit ->
-                                val songForMenu = hit.song?.takeIf {
-                                    searchConfig.showResultMore &&
-                                        hit.kind != btm.m.auraplayer.data.SearchCategory.ALBUM &&
-                                        hit.kind != btm.m.auraplayer.data.SearchCategory.ARTIST
+                if (searchVisible) {
+                    searchStateHolder.SaveableStateProvider("homeSearch") {
+                        SearchPage(
+                            model = model,
+                            expanded = searchOpen,
+                            interactionEnabled = searchReturnDepth == null,
+                            restored = searchRestored,
+                            onOpenSongActions = { request ->
+                                songActions = request
+                                songActionsOpen = true
+                            },
+                            onDismiss = { searchOpen = false },
+                            onClosed = {
+                                if (!searchOpen) {
+                                    searchVisible = false
+                                    searchProgress = 0f
                                 }
-                                HomeSearchResult(
-                                    key = hit.key,
-                                    title = hit.title,
-                                    description = hit.subtitle,
-                                    scopes = searchCategoryLabel(hit.kind),
-                                    artwork = hit.artwork,
-                                    showVipBadge = hit.song?.shouldShowVipBadge(settings) == true,
-                                    requiresService = false,
-                                    onMore = songForMenu?.let { song ->
-                                        {
-                                            songActions = SongActionRequest(song, backdrop)
-                                            songActionsOpen = true
-                                        }
-                                    },
-                                    onClick = {
-                                        model.openSearchHit(hit)
-                                        val closeAfterPlayback = searchConfig.closeOnPlay && hit.kind in listOf(
-                                            btm.m.auraplayer.data.SearchCategory.SONG,
-                                            btm.m.auraplayer.data.SearchCategory.LYRICS,
-                                            btm.m.auraplayer.data.SearchCategory.VOICE,
-                                        )
-                                        if (closeAfterPlayback) searchOpen = false
-                                    },
-                                )
-                            }.let { items ->
-                                if (hasMore) items + HomeSearchResult("more", moreLabel, "", "", requiresService = false, onClick = model::loadMoreSearch)
-                                else items
-                            }
-                        }
-                        searchStateHolder.SaveableStateProvider("homeSearch") {
-                            Box(Modifier.fillMaxSize().zIndex(20f)) {
-                                HomeSearchOverlay(searchOpen, navigationStyle = searchNavigationStyle, anchorInWindow = searchAnchor,
-                                    config = searchConfig,
-                                    interactionEnabled = searchReturnDepth == null,
-                                    query = model.searchQuery, onQueryChange = { value ->
-                                        model.search(value)
-                                        if (settings.kugouOnly || settings.cloudSearchSource == "kugou") {
-                                            model.updateKugouSuggestions(value)
-                                        }
-                                    }, results = results, searching = model.searching,
-                                    showScopeTabs = showScopeTabs,
-                                showCategoryTabs = searchConfig.showCategoryTabs,
-                                searchCloud = model.searchCloud,
-                                cloudDisabled = settings.cloudDisabled,
-                                onChangeScope = model::changeSearchScope,
-                                autoFocus = searchConfig.autoFocusKeyboard && !searchRestored,
-                                emptyHint = emptyHint,
-                                searchHistory = if (searchConfig.historyEnabled) model.searchHistory else emptyList(),
-                                onSubmitQuery = { model.submitCurrentSearch(); model.recordSearchHistory() },
-                                onSelectHistory = { term -> model.search(term, immediate = true); model.recordSearchHistory(term) },
-                                suggestions = if (settings.kugouOnly || settings.cloudSearchSource == "kugou") model.kugouSuggestions else emptyList(),
-                                onSelectSuggestion = { term ->
-                                    model.search(term, immediate = true)
-                                    model.recordSearchHistory(term)
-                                },
-                                onRemoveHistory = model::removeSearchHistoryItem,
-                                onClearHistory = model::clearSearchHistory,
-                                filterContent = if (searchConfig.showCategoryTabs) {
-                                    {
-                                        val scope = if (model.searchCloud) btm.m.auraplayer.data.SearchContentScope.CLOUD else btm.m.auraplayer.data.SearchContentScope.LOCAL
-                                        val types = remember(scope, settings.cloudSearchSource, searchConfig) {
-                                            searchConfig.categories(scope, settings.cloudSearchSource)
-                                        }
-                                        val tabLabels = remember(types, I18n.language) {
-                                            types.map { searchCategoryLabel(it) }
-                                        }
-                                        val material = rememberModuleNavigationMaterial(searchNavigationStyle)
-                                        SoftGlassHeaderTabs(
-                                            tabLabels,
-                                            types.indexOf(model.searchCategory).coerceAtLeast(0),
-                                            widthScale = 1f,
-                                            scrollable = true,
-                                            navigationStyle = searchNavigationStyle,
-                                            material = material,
-                                            forceSoft = true,
-                                            pillInset = 16.dp,
-                                        ) { if (searchOpen) model.changeSearchCategory(types[it]) }
-                                    }
-                                } else null,
-                                enabled = true,
-                                onDismiss = { searchOpen = false },
-                                onClosed = {
-                                    if (!searchOpen) {
-                                        searchVisible = false
-                                        searchProgress = 0f
-                                    }
-                                },
-                                onProgress = { searchProgress = it },
-                                railInset = 0.dp,
-                                searchCategoryKey = model.searchCategory,
-                            )
-                            }
-                        }
+                            },
+                            onProgress = { searchProgress = it },
+                        )
                     }
                 }
                 bannerOverviewRequest?.let { request ->
