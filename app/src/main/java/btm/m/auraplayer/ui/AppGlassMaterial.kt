@@ -31,6 +31,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import btm.m.auraplayer.data.AppGlassMaterial
 import btm.m.auraplayer.ui.navigation.NavigationMaterial
+import btm.m.auraplayer.ui.navigation.NavigationStyle
+import btm.m.auraplayer.ui.navigation.withNavigationHighlight
 import btm.m.auraplayer.ui.navigation.alive.aliveSurface
 import btm.m.auraplayer.ui.navigation.alive.rememberAliveMaterialSettings
 import btm.m.auraplayer.data.LiquidGlassVersion
@@ -51,6 +53,8 @@ import top.yukonga.miuix.kmp.material.GlassMaterial
 import top.yukonga.miuix.kmp.material.GlassShadow
 import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.material.GlassShape
+import top.yukonga.miuix.kmp.material.GlassStyle
+import top.yukonga.miuix.kmp.material.GlassStyles
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.min
@@ -133,43 +137,21 @@ internal fun Modifier.hyperGlassProgressiveBlur(
     )
 }
 
-internal fun Modifier.hyacineGlassRimAndDepth(
-    shape: Shape,
-    dark: Boolean,
-    strength: Float = 1f,
-): Modifier = border(
-    width = 1.dp,
-    brush = androidx.compose.ui.graphics.Brush.verticalGradient(
-        0f to Color.White.copy(alpha = ((if (dark) 0.28f else 0.48f) * strength).coerceIn(0f, 1f)),
-        0.45f to Color.White.copy(alpha = ((if (dark) 0.11f else 0.16f) * strength).coerceIn(0f, 1f)),
-        1f to Color.White.copy(alpha = ((if (dark) 0.04f else 0.06f) * strength).coerceIn(0f, 1f)),
-    ),
-    shape = shape,
-).drawWithContent {
-    drawContent()
-    val sheenHeight = size.height * 0.38f
-    if (sheenHeight > 0f) {
-        drawRect(
-            brush = androidx.compose.ui.graphics.Brush.verticalGradient(
-                0f to Color.White.copy(alpha = ((if (dark) 0.08f else 0.14f) * strength).coerceIn(0f, 1f)),
-                1f to Color.Transparent,
-                endY = sheenHeight,
-            ),
-        )
-    }
-}
-
 @Composable
-internal fun GlassMaterial.translucentHyperGlass(navigationMaterial: NavigationMaterial? = null): GlassMaterial =
-    remember(this, navigationMaterial?.blur, navigationMaterial?.opacity) {
-        fun Color.translucent() = copy(alpha = navigationMaterial?.alpha(alpha * .92f) ?: (alpha * .92f))
+internal fun GlassMaterial.translucentHyperGlass(navigationMaterial: NavigationMaterial? = null): GlassMaterial {
+    if (navigationMaterial == null || (navigationMaterial.blur == 100 && navigationMaterial.opacity == 100)) {
+        return this
+    }
+    return remember(this, navigationMaterial.blur, navigationMaterial.opacity) {
+        fun Color.translucent() = copy(alpha = navigationMaterial.alpha(alpha))
         copy(
-            blurRadius = blurRadius * (1.05f * (navigationMaterial?.blur ?: 100) / 100f),
+            blurRadius = blurRadius * (navigationMaterial.blur / 100f),
             first = first.copy(color = first.color.translucent()),
             second = second?.let { it.copy(color = it.color.translucent()) },
             third = third?.let { it.copy(color = it.color.translucent()) },
         )
     }
+}
 
 /** 取形状的主圆角（像素）。圆形与胶囊取短边一半。 */
 internal fun Shape.aliveCornerRadiusPx(size: Size, density: Density): Float = when (this) {
@@ -219,6 +201,39 @@ internal fun Modifier.hyperGlassSurface(
 }
 
 @Composable
+internal fun rememberTunedMiuixGlassStyle(
+    dark: Boolean,
+    recipe: NavigationMaterial,
+): GlassStyle {
+    val base = if (dark) GlassStyles.CommonMediumRegularDark else GlassStyles.CommonMediumRegularLowLight
+    return remember(base, recipe) {
+        val blurScale = (recipe.blur / 100f).coerceIn(0f, 3f)
+        val opacityScale = (recipe.opacity / 100f).coerceIn(0.15f, 2.5f)
+        val refractScale = (recipe.refraction / 100f).coerceIn(0f, 2f)
+        val thickScale = (recipe.thickness / 100f).coerceIn(0.2f, 2f)
+        val lightScale = (recipe.highlight / 100f).coerceIn(0f, 2f)
+        val glowScale = (recipe.innerGlow / 100f).coerceIn(0f, 3f)
+        base.copy(
+            blur = base.blur.copy(
+                small = base.blur.small * blurScale,
+                big = base.blur.big * blurScale,
+            ),
+            inner = base.inner.copy(
+                alpha = (base.inner.alpha * opacityScale).coerceIn(0f, 1f),
+                bottom = (base.inner.bottom * glowScale).coerceIn(0f, 1f),
+            ),
+            edge = base.edge.copy(thickness = base.edge.thickness * thickScale),
+            refract = base.refract.copy(ior = 1f + (base.refract.ior - 1f) * refractScale),
+            light = base.light.copy(
+                intensity = base.light.intensity * lightScale,
+                oppositeIntensity = base.light.oppositeIntensity * lightScale,
+            ),
+            reflect = base.reflect.copy(strength = base.reflect.strength * lightScale),
+        )
+    }
+}
+
+@Composable
 internal fun Modifier.miuixHyperGlassSurface(
     backdrop: MiuixBackdrop?,
     shape: Shape,
@@ -246,22 +261,25 @@ internal fun Modifier.miuixHyperGlassSurface(
     if (!LocalAdvancedMaterialEnabled.current || backdrop == null || !isRuntimeShaderSupported()) {
         return background(fill.copy(alpha = alpha), shape)
     }
+    val activeRecipe = navigationMaterial ?: rememberModuleNavigationMaterial(NavigationStyle.HYPER_OS.preferenceValue)
     val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
+    val glassStyle = rememberTunedMiuixGlassStyle(dark, activeRecipe)
     val base = if (shadow != null) {
-        materialSurfaceShadow(shape, Shadow.Default.copy(radius = 8.dp, alpha = .20f)).clip(shape)
+        materialSurfaceShadow(shape, Shadow.Default.copy(radius = 8.dp, alpha = .20f), activeRecipe.shadowScale()).clip(shape)
     } else {
         clip(shape)
     }
     return base.glassPanel(
         backdrop = backdrop,
         shape = glassShape,
-        material = material.translucentHyperGlass(navigationMaterial),
-        stroke = stroke,
+        style = glassStyle,
+        material = material.translucentHyperGlass(activeRecipe),
+        stroke = stroke?.withNavigationHighlight(activeRecipe),
         shadow = null,
         alpha = alpha,
         shading = true,
         fallback = Modifier.background(fill.copy(alpha = 1f), shape),
-    ).hyacineGlassRimAndDepth(shape, dark)
+    )
 }
 
 @Composable
@@ -410,16 +428,17 @@ internal fun AuraCapsuleGlassFloatingToolbar(
         return
     }
     if (usesHyperGlass() && !usesSolidGlass()) {
+        val activeRecipe = rememberModuleNavigationMaterial(NavigationStyle.HYPER_OS.preferenceValue)
         GlassFloatingToolbar(
             modifier = modifier
-                .materialSurfaceShadow(CircleShape, Shadow.Default.copy(radius = 8.dp, alpha = .18f))
+                .materialSurfaceShadow(CircleShape, Shadow.Default.copy(radius = 8.dp, alpha = .18f), activeRecipe.shadowScale())
                 .clip(CircleShape),
             backdrop = rememberMiuixBackdropFromKyant(backdrop),
             cornerRadius = GlassFloatingToolbarDefaults.CornerRadius,
             shape = capsuleShape,
             outSidePadding = outSidePadding,
-            material = GlassFloatingToolbarDefaults.material().translucentHyperGlass(),
-            stroke = GlassFloatingToolbarDefaults.stroke(),
+            material = GlassFloatingToolbarDefaults.material().translucentHyperGlass(activeRecipe),
+            stroke = GlassFloatingToolbarDefaults.stroke().withNavigationHighlight(activeRecipe),
             shadow = null,
             fill = GlassFloatingToolbarDefaults.fill(),
             content = content,

@@ -85,6 +85,7 @@ fun SettingsPage(
     searchQuery: String = "",
     searchExpanded: Boolean = false,
     onDismissSearch: () -> Unit = {},
+    onEnterOobe: () -> Unit = {},
 ) {
     val value = model.settings.value
     val widgetState by model.app.desktopWidget.state.collectAsState()
@@ -153,16 +154,22 @@ fun SettingsPage(
             "software_update",
             "update_log",
             "performance_monitor",
-            "crash_log",
+            "crash_logs",
             "donate",
         )
     }
     var detailStack by rememberSaveable { mutableStateOf(listOf("appearance_settings")) }
     var lastTransitionIsPush by remember { mutableStateOf<Boolean?>(null) }
     var cloudTab by rememberSaveable { mutableIntStateOf(0) }
-    var widgetTierTab by rememberSaveable { mutableIntStateOf(0) }
+    var widgetTierTab by rememberSaveable { mutableIntStateOf(3) }
     val currentDetailRoute = detailStack.lastOrNull() ?: "appearance_settings"
     val rootCategory = detailStack.firstOrNull() ?: "appearance_settings"
+    val highlightTarget = highlightController?.current
+    LaunchedEffect(highlightTarget, currentDetailRoute) {
+        if (currentDetailRoute == "cloud_settings" && highlightTarget?.targetId == "cloud_kugou_account") {
+            cloudTab = 3
+        }
+    }
     BackHandler(enabled = twoPane && detailStack.size > 1) {
         lastTransitionIsPush = false
         detailStack = detailStack.dropLast(1)
@@ -177,8 +184,10 @@ fun SettingsPage(
     }
     val inPaneOpen: (String) -> Unit = { route ->
         if (twoPane && route in inlineDetailRoutes) {
-            lastTransitionIsPush = true
-            detailStack = detailStack + route
+            if (detailStack.lastOrNull() != route) {
+                lastTransitionIsPush = true
+                detailStack = detailStack + route
+            }
         } else {
             open(route)
         }
@@ -217,7 +226,11 @@ fun SettingsPage(
                                         }
                                         is SettingsSearchTarget.Route -> {
                                             highlightController?.request(entry.id)
-                                            open(target.route)
+                                            if (twoPane && target.route in inlineDetailRoutes) {
+                                                selectCategory(target.route)
+                                            } else {
+                                                open(target.route)
+                                            }
                                         }
                                     }
                                 }
@@ -372,54 +385,91 @@ fun SettingsPage(
             "kugou_login" -> tr("kugou_concept_edition", "酷狗概念版")
             "blocked_songs" -> tr("blocked_songs", "已屏蔽歌曲")
             "artist_album_settings" -> tr("artist_album_settings", "歌手与专辑")
-            "cutout_ring" -> tr("cutout_ring", "挖孔环")
+            "cutout_ring" -> tr("cutout_ring", "挖孔光环")
             "software_update" -> tr("software_update", "软件更新")
             "update_log" -> tr("update_log", "更新日志")
-            "performance_monitor" -> tr("performance_monitor", "性能监控")
-            "crash_log" -> tr("crash_log", "崩溃日志")
-            "donate" -> tr("donate", "赞赏支持")
+            "performance_monitor" -> tr("performance_monitor", "性能统计")
+            "crash_logs" -> tr("crash_logs", "崩溃日志")
+            "donate" -> tr("donate", "捐赠")
             else -> tr("appearance", "外观")
         }
-        val detailHeaderExtra: (@Composable () -> Unit)? = if (currentDetailRoute == "cloud_settings") {
-            {
-                val pillBg = MiuixTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
-                val activeBg = MiuixTheme.colorScheme.primary
-                val activeInk = MiuixTheme.colorScheme.onPrimary
-                val inactiveInk = MiuixTheme.colorScheme.onSurfaceVariantSummary
-                Row(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(pillBg)
-                        .padding(3.dp),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    listOf(
-                        0 to tr("general", "通用"),
-                        3 to tr("kugou_concept_edition", "酷狗概念版"),
-                    ).forEach { (tabIdx, label) ->
-                        val active = cloudTab == tabIdx
-                        Box(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(if (active) activeBg else Color.Transparent)
-                                .clickable { cloudTab = tabIdx }
-                                .padding(horizontal = 12.dp, vertical = 5.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = label,
-                                color = if (active) activeInk else inactiveInk,
-                                fontSize = 12.sp,
-                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                                maxLines = 1,
-                            )
+        val detailHeaderExtra: (@Composable () -> Unit)? = when (currentDetailRoute) {
+            "cloud_settings" -> {
+                {
+                    val pillBg = MiuixTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
+                    val activeBg = MiuixTheme.colorScheme.primary
+                    val activeInk = MiuixTheme.colorScheme.onPrimary
+                    val inactiveInk = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(pillBg)
+                            .padding(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        listOf(
+                            0 to tr("general", "通用"),
+                            3 to tr("kugou_concept_edition", "酷狗概念版"),
+                        ).forEach { (tabIdx, label) ->
+                            val active = cloudTab == tabIdx
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(if (active) activeBg else Color.Transparent)
+                                    .clickable { cloudTab = tabIdx }
+                                    .padding(horizontal = 12.dp, vertical = 5.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = label,
+                                    color = if (active) activeInk else inactiveInk,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                                    maxLines = 1,
+                                )
+                            }
                         }
                     }
                 }
             }
-        } else {
-            null
+            "desktop_widget_settings" -> {
+                {
+                    val pillBg = MiuixTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
+                    val activeBg = MiuixTheme.colorScheme.primary
+                    val activeInk = MiuixTheme.colorScheme.onPrimary
+                    val inactiveInk = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(pillBg)
+                            .padding(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        listOf("2×1", "2×2", "4×1", "4×2", "4×3", "4×4").forEachIndexed { tabIdx, label ->
+                            val active = widgetTierTab == tabIdx
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(if (active) activeBg else Color.Transparent)
+                                    .clickable { widgetTierTab = tabIdx }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = label,
+                                    color = if (active) activeInk else inactiveInk,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            else -> null
         }
         HyacineSplitScaffold(
             masterWidth = 340.dp,
@@ -458,7 +508,7 @@ fun SettingsPage(
                         "audio_settings" -> AudioPreferencesPage(model, innerDetailPadding, inPaneOpen)
                         "desktop_widget_settings" -> DesktopWidgetSettingsPage(model, innerDetailPadding, widgetTierTab)
                         "diagnostics" -> DiagnosticsPage(model, innerDetailPadding, inPaneOpen)
-                        "about" -> AboutPage(model, innerDetailPadding, inPaneOpen)
+                        "about" -> AboutPage(model, innerDetailPadding, inPaneOpen, onEnterOobe)
                         "theme" -> ThemePage(model, innerDetailPadding)
                         "navigation_material" -> NavigationMaterialPage(model, innerDetailPadding)
                         "alive_material" -> AliveMaterialPage(model, innerDetailPadding)
@@ -474,7 +524,7 @@ fun SettingsPage(
                         "software_update" -> SoftwareUpdatePage(innerDetailPadding, inPaneOpen)
                         "update_log" -> UpdateLogPage(innerDetailPadding)
                         "performance_monitor" -> PerformanceMonitorPage(model, innerDetailPadding)
-                        "crash_log" -> CrashLogPage(innerDetailPadding)
+                        "crash_logs" -> CrashLogPage(innerDetailPadding)
                         "donate" -> DonatePage(innerDetailPadding)
                         else -> AppearanceSettingsPage(model, innerDetailPadding, inPaneOpen)
                     }
@@ -571,42 +621,16 @@ private fun SettingsEntryIcon(
 internal fun InlineSettingControl(key: InlineSettingKey, model: AuraViewModel) {
     val value = model.settings.value
     val highlightId = when (key) {
-        InlineSettingKey.LIQUID_GLASS_VERSION -> "liquid_glass_version"
-        InlineSettingKey.SETTINGS_ICON_STYLE -> "settings_icon_style"
         InlineSettingKey.NAVIGATION_STYLE -> "navigation_style"
         InlineSettingKey.NAV_VERTICAL_OFFSET -> "nav_vertical_offset"
         InlineSettingKey.NAVIGATION_LABELS -> "navigation_labels"
         InlineSettingKey.PREDICTIVE_BACK -> "predictive_back"
-        InlineSettingKey.BACK_MAXIMUM -> "back_maximum"
         InlineSettingKey.ADAPT_IRREGULAR_COVERS -> "adapt_irregular_covers"
-        InlineSettingKey.BOTTOM_NAVIGATION_CONTENT -> "bottom_navigation_content"
         InlineSettingKey.DISABLE_CLOUD -> "disable_cloud"
         InlineSettingKey.SELECT_LANGUAGE -> "select_language"
     }
     SettingsHighlightItem(highlightId) {
         when (key) {
-            InlineSettingKey.LIQUID_GLASS_VERSION -> {
-                GlassDropdownPreference(
-                    tr("liquid_glass_version", "Liquid Glass 版本"),
-                    LiquidGlassVersion.entries.map { it.number.toString() },
-                    value.liquidGlassVersion.ordinal,
-                    backdrop = LocalToolbarBackdrop.current,
-                ) { index -> model.updateSettings { it.copy(liquidGlassVersion = LiquidGlassVersion.entries[index]) } }
-            }
-            InlineSettingKey.SETTINGS_ICON_STYLE -> {
-                GlassDropdownPreference(
-                    tr("settings_icon_style", "设置首页图标样式"),
-                    listOf(
-                        tr("settings_icon_style_none", "不显示"),
-                        tr("settings_icon_style_element", "元素"),
-                        tr("settings_icon_style_rounded", "圆角"),
-                        tr("settings_icon_style_circle", "圆形"),
-                        tr("settings_icon_style_hollow", "镂空"),
-                    ),
-                    value.settingsIconStyle.ordinal,
-                    backdrop = LocalToolbarBackdrop.current,
-                ) { index -> model.updateSettings { it.copy(settingsIconStyle = SettingsIconStyle.entries[index]) } }
-            }
             InlineSettingKey.NAVIGATION_STYLE -> {
                 val navOptions = listOf(
                     NavigationStyle.HYPER_OS to tr("nav_hyper_glass", "HyperOS 玻璃"),
@@ -653,17 +677,6 @@ internal fun InlineSettingControl(key: InlineSettingKey, model: AuraViewModel) {
                     onCheckedChange = { checked -> model.updateSettings { it.copy(predictive = checked) } },
                 )
             }
-            InlineSettingKey.BACK_MAXIMUM -> {
-                SliderPreference(
-                    tr("back_maximum", "预测性返回动画最大进度"),
-                    value.maxBackProgress,
-                    .1f..1f,
-                    "${(value.maxBackProgress * 100).roundToInt()}%",
-                    value.predictive,
-                    steps = 89,
-                    defaultValue = .9f,
-                ) { progress -> model.updateSettings { it.copy(maxBackProgress = progress) } }
-            }
             InlineSettingKey.ADAPT_IRREGULAR_COVERS -> {
                 SwitchPreference(
                     title = tr("adapt_irregular_covers", "适配不规则封面"),
@@ -672,7 +685,6 @@ internal fun InlineSettingControl(key: InlineSettingKey, model: AuraViewModel) {
                     onCheckedChange = { checked -> model.updateSettings { it.copy(adaptIrregularCovers = checked) } },
                 )
             }
-            InlineSettingKey.BOTTOM_NAVIGATION_CONTENT -> Unit
             InlineSettingKey.DISABLE_CLOUD -> {
                 SwitchPreference(
                     tr("disable_cloud", "关闭所有云端功能"),

@@ -100,9 +100,9 @@ internal fun Modifier.softGlassSurface(
             innerColorMix = 0.68f,
             bodyDensity = 0.62f,
             bgColorSaturation = 0.42f,
-            bgColorBrightness = 0.015f,
-            saturation = 1.45f,
-            brightness = 0.02f,
+            bgColorBrightness = if (dark) -0.04f else 0.015f,
+            saturation = if (dark) 1.18f else 1.45f,
+            brightness = if (dark) -0.04f else 0.02f,
             edgeHighlight = highlight,
         )
         val applyEffects: GlassEffectScope.() -> Unit = {
@@ -124,7 +124,7 @@ internal fun Modifier.softGlassSurface(
             radius = it.radius.coerceAtMost(10.dp),
         )
     }
-    val tintAlpha = navigationMaterial.alpha(if (thick) (if (dark) .46f else .52f) else (if (dark) .34f else .40f))
+    val tintAlpha = navigationMaterial.alpha(if (thick) (if (dark) .56f else .52f) else (if (dark) .44f else .40f))
     val baseSurface: DrawScope.() -> Unit = onDrawSurface ?: remember(fill, tintAlpha, alpha) {
         { drawRect(fill.copy(alpha = tintAlpha * alpha)) }
     }

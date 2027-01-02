@@ -734,7 +734,11 @@ internal fun CatalogDetailPage(
             topPadding = padding.calculateTopPadding() + 8.dp,
             bottomPadding = padding.calculateBottomPadding() + 12.dp,
             canvasColor = Color.Transparent,
-            detailSurfaceOverride = foreground.copy(alpha = 0.04f),
+            detailSurfaceOverride = if (LocalAppUiStyle.current == AppUiStyle.MATERIAL) {
+                rememberActiveExpressiveScheme().surfaceContainerLow.copy(alpha = 0.88f)
+            } else {
+                MiuixTheme.colorScheme.surface.copy(alpha = 0.82f)
+            },
             masterPane = {
                 Column(
                     modifier = Modifier

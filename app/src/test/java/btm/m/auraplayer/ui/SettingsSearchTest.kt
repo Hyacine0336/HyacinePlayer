@@ -20,7 +20,7 @@ class SettingsSearchTest {
         val all = entries()
         assertTrue(filterSettingsSearchEntries(all, "SuperLyric").any { it.id == "super_lyric" })
         assertTrue(filterSettingsSearchEntries(all, "鸿蒙").any { it.id == "hyperos_presets" })
-        assertTrue(filterSettingsSearchEntries(all, "HyperLight").any { it.id == "hyperlight_import" })
+        assertTrue(filterSettingsSearchEntries(all, "HyperLight").isEmpty())
     }
 
     @Test

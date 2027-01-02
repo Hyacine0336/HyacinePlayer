@@ -1037,7 +1037,7 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                             },
                         ) { padding, _ ->
                             val chromeSpace = when {
-                                railChrome -> if (model.current != null) 88 else 24
+                                railChrome -> if (model.current != null) (PlayerNavigationGeometry.miniHeight.value + PlayerNavigationGeometry.bottomSpacing.value + 16f).toInt() else 24
                                 model.current != null -> 184
                                 else -> 112
                             }
@@ -1224,7 +1224,7 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                             if (closing) finishClosingPage()
                             searchStateHolder.removeState("homeSearch")
                             searchRestored = false
-                            model.onSearchOpened()
+                            model.onSearchOpened(initialCloud = !settings.cloudDisabled && activeTab != BottomNavigationTab.LOCAL.ordinal)
                             searchVisible = true
                             searchOpen = true
                         }
@@ -1295,7 +1295,7 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                                     if (closing) finishClosingPage()
                                     searchStateHolder.removeState("homeSearch")
                                     searchRestored = false
-                                    model.onSearchOpened()
+                                    model.onSearchOpened(initialCloud = !settings.cloudDisabled && activeTab != BottomNavigationTab.LOCAL.ordinal)
                                     searchVisible = true
                                     searchOpen = true
                                 }
@@ -1395,8 +1395,11 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                                         model.updateKugouSuggestions(value)
                                     }
                                 }, results = results, searching = model.searching,
-                                showScopeTabs = showScopeTabs,
+                                showScopeTabs = false,
                                 showCategoryTabs = searchConfig.showCategoryTabs,
+                                searchCloud = model.searchCloud,
+                                cloudDisabled = settings.cloudDisabled,
+                                onChangeScope = model::changeSearchScope,
                                 autoFocus = searchConfig.autoFocusKeyboard && !searchRestored,
                                 emptyHint = emptyHint,
                                 searchHistory = if (searchConfig.historyEnabled) model.searchHistory else emptyList(),
@@ -1409,7 +1412,23 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                                 },
                                 onRemoveHistory = model::removeSearchHistoryItem,
                                 onClearHistory = model::clearSearchHistory,
-                                filterContent = { SearchFilters(model, searchNavigationStyle, enabled = searchOpen, forceInline = railChrome) },
+                                filterContent = if (searchConfig.showCategoryTabs) {
+                                    {
+                                        val scope = if (model.searchCloud) btm.m.auraplayer.data.SearchContentScope.CLOUD else btm.m.auraplayer.data.SearchContentScope.LOCAL
+                                        val types = searchConfig.categories(scope, settings.cloudSearchSource)
+                                        val material = rememberModuleNavigationMaterial(searchNavigationStyle)
+                                        val layout = LocalAuraLayout.current
+                                        SoftGlassHeaderTabs(
+                                            types.map { searchCategoryLabel(it) },
+                                            types.indexOf(model.searchCategory).coerceAtLeast(0),
+                                            widthScale = 1f,
+                                            scrollable = !layout.tablet,
+                                            navigationStyle = searchNavigationStyle,
+                                            material = material,
+                                            forceSoft = true,
+                                        ) { if (searchOpen) model.changeSearchCategory(types[it]) }
+                                    }
+                                } else null,
                                 enabled = true,
                                 onDismiss = { searchOpen = false },
                                 onClosed = {
@@ -2133,6 +2152,7 @@ private fun DetailPage(route: String, model: AuraViewModel, back: () -> Unit, op
                 searchQuery = settingsSearchQuery,
                 searchExpanded = settingsSearchExpanded,
                 onDismissSearch = closeSettingsSearch,
+                onEnterOobe = onEnterOobe,
             )
             "appearance_settings" -> AppearanceSettingsPage(model, contentPadding, open)
             "kugou_login" -> {
@@ -2171,7 +2191,6 @@ private fun DetailPage(route: String, model: AuraViewModel, back: () -> Unit, op
                 KugouRecommendedPage(model, contentPadding)
             }
             "kugou_purchased" -> CloudPurchasedPage(model, contentPadding, kugouPurchasedTab, isKugou = true)
-            "downloads" -> Unit
             "audio_settings" -> AudioPreferencesPage(model, contentPadding, open)
             "blocked_songs" -> BlockedSongsPage(model, contentPadding)
             "artist_album_settings" -> ArtistAlbumSettingsPage(contentPadding)

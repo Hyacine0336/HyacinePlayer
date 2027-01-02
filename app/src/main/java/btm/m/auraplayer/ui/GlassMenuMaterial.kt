@@ -52,12 +52,12 @@ internal fun Modifier.glassMenuSurface(backdrop: Backdrop?, shape: Shape): Modif
             )
     }
     if (usesSoftGlass()) return softGlassSurface(backdrop, shape, thick = true)
-    val tint = (if (light) Color(0xFFF6F6F9) else surface).copy(alpha = if (light) .88f else .85f)
+    val tint = (if (light) Color(0xFFF6F6F9) else Color(0xFF1A1A1E)).copy(alpha = if (light) .88f else .84f)
     val blurRadius = 16.dp
     val lensHeight = 14.dp
     val lensAmount = 32.dp
     val chromatic = true
-    val highlightAlpha = .85f
+    val highlightAlpha = if (light) .75f else .35f
     val advancedMaterial = LocalAdvancedMaterialEnabled.current && top.yukonga.miuix.kmp.material.isRuntimeShaderSupported()
     if (!advancedMaterial) {
         val solidTint = tint.copy(alpha = 1f)
@@ -84,6 +84,5 @@ internal fun Modifier.glassMenuSurface(backdrop: Backdrop?, shape: Shape): Modif
                 shadow = null,
                 innerShadow = null, onDrawSurface = { drawRect(overlay) }, thick = true,
             )
-            .hyacineGlassRimAndDepth(shape, !light)
     }
 }

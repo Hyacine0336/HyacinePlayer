@@ -249,7 +249,6 @@ internal fun HomeBannerSettings(model: AuraViewModel, target: HomeBannerTarget) 
     val activeStyle = bannerConfig.style
     val styleConfig = bannerConfig.styleConfig(activeStyle)
     var bannerDialogOpen by remember { mutableStateOf(false) }
-    var glassExpanded by rememberSaveable(target) { mutableStateOf(false) }
     val motionInfo by produceState(MotionPhotoInfo(), bannerConfig.imagePath) {
         value = MotionPhotoSupport.inspectAsync(bannerConfig.imagePath)
     }
@@ -506,25 +505,6 @@ private fun ProfileImagePickerDialog(
     ) {
         GlassDialogButton({ imageError = null }, Modifier.fillMaxWidth()) { Text(tr("ok", "确定")) }
     }
-}
-
-@Composable
-private fun BannerGlassPercentSlider(
-    title: String,
-    value: Int,
-    max: Int,
-    onChange: (Int) -> Unit,
-) {
-    EditableSliderPreference(
-        title = title,
-        value = value.toFloat(),
-        valueText = tr("nav_material_percent", "%d%%").format(value),
-        valueRange = 0f..max.toFloat(),
-        steps = max - 1,
-        defaultValue = 100f,
-        onValueChange = { onChange(it.roundToInt()) },
-        onValueChangeFinished = {},
-    )
 }
 
 @Composable

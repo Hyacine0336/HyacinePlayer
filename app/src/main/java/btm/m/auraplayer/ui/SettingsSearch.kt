@@ -127,15 +127,11 @@ internal enum class SettingsSearchCategory {
 }
 
 internal enum class InlineSettingKey {
-    LIQUID_GLASS_VERSION,
-    SETTINGS_ICON_STYLE,
     NAVIGATION_STYLE,
     NAV_VERTICAL_OFFSET,
     NAVIGATION_LABELS,
     PREDICTIVE_BACK,
-    BACK_MAXIMUM,
     ADAPT_IRREGULAR_COVERS,
-    BOTTOM_NAVIGATION_CONTENT,
     DISABLE_CLOUD,
     SELECT_LANGUAGE,
 }
@@ -220,12 +216,10 @@ internal fun buildSettingsSearchEntries(
     val localTitle = tr("local", "本地")
     val searchTitle = tr("category_search_title", "搜索")
     val sidebarTitle = tr("home_sidebar", "首页侧边栏")
-    val artistAlbumTitle = tr("artist_and_album", "艺术家与专辑")
     val widgetTitle = tr("desktop_widgets", "桌面小部件")
     val nowPlayingTitle = tr("now_playing_page", "正在播放界面")
     val lyricsTitle = tr("lyrics", "歌词")
     val audioTitle = tr("audio_settings", "音频")
-    val cutoutRingTitle = tr("cutout_ring", "挖孔光环")
     val softwareUpdateTitle = tr("software_update", "软件更新")
 
     val navigation = NavigationStyle.fromPreference(settings.navigation)
@@ -235,14 +229,6 @@ internal fun buildSettingsSearchEntries(
     } else {
         tr("nav_hyper_glass", "HyperOS 玻璃")
     }
-    val cutoutSummary = if (cutoutRingState.enabled) {
-        when (cutoutRingState.content) {
-            CutoutRingContent.SONG_PROGRESS -> tr("cutout_ring_content_progress", "歌曲进度")
-            CutoutRingContent.VOLUME -> tr("cutout_ring_content_volume", "媒体音量")
-            CutoutRingContent.AUDIO_LEVEL -> tr("cutout_ring_content_audio_level", "音频律动")
-            CutoutRingContent.SLEEP_TIMER -> tr("cutout_ring_content_sleep_timer", "睡眠定时")
-        }
-    } else null
 
     return buildList {
         // --- Appearance ---
@@ -393,17 +379,6 @@ internal fun buildSettingsSearchEntries(
                 summary = tr("hyperos_presets_summary", "在默认、Alive、Harmony OS 风格之间切换并微调参数"),
                 path = listOf(appearance),
                 keywords = listOf("HyperOS", "Alive", "Harmony", "鸿蒙", "气态玻璃", "预设", "玻璃参数"),
-                target = SettingsSearchTarget.Route("navigation_material"),
-            ),
-        )
-        add(
-            SettingsSearchEntry(
-                id = "hyperlight_import",
-                category = SettingsSearchCategory.APPEARANCE,
-                title = tr("hyperlight_import_title", "导入 HyperLight 参数"),
-                summary = tr("hyperlight_import_summary", "导入 HyperLight 导出的 JSON 玻璃参数"),
-                path = listOf(appearance),
-                keywords = listOf("HyperLight", "导入", "JSON", "玻璃参数"),
                 target = SettingsSearchTarget.Route("navigation_material"),
             ),
         )
@@ -574,9 +549,6 @@ internal fun buildSettingsSearchEntries(
                     features,
                     tr("appearance", "外观"),
                     tr("app_glass_material", "材质"),
-                    tr("search_fullscreen_background_blur", "全屏背景模糊"),
-                    tr("search_fullscreen_background_opacity", "全屏背景不透明度"),
-                    tr("search_fullscreen_background_darken", "全屏背景压暗"),
                     tr("search_settings_scope", "搜索内容与来源"),
                     tr("search_lyrics", "搜索歌词"),
                     tr("search_settings_local", "本地搜索匹配"),

@@ -31,25 +31,6 @@ internal fun searchContentScopeLabel(scope: SearchContentScope): String = when (
     SearchContentScope.CLOUD -> tr("cloud", "云端")
 }
 
-@Composable
-private fun SearchBackgroundSlider(
-    title: String,
-    value: Int,
-    range: IntRange = SEARCH_BACKGROUND_PERCENT_RANGE,
-    onChange: (Int) -> Unit,
-) {
-    val signed = range.first < 0
-    SliderPreference(
-        title = title,
-        value = value.toFloat(),
-        range = range.first.toFloat()..range.last.toFloat(),
-        valueText = if (signed && value > 0) "+${value}%" else "${value}%",
-        steps = range.last - range.first - 1,
-        defaultValue = 0f,
-        centerValue = if (signed) 0f else null,
-    ) { onChange(it.roundToInt()) }
-}
-
 internal fun formatSearchSourcesSummary(
     sources: Set<SearchContentScope>,
     cloudDisabled: Boolean,

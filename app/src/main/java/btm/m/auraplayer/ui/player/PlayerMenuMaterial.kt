@@ -13,7 +13,6 @@ import androidx.compose.ui.unit.dp
 import btm.m.auraplayer.ui.AppUiStyle
 import btm.m.auraplayer.ui.LocalAppUiStyle
 import btm.m.auraplayer.ui.aliveAwareGlassSurface
-import btm.m.auraplayer.ui.hyacineGlassRimAndDepth
 import btm.m.auraplayer.ui.miuixHyperGlassSurface
 import btm.m.auraplayer.ui.rememberActiveExpressiveScheme
 import btm.m.auraplayer.ui.rememberKyantBackdropFromMiuix
@@ -49,7 +48,7 @@ internal fun Modifier.playerMenuMaterial(backdrop: Backdrop, tint: Color, radius
     if (usesSoftGlass()) {
         return softGlassSurface(rememberKyantBackdropFromMiuix(backdrop), shape, fill = tint, thick = true, dark = !isLight)
     }
-    val colors = BlurDefaults.blurColors(listOf(BlendColorEntry(tint.copy(alpha = if (isLight) .86f else .82f))), saturation = 1.20f)
+    val colors = BlurDefaults.blurColors(listOf(BlendColorEntry((if (isLight) tint else Color(0xFF1A1A1E)).copy(alpha = if (isLight) .86f else .84f))), saturation = 1.20f)
     return clip(shape).drawBackdrop(
         backdrop,
         shape = { shape },
@@ -59,8 +58,8 @@ internal fun Modifier.playerMenuMaterial(backdrop: Backdrop, tint: Color, radius
             noiseDither(.004f)
         },
         onDrawFront = {
-            if (isLight) drawEdgeStroke(shape, EdgeStrokes.Default, alpha = .72f)
-            else drawEdgeStroke(shape, GlassEdgeStrokes.MiddleDark, alpha = .45f)
+            if (isLight) drawEdgeStroke(shape, EdgeStrokes.Default, alpha = .75f)
+            else drawEdgeStroke(shape, GlassEdgeStrokes.MiddleDark, alpha = .35f)
         },
-    ).hyacineGlassRimAndDepth(shape, !isLight)
+    )
 }

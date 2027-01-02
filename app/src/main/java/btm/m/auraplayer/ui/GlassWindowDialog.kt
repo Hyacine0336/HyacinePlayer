@@ -277,6 +277,8 @@ fun WindowDialog(
                         } else {
                             val advancedMaterial = LocalAdvancedMaterialEnabled.current
                             val mochi = activeBackdrop != null && usesMochiGlass()
+                            val light = backgroundColor.luminance() >= 0.5f
+                            val dialogTint = if (light) backgroundColor else Color(0xFF1A1A1E)
                             Modifier
                                 .clip(dialogShape)
                                 .then(
@@ -290,21 +292,20 @@ fun WindowDialog(
                                                 lens(16.dp.toPx(), 16.dp.toPx(), chromaticAberration = true)
                                             },
                                             highlight = {
-                                                Highlight.Default.copy(alpha = .70f)
+                                                Highlight.Default.copy(alpha = if (light) .75f else .35f)
                                             },
                                             thick = true,
                                         )
                                     } else Modifier
                                 )
                                 .background(
-                                    color = backgroundColor.copy(alpha = when {
+                                    color = dialogTint.copy(alpha = when {
                                         mochi -> .30f
-                                        advancedMaterial -> .90f
+                                        advancedMaterial -> if (light) .90f else .84f
                                         else -> 1f
                                     }),
                                     shape = dialogShape,
                                 )
-                                .hyacineGlassRimAndDepth(dialogShape, backgroundColor.luminance() < 0.5f)
                         }
                 }
             )

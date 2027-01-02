@@ -88,12 +88,12 @@ fun AppearanceSettingsPage(
         when (targetId) {
             "theme_mode" -> 0
             "ui_scale", "app_font", "app_font_weight" -> 1
-            "theme", "settings_icon_style" -> 2
-            "app_glass_material", "navigation_style", "liquid_glass_version", "navigation_material",
-            "bottom_navigation_content", "navigation_labels", "nav_vertical_offset",
+            "theme" -> 2
+            "app_glass_material", "navigation_style", "navigation_material",
+            "navigation_labels", "nav_vertical_offset",
             "alive_material", "alive_material_nav",
             -> 3
-            "predictive_back", "back_maximum", "adapt_irregular_covers", "select_language" -> 4
+            "predictive_back", "adapt_irregular_covers", "select_language" -> 4
             "seamless_animation_enabled", "seamless_backdrop_blur", "seamless_tilt", "seamless_speed", "seamless_dim", "limit_idle_refresh60" -> 5
             "notification_button_left", "notification_button_right" -> 6
             else -> null
@@ -207,8 +207,8 @@ fun AppearanceSettingsPage(
                     ) {
                         SettingsHighlightItem("navigation_material") {
                             Preference(
-                                tr("nav_material_title", "自定义玻璃参数与导入 HyperLight"),
-                                tr("nav_material_summary", "可调模糊、通透度、折射与高光，支持导入 HyperLight 参数"),
+                                tr("nav_material_title", "自定义玻璃参数"),
+                                tr("nav_material_summary", "可调模糊、通透度、折射与高光"),
                             ) {
                                 open("navigation_material")
                             }

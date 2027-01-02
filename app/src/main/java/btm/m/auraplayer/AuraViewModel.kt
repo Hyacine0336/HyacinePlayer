@@ -3626,11 +3626,20 @@ class AuraViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun search(query: String) { if (query != searchQuery) { searchQuery = query; submitSearch() } }
-    fun onSearchOpened() {
+    fun onSearchOpened(initialCloud: Boolean? = null) {
         val cfg = settings.value.search
         val queryCleared = !cfg.rememberQuery && searchQuery.isNotEmpty()
         if (queryCleared) searchQuery = ""
-        val changed = syncSearchStateToSettings(forceDefaults = !cfg.rememberFilters)
+        val changed = if (initialCloud != null && !settings.value.cloudDisabled) {
+            val wantedCloud = initialCloud
+            val wantedCategory = availableSearchCategory(searchCategory, wantedCloud)
+            val didChange = wantedCloud != searchCloud || wantedCategory != searchCategory
+            searchCloud = wantedCloud
+            searchCategory = wantedCategory
+            didChange
+        } else {
+            syncSearchStateToSettings(forceDefaults = !cfg.rememberFilters)
+        }
         if (queryCleared || (changed && searchQuery.isNotBlank())) submitSearch()
     }
     private fun syncSearchStateToSettings(forceDefaults: Boolean): Boolean {

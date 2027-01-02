@@ -37,7 +37,6 @@ import btm.m.auraplayer.ui.miuixHyperGlassSurface
 import btm.m.auraplayer.ui.materialOptics
 import btm.m.auraplayer.ui.withMaterialShadow
 import btm.m.auraplayer.ui.drawLiquidGlassBackdrop
-import btm.m.auraplayer.ui.hyacineGlassRimAndDepth
 import btm.m.auraplayer.ui.navigation.NavigationStyle
 import btm.m.auraplayer.ui.navigation.withNavigationHighlight
 import btm.m.auraplayer.ui.softGlassSurface
@@ -60,7 +59,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  *   底部压暗与边缘光，保持玻璃观感，绝不切回纯色表面；最后才把不透明播放器底色交给外层。
  */
 internal const val MORPH_LIVE_GLASS_END = 0.24f
-internal const val MORPH_LIVE_GLASS_PREWARM_END = 0.30f
+internal const val MORPH_LIVE_GLASS_PREWARM_END = 0.42f
 internal const val MORPH_LITE_GLASS_START = 0.17f
 internal const val MORPH_LITE_GLASS_FADE_END = 0.10f
 /** 无法运行实时 AGSL 时，轻量采样玻璃从展开第一帧就接管，避免出现纯色空档。 */
@@ -104,7 +103,7 @@ private fun Modifier.sampledGlassFallback(
             1f to tint.copy(alpha = (alpha + if (dark) .06f else .02f).coerceIn(0f, 1f)),
         )
     }
-    val rimColor = Color.White.copy(alpha = if (dark) .34f else .72f)
+    val rimColor = Color.White.copy(alpha = if (dark) .16f else .72f)
     return this
         .onGloballyPositioned { coordinates.value = it }
         .drawBehind {
@@ -217,9 +216,9 @@ internal fun Modifier.miniPlayerMaterial(
     // Keep interpolating the backing color after the glass effects have faded out.
     val liquid = style == "liquid_glass"
     val harmony = style == "harmony_os_floating"
-    val tint = if (liquid) (if (dark) Color(0xFF161618) else Color(0xFFFAFAFC)).copy(alpha = if (dark) .66f else .74f)
-        else if (dark) Color(0xFF141416).copy(alpha = .66f)
-        else Color(0xFFF6F6F8).copy(alpha = .74f)
+    val tint = Color(0xFF16161A).copy(alpha = if (dark) .74f else .76f).let {
+        if (dark) it else if (liquid) Color(0xFFFAFAFC).copy(alpha = .76f) else Color(0xFFF6F6F8).copy(alpha = .76f)
+    }
     val base = morphColor(tint.copy(alpha = 1f))
     if (progress >= .999f && settledBaseColor != null) {
         return background(base, shape)
@@ -250,13 +249,12 @@ internal fun Modifier.miniPlayerMaterial(
             }
         }
     }, highlight = {
-        Highlight.Default.copy(alpha = material.light(0.92f))
+        Highlight.Default.copy(alpha = material.light(if (dark) 0.34f else 0.85f))
     }, shadow = {
         Shadow.Default.copy(radius = 6.dp, alpha = .35f)
     }, onDrawSurface = {
         drawRect(tint.copy(alpha = material.alpha(tint.alpha)))
     }, glassAlpha = 1f)
-        .let { if (liquid) it.hyacineGlassRimAndDepth(shape, dark) else it }
 }
 
 /**
@@ -281,8 +279,8 @@ internal fun Modifier.morphLiteGlassSurface(
     val harmony = style == NavigationStyle.HARMONY_OS_FLOATING.preferenceValue
     val tint = remember(style, dark) {
         when {
-            liquid -> if (dark) Color(0xFF121212) else Color(0xFFFAFAFA)
-            harmony -> if (dark) Color.Black else Color(0xFFF5F5F5)
+            liquid -> if (dark) Color(0xFF16161A) else Color(0xFFFAFAFA)
+            harmony -> if (dark) Color(0xFF16161A) else Color(0xFFF5F5F5)
             soft -> container
             else -> container
         }
@@ -291,17 +289,17 @@ internal fun Modifier.morphLiteGlassSurface(
     val glassBrush = remember(tint, material.opacity, liquid, soft, harmony, dark) {
         val baseAlpha = when {
             soft -> material.alpha(.56f)
-            liquid -> material.alpha(if (dark) .66f else .74f)
-            else -> material.alpha(if (dark) .72f else .78f)
+            liquid -> material.alpha(.74f)
+            else -> material.alpha(if (dark) .74f else .78f)
         }
         val washTop = tint.copy(alpha = (baseAlpha * 1.05f).coerceIn(0f, 1f))
         val washMid = tint.copy(alpha = baseAlpha)
         val washBottom = tint.copy(alpha = (baseAlpha * 1.12f).coerceIn(0f, 1f))
         val washAt036 = lerp(washTop, washMid, 0.36f / 0.55f)
         val topSheen = when {
-            liquid -> if (dark) .16f else .42f
-            soft -> if (dark) .12f else .34f
-            else -> if (dark) .12f else .30f
+            liquid -> if (dark) .03f else .42f
+            soft -> if (dark) .03f else .34f
+            else -> if (dark) .03f else .30f
         }
         val bottomSheen = if (dark) .16f else .06f
         fun over(top: Color, bottom: Color): Color {
@@ -339,11 +337,13 @@ internal fun Modifier.morphLiteGlassSurface(
         .onGloballyPositioned { coordinates.value = it }
         .graphicsLayer {
             val e = progress.value.coerceIn(0f, 1f)
-            val span = (MORPH_LIVE_GLASS_END - startProgress).coerceAtLeast(0.001f)
-            alpha = if (e < MORPH_LIVE_GLASS_END) {
-                ((e - startProgress) / span).coerceIn(0f, 1f)
-            } else {
-                1f
+            // Keep full opacity for e >= MORPH_LITE_GLASS_START; fade cleanly underneath live glass in [0.10, 0.17].
+            alpha = when {
+                startProgress < MORPH_LITE_GLASS_START -> if (e >= startProgress) 1f else 0f
+                e >= MORPH_LITE_GLASS_START -> 1f
+                e <= MORPH_LITE_GLASS_FADE_END -> 0f
+                else -> ((e - MORPH_LITE_GLASS_FADE_END) /
+                    (MORPH_LITE_GLASS_START - MORPH_LITE_GLASS_FADE_END)).coerceIn(0f, 1f)
             }
         }
         .drawBehind {
@@ -369,7 +369,7 @@ internal fun Modifier.morphLiteGlassSurface(
                 }
             }
             val light = material.light(if (dark) .82f else .96f)
-            val rimAlpha = (light * (if (dark) .46f else .74f) * (1f - .18f * e)).coerceIn(0f, 1f)
+            val rimAlpha = (light * (if (dark) .18f else .74f) * (1f - .18f * e)).coerceIn(0f, 1f)
             if (rimAlpha > .004f) {
                 drawPath(path = path, brush = rimBrush, alpha = rimAlpha, style = Stroke(width = rimWidth))
             }

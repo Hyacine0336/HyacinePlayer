@@ -516,7 +516,7 @@ private fun TrailingActionButton(
         }
     } else when (style) {
         NavigationStyle.LIQUID_GLASS -> if (isDarkTheme) {
-            Color(0xFF161618).copy(alpha = .66f)
+            Color(0xFF141418).copy(alpha = .72f)
         } else {
             Color(0xFFFAFAFC).copy(alpha = .74f)
         }
@@ -1098,11 +1098,11 @@ private fun HyperFloatingNavigationBar(
                                     alpha = material.light(if (harmonyFloating) {
                                         // Keep the edge highlight visible when idle, then make
                                         // the pressed state noticeably brighter.
-                                        val base = if (isDarkTheme) 0.78f else 0.96f
+                                        val base = if (isDarkTheme) 0.36f else 0.85f
                                         (base * (0.72f + 0.28f * visualPressProgress))
                                             .coerceIn(0f, 1f)
                                     } else {
-                                        if (isDarkTheme) 0.78f else 0.96f
+                                        if (isDarkTheme) 0.36f else 0.85f
                                     })
                                 )
                             },
@@ -1571,7 +1571,7 @@ private fun LiquidBottomTabs(
     val containerColor = if (isLightTheme) {
         Color(0xFFFAFAFC).copy(alpha = .74f)
     } else {
-        Color(0xFF161618).copy(alpha = .66f)
+        Color(0xFF141418).copy(alpha = .72f)
     }
     val tabsBackdrop = rememberKyantLayerBackdrop()
     val mochi = advancedMaterial && usesMochiGlass(followAppGlassMaterial = false)
@@ -1689,7 +1689,7 @@ private fun LiquidBottomTabs(
                                     blur(blurRadius.toPx() * material.blur / 100f)
                                     lens(24.dp.toPx() * material.thickness / 100f, 24.dp.toPx() * material.refraction / 100f, chromaticAberration = material.dispersion ?: false)
                                 },
-                                highlight = { Highlight.Default.copy(alpha = material.light(Highlight.Default.alpha)) },
+                                highlight = { Highlight.Default.copy(alpha = material.light(if (isDarkTheme) 0.36f else 0.85f)) },
                                 shadow = if (suppressShadow) null else ({ floatingShadow }),
                                 layerBlock = {
                                     val progress = dragAnimation.pressProgress

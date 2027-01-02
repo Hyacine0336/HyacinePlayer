@@ -46,6 +46,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -74,6 +75,7 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop as MiuixBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
 import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.icon.symbol.Search
@@ -127,6 +129,9 @@ internal fun HomeSearchOverlay(
     searching: Boolean,
     showScopeTabs: Boolean = true,
     showCategoryTabs: Boolean = true,
+    searchCloud: Boolean = false,
+    cloudDisabled: Boolean = false,
+    onChangeScope: (Boolean) -> Unit = {},
     autoFocus: Boolean = true,
     emptyHint: String? = null,
     searchHistory: List<String> = emptyList(),
@@ -149,7 +154,7 @@ internal fun HomeSearchOverlay(
     val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(expanded) {
         if (!expanded) { focus.clearFocus(); keyboard?.hide() }
-        motion.animateTo(if (expanded) 1f else 0f, tween(480, easing = FastOutSlowInEasing))
+        motion.animateTo(if (expanded) 1f else 0f, AuraMotion.pageSlideSpring())
         if (!expanded) latestOnClosed()
     }
     BackHandler(enabled = interactionEnabled) { onDismiss() }
@@ -159,114 +164,138 @@ internal fun HomeSearchOverlay(
     val searchTitle = tr("category_search_title", "搜索")
     val progress = motion.value
     SideEffect { onProgress(progress) }
-    val contentAlpha = searchPhase(progress, .08f, .95f)
-    val hyperGlass = usesHyperGlass()
+    val contentAlpha = progress.coerceIn(0f, 1f)
     val resultsState = remember(query, searching, results) { SearchResultsState(query, searching, results) }
     val material = rememberModuleNavigationMaterial(navigationStyle)
     val dark = MiuixTheme.colorScheme.surface.luminance() < .5f
     val colorStyle = LocalAppInterfaceStyle.current == AppInterfaceStyle.COLOR
-    val surface = MiuixTheme.colorScheme.surfaceContainer
-    val tint = searchBackgroundTint(MiuixTheme.colorScheme.surface, config)
-    val backgroundTint = tint.copy(alpha = tint.alpha * progress)
-    val base = rememberBackdrop(pageBackdrop) { drawPage ->
-        if (backgroundTint.alpha < 1f) drawPage()
-        if (backgroundTint.alpha > 0f) drawRect(backgroundTint)
+    val materialUi = LocalAppUiStyle.current == AppUiStyle.MATERIAL
+    val expressiveScheme = if (materialUi) rememberActiveExpressiveScheme() else null
+    val pageBackground = if (materialUi && expressiveScheme != null) {
+        expressiveScheme.surface
+    } else {
+        MiuixTheme.colorScheme.background
     }
-    val resultsBackdrop = rememberLayerBackdrop()
-    val foregroundBackdrop = rememberCombinedBackdrop(base, resultsBackdrop)
-    val headerBlur = 7.2.dp * config.fullScreenBlurScale
+    val base = rememberBackdrop(pageBackdrop) { drawPage ->
+        drawRect(pageBackground)
+    }
     BoxWithConstraints(
-        Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInWindow() }
-            .semantics { paneTitle = searchTitle },
-    ) {
-        val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-        val filterRows = (if (showScopeTabs) 1 else 0) + (if (showCategoryTabs) 1 else 0)
-        val hasFilters = filterContent != null && filterRows > 0
-        val auraLayout = LocalAuraLayout.current
-        // 平板横屏，以及手机横屏（左侧挂 Rail 时）统一成同一套宽横屏布局：
-        // 第一行「搜索框 + 取消」，第二行筛选条；三者（含结果列表）统一宽度并从 Rail 右侧对齐。
-        val landscapeLayout = auraLayout.landscape && (auraLayout.tablet || railInset > 0.dp) && maxWidth >= 820.dp
-        val inlineFilters = hasFilters && landscapeLayout
-        val fieldTop = if (landscapeLayout) topInset + 10.dp else topInset + 64.dp
-        val filtersHeight = when {
-            !hasFilters -> 0.dp
-            landscapeLayout -> 56.dp
-            filterRows == 1 -> 58.dp
-            else -> 116.dp
-        }
-        // 横屏宽布局下筛选条独占一行，结果列表从「搜索框行 + 间距 + 筛选行 + 间距」之后开始。
-        val resultsTop = if (landscapeLayout) fieldTop + 56.dp + 8.dp + filtersHeight + 12.dp
-        else fieldTop + 76.dp + filtersHeight
-        val resultsFadeEnd = resultsTop - 4.dp
-        val source = anchorInWindow.translate(-origin)
-        val buttonSize = with(density) { source.minDimension.toDp() }
-        // 「取消」停在搜索框右侧的右上角：搜索框让出按钮宽度，两者同一行。
-        val fieldMargin = 16.dp
-        val buttonGap = 8.dp
-        val contentStart = railInset + fieldMargin
-        val availableWidth = maxWidth - contentStart - fieldMargin
-        val rowWidth = if (landscapeLayout) minOf(availableWidth, 1080.dp) else minOf(availableWidth, 720.dp)
-        val fieldHeight = 56.dp
-        val targetLeft: Dp
-        val fieldLeft: Dp
-        val fieldWidth: Dp
-        val filterLeft: Dp
-        val filterWidth: Dp
-        if (landscapeLayout) {
-            // 第一行整行宽 rowWidth；搜索框占满除取消钮外的部分，取消钮贴右缘。
-            // 筛选条与结果列表都直接用 rowWidth，三者左右边缘完全对齐。
-            targetLeft = contentStart + rowWidth - buttonSize
-            fieldLeft = contentStart
-            fieldWidth = (rowWidth - buttonSize - buttonGap).coerceAtLeast(120.dp)
-            filterLeft = contentStart
-            filterWidth = rowWidth
-        } else {
-            // 手机竖屏保持原有布局：搜索框贴右、上限 560dp，取消钮紧跟其右。
-            fieldWidth = minOf(maxWidth - fieldMargin * 2 - buttonSize - buttonGap, 560.dp)
-            fieldLeft = maxWidth - fieldMargin - buttonSize - buttonGap - fieldWidth
-            targetLeft = fieldLeft + fieldWidth + buttonGap
-            filterLeft = 0.dp
-            filterWidth = maxWidth
-        }
-        val filterTop = if (landscapeLayout) fieldTop + 56.dp + 8.dp else fieldTop + 64.dp
-        val targetTop = fieldTop + (fieldHeight - buttonSize) / 2
-        // 结果列表在单行模式下与整行（含筛选区）左对齐，宽度用满，避免右列溢出屏幕。
-        val listLeft = if (landscapeLayout) contentStart else fieldLeft
-        val listWidth = rowWidth
-        val sourceLeft = with(density) { source.center.x.toDp() } - buttonSize / 2
-        val sourceTop = with(density) { source.center.y.toDp() } - buttonSize / 2
-        Box(Modifier.fillMaxSize()
-            .drawBehind { drawRect(backgroundTint) }
-            .clickable(enabled = interactionEnabled, interactionSource = null, indication = null, onClick = onDismiss)
-            .clearAndSetSemantics {})
-        // The scroll viewport starts at the screen top. Padding sets the initial position;
-        // scrolling cards continue behind the header instead of hitting a hard viewport edge.
-        Box(Modifier.fillMaxSize()
+        Modifier
+            .fillMaxSize()
+            .onGloballyPositioned { origin = it.positionInWindow() }
+            .semantics { paneTitle = searchTitle }
             .graphicsLayer {
                 alpha = contentAlpha
-                translationY = (1f - contentAlpha) * 18.dp.toPx()
-                compositingStrategy = CompositingStrategy.Offscreen
+                translationY = (1f - progress) * 28.dp.toPx()
             }
-            .contentBlur(((1f - contentAlpha) * 6f).dp)
-            .drawWithContent {
-                drawContent()
-                val start = with(density) { (fieldTop - 24.dp).toPx() } / size.height
-                val end = resultsFadeEnd.toPx() / size.height
-                drawRect(Brush.verticalGradient(
-                    0f to Color.Transparent,
-                    start.coerceIn(0f, 1f) to Color.Transparent,
-                    end.coerceIn(0f, 1f) to Color.White,
-                    1f to Color.White,
-                ), blendMode = BlendMode.DstIn)
+            .background(pageBackground)
+            .clickable(enabled = interactionEnabled, interactionSource = null, indication = null, onClick = {}),
+    ) {
+        val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        val hasFilters = filterContent != null && showCategoryTabs
+        val auraLayout = LocalAuraLayout.current
+        val landscapeLayout = auraLayout.landscape && (auraLayout.tablet || railInset > 0.dp) && maxWidth >= 820.dp
+        val fieldMargin = 16.dp
+        val contentStart = if (landscapeLayout) railInset + fieldMargin else fieldMargin
+        val contentEnd = fieldMargin
+        val maxContentWidth = if (landscapeLayout) 1080.dp else 720.dp
+        val listState = rememberLazyListState()
+        val resultColumns = if (LocalAuraLayout.current.tablet || landscapeLayout) 2 else 1
+
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(top = topInset)
+                .imePadding(),
+        ) {
+            // Top header row ABOVE the search bar: Back button + 「本地 | 在线」 switcher
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = if (landscapeLayout) railInset + 8.dp else 8.dp, end = 8.dp, top = 6.dp, bottom = 6.dp)
+                    .height(48.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                top.yukonga.miuix.kmp.basic.IconButton(
+                    onClick = onDismiss,
+                    enabled = interactionEnabled && expanded,
+                    modifier = Modifier.size(44.dp),
+                ) {
+                    Icon(
+                        imageVector = MiuixIcons.Symbol.Back.toImageVector(),
+                        contentDescription = tr("back", "返回"),
+                        modifier = Modifier.size(22.dp),
+                        tint = if (materialUi && expressiveScheme != null) {
+                            expressiveScheme.onSurface
+                        } else {
+                            MiuixTheme.colorScheme.onSurface
+                        },
+                    )
+                }
+                Box(
+                    modifier = Modifier.weight(1f),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (!cloudDisabled) {
+                        SearchScopeSwitcher(
+                            searchCloud = searchCloud,
+                            materialUi = materialUi,
+                            expressiveScheme = expressiveScheme,
+                            enabled = interactionEnabled && expanded,
+                            onSelect = onChangeScope,
+                        )
+                    } else {
+                        Text(
+                            searchTitle,
+                            style = MiuixTheme.textStyles.title3,
+                            color = MiuixTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                        )
+                    }
+                }
+                Spacer(Modifier.size(44.dp))
             }
-            // Capture before the outer fade mask. Glass sees the cards as they
-            // travel behind the header while the visible list fades out softly.
-            .layerBackdrop(resultsBackdrop)) {
+
+            // Full-width search input bar directly BELOW the 「本地 | 在线」 header row
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = contentStart, end = contentEnd, top = 4.dp, bottom = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                NavigationAppSearchField(
+                    query = query,
+                    onQueryChange = onQueryChange,
+                    modifier = Modifier.fillMaxWidth().widthIn(max = maxContentWidth),
+                    hint = tr("category_search_placeholder", "搜索歌曲、艺术家或专辑"),
+                    floating = false,
+                    drawSurface = true,
+                    surfaceBackdrop = base,
+                    requestFocus = autoFocus && interactionEnabled && expanded && progress > .96f,
+                    enabled = interactionEnabled && expanded && progress > .96f,
+                    onSubmit = onSubmitQuery,
+                )
+            }
+
+            // Category filter pills
+            if (hasFilters) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = if (landscapeLayout) contentStart else 0.dp,
+                            end = if (landscapeLayout) contentEnd else 0.dp,
+                            bottom = 8.dp,
+                        ),
+                    contentAlignment = if (landscapeLayout) Alignment.CenterStart else Alignment.TopStart,
+                ) {
+                    CompositionLocalProvider(LocalToolbarBackdrop provides base) { filterContent() }
+                }
+            }
+
+            // Scrollable results / history / suggestions list
             AnimatedContent(
                 targetState = resultsState,
-                // Only animate real phase changes. Typing updates the same phase
-                // constantly; re-running the old query+results key animated the
-                // whole list on every keystroke and was the main source of lag.
                 contentKey = {
                     when {
                         it.query.isBlank() -> "idle"
@@ -275,21 +304,22 @@ internal fun HomeSearchOverlay(
                         else -> "results"
                     }
                 },
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxWidth().weight(1f),
                 transitionSpec = {
                     fadeIn(tween(170)) togetherWith fadeOut(tween(120))
-                }, label = "searchResults",
+                },
+                label = "searchResults",
             ) { snapshot ->
-                val listState = rememberLazyListState()
-                val resultColumns = if (LocalAuraLayout.current.tablet || landscapeLayout) 2 else 1
                 WheelLazyColumn(
-                    Modifier.fillMaxSize().imePadding(),
+                    Modifier.fillMaxSize(),
                     state = listState,
-                    userScrollEnabled = expanded && contentAlpha > .98f,
-                    contentPadding = if (landscapeLayout) PaddingValues(start = contentStart, end = fieldMargin,
-                        top = resultsTop, bottom = 144.dp)
-                    else PaddingValues(start = fieldLeft, end = fieldLeft,
-                        top = resultsTop, bottom = 144.dp),
+                    userScrollEnabled = expanded && contentAlpha > .95f,
+                    contentPadding = PaddingValues(
+                        start = contentStart,
+                        end = contentEnd,
+                        top = 4.dp,
+                        bottom = 144.dp,
+                    ),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     if (snapshot.query.isNotBlank() && suggestions.isNotEmpty() && !snapshot.searching) {
@@ -297,7 +327,7 @@ internal fun HomeSearchOverlay(
                             SearchGlassCard(base, navigationStyle, material, dark, colorStyle) {
                                 SearchSuggestionSection(
                                     suggestions = suggestions,
-                                    enabled = interactionEnabled && expanded && contentAlpha > .98f,
+                                    enabled = interactionEnabled && expanded && contentAlpha > .95f,
                                     onSelect = onSelectSuggestion,
                                 )
                             }
@@ -315,7 +345,7 @@ internal fun HomeSearchOverlay(
                                 SearchGlassCard(base, navigationStyle, material, dark, colorStyle) {
                                     SearchHistorySection(
                                         history = searchHistory,
-                                        enabled = interactionEnabled && expanded && contentAlpha > .98f,
+                                        enabled = interactionEnabled && expanded && contentAlpha > .95f,
                                         onSelect = onSelectHistory,
                                         onRemove = onRemoveHistory,
                                         onClear = onClearHistory,
@@ -329,7 +359,8 @@ internal fun HomeSearchOverlay(
                                         when {
                                             snapshot.query.isBlank() -> emptyHint ?: tr("category_search_start", "搜索本地与酷狗歌曲、歌手或专辑")
                                             else -> tr("category_search_no_results", "没有找到匹配的音乐")
-                                        }, modifier = Modifier.padding(20.dp),
+                                        },
+                                        modifier = Modifier.padding(20.dp),
                                         style = MiuixTheme.textStyles.body2,
                                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                     )
@@ -337,7 +368,6 @@ internal fun HomeSearchOverlay(
                             }
                         }
                     } else if (!snapshot.searching) {
-                        // 平板宽屏：搜索结果两列；手机仍单列。
                         val resultRows = snapshot.results.chunked(resultColumns)
                         itemsIndexed(
                             resultRows,
@@ -352,7 +382,7 @@ internal fun HomeSearchOverlay(
                                         SearchGlassCard(base, navigationStyle, material, dark, colorStyle, plain = true) {
                                             SearchResultPreference(
                                                 result = result,
-                                                enabled = interactionEnabled && (enabled || !result.requiresService) && expanded && contentAlpha > .98f && snapshot.query == query,
+                                                enabled = interactionEnabled && (enabled || !result.requiresService) && expanded && contentAlpha > .95f && snapshot.query == query,
                                                 onClick = result.onClick,
                                             )
                                         }
@@ -365,94 +395,66 @@ internal fun HomeSearchOverlay(
                 }
             }
         }
-        // Unmasked cards remain available to the field and progressive header material.
-        if (LocalAdvancedMaterialEnabled.current && headerBlur > 0.dp) {
-            val fadeHeight = 104.dp
-            val headerHeight = if (hyperGlass) resultsFadeEnd else resultsTop + 36.dp
-            val header = Modifier.fillMaxWidth().height(headerHeight).graphicsLayer {
-                alpha = contentAlpha
-                if (hyperGlass) compositingStrategy = CompositingStrategy.Offscreen
-            }
+    }
+}
+
+@Composable
+private fun SearchScopeSwitcher(
+    searchCloud: Boolean,
+    materialUi: Boolean,
+    expressiveScheme: AuraExpressiveScheme?,
+    enabled: Boolean,
+    onSelect: (Boolean) -> Unit,
+) {
+    val containerColor = if (materialUi && expressiveScheme != null) {
+        expressiveScheme.surfaceContainerHigh
+    } else {
+        MiuixTheme.colorScheme.surfaceContainerHigh
+    }
+    val selectedBg = if (materialUi && expressiveScheme != null) {
+        expressiveScheme.secondaryContainer
+    } else {
+        MiuixTheme.colorScheme.surface
+    }
+    val selectedFg = if (materialUi && expressiveScheme != null) {
+        expressiveScheme.onSecondaryContainer
+    } else {
+        MiuixTheme.colorScheme.onSurface
+    }
+    val unselectedFg = if (materialUi && expressiveScheme != null) {
+        expressiveScheme.onSurfaceVariant
+    } else {
+        MiuixTheme.colorScheme.onSurfaceVariantSummary
+    }
+    Row(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(containerColor)
+            .padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val options = listOf(false to tr("local", "本地"), true to tr("cloud", "在线"))
+        options.forEach { (isCloud, label) ->
+            val selected = searchCloud == isCloud
             Box(
-                if (hyperGlass) {
-                    // The blur gradient changes the sampling radius. Fade the sampled layer itself
-                    // before it reaches the first card so it can blend into the scrolling list.
-                    header.drawWithContent {
-                        drawContent()
-                        drawRect(
-                            brush = Brush.verticalGradient(
-                                colors = listOf(Color.White, Color.Transparent),
-                                startY = (size.height - fadeHeight.toPx()).coerceAtLeast(0f),
-                                endY = size.height,
-                            ),
-                            blendMode = BlendMode.DstIn,
-                        )
-                    }.hyperGlassProgressiveBlur(
-                        foregroundBackdrop, headerBlur, ((headerHeight - fadeHeight) / headerHeight).coerceIn(0f, 1f),
-                    )
-                } else header.drawPlainBackdrop(
-                        backdrop = foregroundBackdrop, shape = { RectangleShape },
-                        effects = {
-                            blur(headerBlur.toPx())
-                            runtimeShaderEffect("search-header-fade", SearchHeaderFadeShader, "content") {
-                                setFloatUniform("height", size.height)
-                                setFloatUniform("fadeHeight", fadeHeight.toPx())
-                            }
-                        },
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(if (selected) selectedBg else Color.Transparent)
+                    .clickable(enabled = enabled && !selected) { onSelect(isCloud) }
+                    .padding(horizontal = 20.dp, vertical = 7.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    label,
+                    style = MiuixTheme.textStyles.body2.copy(
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                     ),
-            )
+                    color = if (selected) selectedFg else unselectedFg,
+                    maxLines = 1,
+                )
+            }
         }
-        if (!landscapeLayout) {
-            Text(searchTitle,
-                modifier = Modifier.offset(y = topInset + 12.dp).fillMaxWidth().height(40.dp)
-                    .searchContentMotion(contentAlpha).wrapContentSize(Alignment.Center),
-                style = MiuixTheme.textStyles.title3, color = MiuixTheme.colorScheme.onSurface,
-            )
-        }
-        NavigationAppSearchField(
-            query = query, onQueryChange = onQueryChange,
-            modifier = Modifier.offset(fieldLeft, fieldTop).width(fieldWidth)
-                .searchContentMotion(contentAlpha),
-            hint = tr("category_search_placeholder", "搜索歌曲、艺术家或专辑"),
-            floating = false, drawSurface = true, surfaceBackdrop = foregroundBackdrop,
-            requestFocus = autoFocus && interactionEnabled && expanded && progress > .96f,
-            enabled = interactionEnabled && expanded && progress > .96f,
-            onSubmit = onSubmitQuery,
-        )
-        if (hasFilters) Box(
-            Modifier.then(
-                if (inlineFilters) Modifier.offset(x = 0.dp, y = filterTop).fillMaxWidth()
-                    .padding(start = filterLeft, end = fieldMargin).height(fieldHeight)
-                else Modifier.offset(y = filterTop).fillMaxWidth(),
-            ).searchContentMotion(contentAlpha),
-            contentAlignment = if (inlineFilters) Alignment.CenterStart else Alignment.TopStart,
-        ) {
-            CompositionLocalProvider(LocalToolbarBackdrop provides foregroundBackdrop) { filterContent() }
-        }
-        // One fixed circle moves between the two anchors; it never stretches or fuses.
-        // Render it last so both its background and icon stay above every card.
-        val buttonMotion = searchPhase(progress, 0f, 1f)
-        val transitionBlur = sin(PI.toFloat() * progress).coerceAtLeast(0f)
-        val buttonLeft = sourceLeft + (targetLeft - sourceLeft) * buttonMotion
-        val buttonTop = sourceTop + (targetTop - sourceTop) * buttonMotion
-        // Draw the elevation at the overlay root, above the field and below the button.
-        // The glass button records its own layer and can swallow a child shadow; a
-        // sibling canvas keeps the falloff on screen exactly like the navigation bar.
-        if (navigationStyle != NavigationStyle.SMOOTH.preferenceValue) SearchButtonShadow(buttonLeft, buttonTop, buttonSize, dark)
-        SearchRoundButton(
-            backdrop = foregroundBackdrop, size = buttonSize, primary = primaryButton, navigationStyle = navigationStyle,
-            miuixBackdrop = if (navigationStyle == NavigationStyle.HYPER_OS.preferenceValue && config.material == SearchMaterial.FOLLOW_GLOBAL) {
-                rememberMiuixBackdropFromKyant(foregroundBackdrop)
-            } else null,
-            useSearchMaterial = config.material != SearchMaterial.FOLLOW_GLOBAL,
-            forceSoftSurface = LocalAdvancedMaterialEnabled.current,
-            drawShadow = false,
-            closeProgress = searchPhase(progress, .15f, .85f),
-            motionAlpha = 1f - .25f * transitionBlur,
-            motionBlur = (transitionBlur * 4f).dp,
-            modifier = Modifier.offset(buttonLeft, buttonTop),
-            enabled = interactionEnabled && expanded, onClick = onDismiss,
-        )
     }
 }
 

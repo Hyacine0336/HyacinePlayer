@@ -263,8 +263,7 @@ private fun PlayerMorphGlassSurface(
     navigationBackdrop: MiuixBackdrop?,
     modifier: Modifier = Modifier,
 ) {
-    val e = progress.value.coerceIn(0f, 1f)
-    // 始终保持 graphicsLayer 挂载，避免交叉窗口边界处撕掉/重建 miniPlayerMaterial 的 RenderNode 导致闪烁。
+    // 始终保持 graphicsLayer 挂载，不在组合期读取 progress.value，避免收起时逐帧重建 RenderNode 导致闪烁。
     Box(
         modifier
             .graphicsLayer {
@@ -281,7 +280,7 @@ private fun PlayerMorphGlassSurface(
                     backdrop = backdrop.value,
                     style = style,
                     shape = shapeProvider(),
-                    expansion = e,
+                    expansion = 0f,
                     settledBaseColor = settledBaseColor,
                     navigationBackdrop = navigationBackdrop,
                 ),
@@ -941,7 +940,8 @@ internal fun PlayerHost(model: AuraViewModel, backdrop: Backdrop, miniVisible: B
                     val railMorphing = railSource && e > .001f
                     val transparentPhase = !miniSurfaceVisible && !railMorphing && e < .34f
                     if (!skipSurface && !transparentPhase) {
-                        val liteGlassActive = morphLiteGlassAvailable && e >= morphLiteGlassStart &&
+                        val liteMountStart = if (morphGlassEnabled) MORPH_LITE_GLASS_FADE_END else morphLiteGlassStart
+                        val liteGlassActive = morphLiteGlassAvailable && e >= liteMountStart &&
                             e < MORPH_GLASS_MAX_PROGRESS && !transparentPhase && !skipSurface
                         val color = when {
                             settledFullScreenState.value -> playerBaseColor
