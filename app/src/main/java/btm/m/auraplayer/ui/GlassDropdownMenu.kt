@@ -383,7 +383,7 @@ internal fun GlassDropdownPopup(
             launch {
                 fraction.animateTo(
                     1f,
-                    spring(dampingRatio = .78f, stiffness = 232f, visibilityThreshold = .0001f),
+                    spring(dampingRatio = .85f, stiffness = 440f, visibilityThreshold = .001f),
                 )
             }
             launch { alpha.animateTo(1f, tween(120, easing = AuraMotion.EmphasizedDecelerate)) }

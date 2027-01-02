@@ -54,34 +54,34 @@ internal object AuraMotion {
         tween(durationMillis = durationMs, easing = EmphasizedAccelerate)
 
     const val StandardDamping = 0.88f
-    const val StandardStiffness = 300f
+    const val StandardStiffness = 380f
     const val SettleDamping = 0.90f
-    const val SettleStiffness = 360f
+    const val SettleStiffness = 400f
     const val SnappyDamping = 0.88f
-    const val SnappyStiffness = 400f
+    const val SnappyStiffness = 440f
     const val SheetDamping = 0.90f
-    const val SheetStiffness = 340f
+    const val SheetStiffness = 380f
     const val TabSlideDamping = 0.90f
-    const val TabSlideStiffness = 360f
-    const val PageSlideDamping = 0.92f
-    const val PageSlideStiffness = 300f
-    const val ScalePopDamping = 0.92f
-    const val ScalePopStiffness = 290f
+    const val TabSlideStiffness = 400f
+    const val PageSlideDamping = 0.90f
+    const val PageSlideStiffness = 420f
+    const val ScalePopDamping = 0.88f
+    const val ScalePopStiffness = 420f
     const val PressDamping = 0.86f
-    const val PressStiffness = 480f
-    const val QuickFadeMs = 220
-    const val QuickFadeOutMs = 150
+    const val PressStiffness = 500f
+    const val QuickFadeMs = 180
+    const val QuickFadeOutMs = 130
 
     /** 一镜展开/收起/预测返回弹簧规格（柔和微阻尼，避免过冲猛弹）。 */
-    const val SeamlessVisibilityThreshold = 0.0005f
-    const val SeamlessCloseVisibilityThreshold = 0.012f
-    const val SeamlessRecoverVisibilityThreshold = .0005f
-    const val SeamlessOpenDamping = 0.92f
-    const val SeamlessOpenStiffness = 280f
+    const val SeamlessVisibilityThreshold = 0.002f
+    const val SeamlessCloseVisibilityThreshold = 0.003f
+    const val SeamlessRecoverVisibilityThreshold = 0.002f
+    const val SeamlessOpenDamping = 0.90f
+    const val SeamlessOpenStiffness = 390f
     const val SeamlessCloseDamping = 0.94f
-    const val SeamlessCloseStiffness = 380f
-    const val SeamlessRecoverDamping = 0.92f
-    const val SeamlessRecoverStiffness = 300f
+    const val SeamlessCloseStiffness = 440f
+    const val SeamlessRecoverDamping = 0.90f
+    const val SeamlessRecoverStiffness = 400f
 
     fun seamlessOpen(speed: Float): SpringSpec<Float> = spring(
         dampingRatio = SeamlessOpenDamping,
@@ -103,17 +103,17 @@ internal object AuraMotion {
 
     /** 双栏协同入场弹簧：HyperOS 走 MiuiX Folme，Material 走 M3 Expressive 空间弹簧。 */
     fun <T> splitEnterSpring(material: Boolean): SpringSpec<T> =
-        if (material) m3ExpressiveSpatialSpring() else folmeSpring(damping = 0.90f, response = 0.36f)
+        if (material) m3ExpressiveSpatialSpring() else folmeSpring(damping = 0.90f, response = 0.29f)
 
     /** 双栏右栏同级切换弹簧。 */
     fun <T> splitSwapSpring(material: Boolean): SpringSpec<T> =
-        if (material) m3ExpressiveSpatialSpring() else folmeSpring(damping = 0.92f, response = 0.32f)
+        if (material) m3ExpressiveSpatialSpring() else folmeSpring(damping = 0.92f, response = 0.26f)
 
     /** 双栏左栏选中指示器/底色过渡弹簧。 */
     fun <T> splitSelectSpring(material: Boolean): SpringSpec<T> =
-        if (material) m3ExpressiveEffectsSpring() else folmeSpring(damping = 0.92f, response = 0.28f)
+        if (material) m3ExpressiveEffectsSpring() else folmeSpring(damping = 0.92f, response = 0.22f)
 
     /** 双栏右栏内部子页压栈/出栈弹簧。 */
     fun <T> splitPushSpring(material: Boolean): SpringSpec<T> =
-        if (material) m3ExpressiveSpatialSpring() else folmeSpring(damping = 0.92f, response = 0.34f)
+        if (material) m3ExpressiveSpatialSpring() else folmeSpring(damping = 0.92f, response = 0.28f)
 }

@@ -43,6 +43,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.paneTitle
@@ -155,7 +156,12 @@ internal fun HomeSearchOverlay(
     val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(expanded) {
         if (!expanded) { focus.clearFocus(); keyboard?.hide() }
-        motion.animateTo(if (expanded) 1f else 0f, AuraMotion.pageSlideSpring())
+        val spec = if (expanded) {
+            AuraMotion.pageSlideSpring<Float>()
+        } else {
+            androidx.compose.animation.core.spring(dampingRatio = 0.94f, stiffness = 480f)
+        }
+        motion.animateTo(if (expanded) 1f else 0f, spec)
         if (!expanded) latestOnClosed()
     }
     BackHandler(enabled = interactionEnabled) { onDismiss() }
@@ -196,8 +202,7 @@ internal fun HomeSearchOverlay(
         val auraLayout = LocalAuraLayout.current
         val fieldMargin = 16.dp
         val maxContentWidth = 920.dp
-        val listState = rememberLazyListState()
-        val resultColumns = if (auraLayout.tablet || maxWidth >= 820.dp) 2 else 1
+        val resultColumns = if (maxWidth >= 720.dp) 2 else 1
 
         Column(
             Modifier
@@ -271,8 +276,8 @@ internal fun HomeSearchOverlay(
                     floating = false,
                     drawSurface = true,
                     surfaceBackdrop = base,
-                    requestFocus = autoFocus && interactionEnabled && expanded && progress > .96f,
-                    enabled = interactionEnabled && expanded && progress > .96f,
+                    requestFocus = autoFocus && interactionEnabled && expanded && progress > .70f,
+                    enabled = interactionEnabled && expanded && progress > .70f,
                     onSubmit = onSubmitQuery,
                 )
             }
@@ -308,10 +313,13 @@ internal fun HomeSearchOverlay(
                 },
                 label = "searchResults",
             ) { snapshot ->
+                val state = remember(searchCloud, snapshot.query, showCategoryTabs) {
+                    androidx.compose.foundation.lazy.LazyListState()
+                }
                 WheelLazyColumn(
                     Modifier.fillMaxSize(),
-                    state = listState,
-                    userScrollEnabled = expanded && contentAlpha > .95f,
+                    state = state,
+                    userScrollEnabled = expanded && contentAlpha > .85f,
                     contentPadding = PaddingValues(
                         start = fieldMargin,
                         end = fieldMargin,
@@ -450,12 +458,20 @@ private fun SearchScopeSwitcher(
                 animationSpec = AuraMotion.splitSelectSpring(materialUi),
                 label = "searchScopeFg",
             )
+            val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
             Box(
                 modifier = Modifier
                     .heightIn(min = 38.dp)
+                    .pressScale(interaction, pressedScale = .96f)
                     .clip(CircleShape)
                     .background(pillColor)
-                    .clickable(enabled = enabled && !selected, role = Role.Tab) { onSelect(isCloud) }
+                    .semantics { this.selected = selected }
+                    .clickable(
+                        interactionSource = interaction,
+                        indication = null,
+                        enabled = enabled && !selected,
+                        role = Role.Tab,
+                    ) { onSelect(isCloud) }
                     .padding(horizontal = 20.dp, vertical = 7.dp),
                 contentAlignment = Alignment.Center,
             ) {

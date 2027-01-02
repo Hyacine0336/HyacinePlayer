@@ -15,6 +15,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
@@ -43,22 +46,26 @@ internal fun resolveSoftGlassHeaderTabsColors(
     selectionOpacity: Int = 100,
     dynamicColorEnabled: Boolean = true,
 ): SoftGlassHeaderTabsColors {
+    val dark = surface.luminance() < .5f
     if (!dynamicColorEnabled) {
         return SoftGlassHeaderTabsColors(
             surfaceTint = surfaceContainer,
-            selectedContainer = onSurface.copy(alpha = (.10f * selectionOpacity / 100f).coerceIn(0f, .88f)),
+            selectedContainer = if (dark) {
+                Color.White.copy(alpha = (0.18f * selectionOpacity / 100f).coerceIn(0f, 0.42f))
+            } else {
+                Color.White.copy(alpha = (0.86f * selectionOpacity / 100f).coerceIn(0f, 0.96f))
+            },
             selectedContent = onSurface,
-            unselectedContent = onSurface,
+            unselectedContent = onSurface.copy(alpha = 0.62f),
         )
     }
-    val dark = surface.luminance() < .5f
-    val baseSelectedAlpha = if (dark) .46f else .38f
+    val baseSelectedAlpha = if (dark) .36f else .30f
     return SoftGlassHeaderTabsColors(
         surfaceTint = lerp(surfaceContainer, primaryContainer, if (dark) .22f else .16f),
-        selectedContainer = lerp(primaryContainer, primary, if (dark) .28f else .16f)
-            .copy(alpha = (baseSelectedAlpha * selectionOpacity / 100f).coerceIn(0f, .88f)),
-        selectedContent = primary,
-        unselectedContent = onSurface.copy(alpha = .72f),
+        selectedContainer = lerp(primaryContainer, primary, if (dark) .22f else .12f)
+            .copy(alpha = (baseSelectedAlpha * selectionOpacity / 100f).coerceIn(0f, .82f)),
+        selectedContent = if (dark) Color.White else primary,
+        unselectedContent = onSurface.copy(alpha = .70f),
     )
 }
 
@@ -96,7 +103,14 @@ internal fun SoftGlassHeaderTabs(
             val effectiveFinalWidthScale = if (layout.tablet) 1f else finalWidthScale
             val tabsWidth = ((maxWidth - inset * 2).coerceAtLeast(0.dp) * effectiveWidthScale)
                 .coerceAtMost(maxWidth) * effectiveFinalWidthScale
-            val useScroll = scrollable && !layout.tablet && tabsWidth < (tabs.size * 84).dp
+            val useScroll = scrollable && tabsWidth < (tabs.size * 76).dp
+            val scrollState = rememberScrollState()
+            if (useScroll) {
+                LaunchedEffect(selected, tabs.size) {
+                    val estOffset = ((selected - 1).coerceAtLeast(0) * 76)
+                    scrollState.animateScrollTo(estOffset)
+                }
+            }
             Row(
                 modifier = Modifier
                     .align(Alignment.Center)
@@ -104,8 +118,8 @@ internal fun SoftGlassHeaderTabs(
                     .padding(vertical = 8.dp)
                     .clip(shape)
                     .background(expressive.surfaceContainerHighest, shape)
-                    .padding(4.dp)
-                    .then(if (useScroll) Modifier.horizontalScroll(rememberScrollState()) else Modifier),
+                    .then(if (useScroll) Modifier.horizontalScroll(scrollState) else Modifier)
+                    .padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -123,12 +137,13 @@ internal fun SoftGlassHeaderTabs(
                         label = "m3TabText$index",
                     )
                     Box(
-                        (if (useScroll) Modifier.width(80.dp) else Modifier.weight(1f))
+                        (if (useScroll) Modifier.widthIn(min = 68.dp) else Modifier.weight(1f))
                             .height(53.dp * 0.93f * 0.97f * 0.92f - 8.dp)
                             .pressScale(interaction, pressedScale = .97f)
                             .clip(shape)
                             .background(tabBackground, shape)
-                            .clickable(interactionSource = interaction, indication = null) { onSelected(index) },
+                            .semantics { this.selected = active }
+                            .clickable(interactionSource = interaction, indication = null, role = Role.Tab) { onSelected(index) },
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
@@ -138,7 +153,7 @@ internal fun SoftGlassHeaderTabs(
                             fontSize = 14.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 6.dp),
+                            modifier = Modifier.padding(horizontal = if (useScroll) 14.dp else 6.dp),
                         )
                     }
                 }
@@ -211,9 +226,16 @@ internal fun SoftGlassHeaderTabs(
         val effectiveWidthScale = if (layout.tablet) 1f else widthScale
         val effectiveFinalWidthScale = if (layout.tablet) 1f else finalWidthScale
         val tabsWidth = ((maxWidth - inset * 2).coerceAtLeast(0.dp) * effectiveWidthScale).coerceAtMost(maxWidth) * effectiveFinalWidthScale
-        val useScroll = scrollable && !layout.tablet && tabsWidth < (tabs.size * 84).dp
+        val useScroll = scrollable && tabsWidth < (tabs.size * 76).dp
+        val scrollState = rememberScrollState()
+        if (useScroll) {
+            LaunchedEffect(selected, tabs.size) {
+                val estOffset = ((selected - 1).coerceAtLeast(0) * 76)
+                scrollState.animateScrollTo(estOffset)
+            }
+        }
         BoxWithConstraints(Modifier.align(Alignment.Center).width(tabsWidth).padding(vertical = 8.dp)) {
-        val softShadow = if (forceSoft && !usesAliveGlass()) {
+        val softShadow = if (forceSoft) {
             Modifier.materialSurfaceShadow(
                 shape,
                 SearchMaterialTokens.shadow(SearchMaterialTokens.Filter, dark),
@@ -227,7 +249,12 @@ internal fun SoftGlassHeaderTabs(
                 .then(glass),
         )
         Row(
-            Modifier.fillMaxWidth().height(53.dp * 0.93f * 0.97f * 0.92f).padding(4.dp).then(if (useScroll) Modifier.horizontalScroll(rememberScrollState()) else Modifier),
+            Modifier
+                .fillMaxWidth()
+                .height(53.dp * 0.93f * 0.97f * 0.92f)
+                .clip(shape)
+                .then(if (useScroll) Modifier.horizontalScroll(scrollState) else Modifier)
+                .padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(0.dp),
         ) {
             tabs.forEachIndexed { index, label ->
@@ -235,21 +262,22 @@ internal fun SoftGlassHeaderTabs(
                 val interaction = remember { MutableInteractionSource() }
                 val tabBackground by animateColorAsState(
                     if (active) colors.selectedContainer else Color.Transparent,
-                    tween(220, easing = AuraMotion.EmphasizedDecelerate),
+                    tween(180, easing = AuraMotion.EmphasizedDecelerate),
                     label = "tabContainer$index",
                 )
                 val tabTextColor by animateColorAsState(
                     if (active) colors.selectedContent else colors.unselectedContent,
-                    tween(220, easing = AuraMotion.EmphasizedDecelerate),
+                    tween(180, easing = AuraMotion.EmphasizedDecelerate),
                     label = "tabText$index",
                 )
                 Box(
-                    (if (useScroll) Modifier.width(80.dp) else Modifier.weight(1f))
+                    (if (useScroll) Modifier.widthIn(min = 68.dp) else Modifier.weight(1f))
                         .pressScale(interaction, pressedScale = .97f)
                         .fillMaxHeight()
                         .clip(shape)
                         .background(tabBackground)
-                        .clickable(interactionSource = interaction, indication = null) { onSelected(index) },
+                        .semantics { this.selected = active }
+                        .clickable(interactionSource = interaction, indication = null, role = Role.Tab) { onSelected(index) },
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -259,7 +287,7 @@ internal fun SoftGlassHeaderTabs(
                         fontSize = 14.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 6.dp),
+                        modifier = Modifier.padding(horizontal = if (useScroll) 14.dp else 6.dp),
                     )
                 }
             }

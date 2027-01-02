@@ -1426,15 +1426,15 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                                         val scope = if (model.searchCloud) btm.m.auraplayer.data.SearchContentScope.CLOUD else btm.m.auraplayer.data.SearchContentScope.LOCAL
                                         val types = searchConfig.categories(scope, settings.cloudSearchSource)
                                         val material = rememberModuleNavigationMaterial(searchNavigationStyle)
-                                        val layout = LocalAuraLayout.current
                                         SoftGlassHeaderTabs(
                                             types.map { searchCategoryLabel(it) },
                                             types.indexOf(model.searchCategory).coerceAtLeast(0),
                                             widthScale = 1f,
-                                            scrollable = !layout.tablet,
+                                            scrollable = true,
                                             navigationStyle = searchNavigationStyle,
                                             material = material,
                                             forceSoft = true,
+                                            pillInset = 16.dp,
                                         ) { if (searchOpen) model.changeSearchCategory(types[it]) }
                                     }
                                 } else null,

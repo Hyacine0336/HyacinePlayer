@@ -478,7 +478,8 @@ internal fun HomeListeningSidebarOverlay(
                         onHorizontalDrag = { change, amount ->
                             change.consume()
                             dragDelta += amount
-                            val next = (effectiveProgress() + amount / drawerWidthPx).coerceIn(0f, 1f)
+                            val delta = if (rightAligned) -amount else amount
+                            val next = (effectiveProgress() + delta / drawerWidthPx).coerceIn(0f, 1f)
                             scope.launch { progress.snapTo(next) }
                         },
                         onDragEnd = {

@@ -3348,8 +3348,8 @@ private fun FullPlayerMetadataAndActionsLayer(
         if (mixVisual == null) {
             trackFade.snapTo(0f)
             trackShift.snapTo(10f)
-            launch { trackShift.animateTo(0f, tween(560, easing = FastOutSlowInEasing)) }
-            trackFade.animateTo(1f, tween(560, easing = FastOutSlowInEasing))
+            launch { trackShift.animateTo(0f, tween(260, easing = AuraMotion.EmphasizedDecelerate)) }
+            trackFade.animateTo(1f, tween(260, easing = AuraMotion.EmphasizedDecelerate))
         }
     }
     Box(
@@ -5193,8 +5193,8 @@ private fun MiniLyricLine(text: String, color: Color, fontSize: androidx.compose
     AnimatedContent(
         targetState = text,
         transitionSpec = {
-            (slideInVertically(tween(520, easing = FastOutSlowInEasing)) { it / 3 } + fadeIn(tween(520)))
-                .togetherWith(slideOutVertically(tween(420, easing = FastOutSlowInEasing)) { -it / 4 } + fadeOut(tween(380)))
+            (slideInVertically(tween(260, easing = AuraMotion.EmphasizedDecelerate)) { it / 3 } + fadeIn(tween(260)))
+                .togetherWith(slideOutVertically(tween(180, easing = AuraMotion.EmphasizedAccelerate)) { -it / 4 } + fadeOut(tween(160)))
         },
         label = "miniLyricLine",
     ) { line ->

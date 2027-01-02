@@ -24,8 +24,8 @@ class SoftGlassHeaderTabsTest {
         assertEquals(Color(0xFF2E6C00), light.selectedContent)
         assertNotEquals(Color(0xFFEEF2E9), light.surfaceTint)
         assertTrue(light.selectedContainer.green > light.selectedContainer.red)
-        assertEquals(0.38f, light.selectedContainer.alpha, .005f)
-        assertEquals(0.72f, light.unselectedContent.alpha, .005f)
+        assertEquals(0.30f, light.selectedContainer.alpha, .005f)
+        assertEquals(0.70f, light.unselectedContent.alpha, .005f)
 
         val dark = resolveSoftGlassHeaderTabsColors(
             surface = Color(0xFF11140E),
@@ -34,10 +34,10 @@ class SoftGlassHeaderTabsTest {
             primaryContainer = Color(0xFF205107),
             onSurface = Color(0xFFE2E3DC),
         )
-        assertEquals(Color(0xFF9CD67D), dark.selectedContent)
+        assertEquals(Color.White, dark.selectedContent)
         assertNotEquals(Color(0xFF1D211A), dark.surfaceTint)
         assertTrue(dark.selectedContainer.green > dark.selectedContainer.blue)
-        assertEquals(0.46f, dark.selectedContainer.alpha, .005f)
+        assertEquals(0.36f, dark.selectedContainer.alpha, .005f)
     }
 
     @Test
@@ -51,9 +51,9 @@ class SoftGlassHeaderTabsTest {
             dynamicColorEnabled = false,
         )
         assertEquals(Color(0xFFFFFFFF), light.surfaceTint)
-        assertEquals(Color(0xFF1A1A1A).copy(alpha = .10f), light.selectedContainer)
+        assertEquals(Color.White.copy(alpha = .86f), light.selectedContainer)
         assertEquals(Color(0xFF1A1A1A), light.selectedContent)
-        assertEquals(Color(0xFF1A1A1A), light.unselectedContent)
+        assertEquals(Color(0xFF1A1A1A).copy(alpha = 0.62f), light.unselectedContent)
 
         val dark = resolveSoftGlassHeaderTabsColors(
             surface = Color(0xFF000000),
@@ -65,9 +65,9 @@ class SoftGlassHeaderTabsTest {
             dynamicColorEnabled = false,
         )
         assertEquals(Color(0xFF1F1F1F), dark.surfaceTint)
-        assertEquals(Color(0xFFF0F0F0).copy(alpha = .169f), dark.selectedContainer)
+        assertEquals(Color.White.copy(alpha = (.18f * 169f / 100f).coerceIn(0f, 0.42f)), dark.selectedContainer)
         assertEquals(Color(0xFFF0F0F0), dark.selectedContent)
-        assertEquals(Color(0xFFF0F0F0), dark.unselectedContent)
+        assertEquals(Color(0xFFF0F0F0).copy(alpha = 0.62f), dark.unselectedContent)
     }
 
     @Test

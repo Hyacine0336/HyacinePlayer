@@ -52,7 +52,7 @@ internal fun LyricOptionsMenu(
 ) {
     var expanded by remember { mutableStateOf(false) }
     val progress = remember { Animatable(0f) }
-    val tint by animateColorAsState(monetTint, tween(1000), label = "lyricMenuMonet")
+    val tint by animateColorAsState(monetTint, tween(320), label = "lyricMenuMonet")
     LaunchedEffect(expanded) {
         onExpandedChange(expanded)
         progress.animateTo(if (expanded) 1f else 0f,

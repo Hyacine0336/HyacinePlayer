@@ -112,7 +112,7 @@ internal fun HyacineSplitScaffold(
         val spec = AuraMotion.splitEnterSpring<Float>(isMaterial)
         launch { masterProgress.animateTo(1f, spec) }
         launch {
-            delay(35L)
+            delay(18L)
             detailProgress.animateTo(1f, spec)
         }
     }

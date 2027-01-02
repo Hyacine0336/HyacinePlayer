@@ -89,12 +89,11 @@ fun AppearanceSettingsPage(
             "theme_mode" -> 0
             "ui_scale", "app_font", "app_font_weight" -> 1
             "theme" -> 2
-            "app_glass_material", "navigation_style", "navigation_material",
+            "navigation_style", "navigation_material",
             "navigation_labels", "nav_vertical_offset",
-            "alive_material", "alive_material_nav",
             -> 3
             "predictive_back", "adapt_irregular_covers", "select_language" -> 4
-            "seamless_animation_enabled", "seamless_backdrop_blur", "seamless_tilt", "seamless_speed", "seamless_dim", "limit_idle_refresh60" -> 5
+            "seamless_animation_enabled", "seamless_speed" -> 5
             "notification_button_left", "notification_button_right" -> 6
             else -> null
         }
@@ -255,7 +254,7 @@ private fun NotificationButtonPreference(
     selected: NotificationButtonAction,
     onSelected: (NotificationButtonAction) -> Unit,
 ) {
-    val actions = NotificationButtonAction.entries.filterNot { it.prefValue == "floating_lyrics" }
+    val actions = NotificationButtonAction.entries
     val labels = actions.map { action ->
         when (action) {
             NotificationButtonAction.NONE -> tr("notification_action_none", "无")
@@ -263,7 +262,6 @@ private fun NotificationButtonPreference(
             NotificationButtonAction.PLAYBACK_MODE -> tr("notification_action_playback_mode", "播放模式")
             NotificationButtonAction.SLEEP_TIMER -> tr("notification_action_sleep_timer", "定时关闭")
             NotificationButtonAction.SHARE -> tr("notification_action_share", "分享")
-            else -> tr("notification_action_none", "无")
         }
     }
     SettingsHighlightItem(highlightId) {

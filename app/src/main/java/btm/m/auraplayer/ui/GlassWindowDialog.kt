@@ -113,7 +113,7 @@ fun WindowDialog(
     val keyboardController = LocalSoftwareKeyboardController.current
     val windowHeight = with(density) { windowSize.height.toDp() }
     val isLargeScreen = windowHeight >= 480.dp && with(density) { windowSize.width.toDp() } >= 840.dp
-    val animationProgress = remember { Animatable(0f, visibilityThreshold = 0.0001f) }
+    val animationProgress = remember { Animatable(0f, visibilityThreshold = 0.001f) }
     val dimProgress = remember { Animatable(0f) }
     val internalVisible = remember { mutableStateOf(false) }
     val currentOnDismissFinished by rememberUpdatedState(onDismissFinished)
@@ -123,7 +123,7 @@ fun WindowDialog(
         if (show) {
             internalVisible.value = true
             if (enableWindowDim) {
-                launch { dimProgress.animateTo(1f, tween(340, easing = DecelerateEasing(1.5f))) }
+                launch { dimProgress.animateTo(1f, tween(210, easing = DecelerateEasing(1.5f))) }
             }
             animationProgress.animateTo(
                 1f,

@@ -626,9 +626,9 @@ internal fun SeamlessPageFrame(
             .drawWithContent {
                 val rawP = entry.progress.value
                 val p = rawP.coerceIn(0f, 1f)
-                if (entry.closing && p < .012f) return@drawWithContent
+                if (entry.closing && p < .003f) return@drawWithContent
                 // 落地后的两帧保持画已录制纹理（见 settledReady），之后才回到实时绘制。
-                if (p >= .999f && settledReady.value) { drawContent(); return@drawWithContent }
+                if (p >= .999f && settledReady.value && !entry.closing && !entry.gesturing) { drawContent(); return@drawWithContent }
                 val source = currentSourceRect()
                 // 统一几何线性插值，完全由柔和弹簧驱动轨迹，告别弯道拉扯与人为放大过冲。
                 val rect = mix(source, localFull, p)

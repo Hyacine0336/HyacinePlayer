@@ -131,7 +131,7 @@ fun SettingsPage(
         Color(0xFFF2F2F7)
     }
     val layout = LocalAuraLayout.current
-    val twoPane = layout.tablet && layout.landscape && layout.width >= 840f && !filtering
+    val twoPane = layout.tablet && layout.landscape && layout.width >= 840f
     val inlineDetailRoutes = remember {
         setOf(
             "appearance_settings",
@@ -147,17 +147,18 @@ fun SettingsPage(
             "about",
             "theme",
             "navigation_material",
-            "alive_material",
             "home_order",
             "kugou_login",
             "blocked_songs",
-            "artist_album_settings",
-            "cutout_ring",
             "software_update",
             "update_log",
             "performance_monitor",
             "crash_logs",
-            "donate",
+            "license",
+            "agreement",
+            "disclaimer",
+            "privacy",
+            "opensource",
         )
     }
     var detailStack by rememberSaveable { mutableStateOf(listOf("appearance_settings")) }
@@ -167,14 +168,9 @@ fun SettingsPage(
     val currentDetailRoute = detailStack.lastOrNull() ?: "appearance_settings"
     val rootCategory = detailStack.firstOrNull() ?: "appearance_settings"
     val highlightTarget = highlightController?.current
-    LaunchedEffect(twoPane) {
-        if (!twoPane && detailStack.size > 1) {
-            detailStack = listOf(rootCategory)
-        }
-    }
     LaunchedEffect(highlightTarget, currentDetailRoute) {
         if (currentDetailRoute == "cloud_settings" && highlightTarget?.targetId == "cloud_kugou_account") {
-            cloudTab = 3
+            cloudTab = 1
         }
     }
     BackHandler(enabled = twoPane && detailStack.size > 1) {
@@ -183,7 +179,7 @@ fun SettingsPage(
     }
     val selectCategory: (String) -> Unit = { route ->
         if (twoPane && route in inlineDetailRoutes) {
-            lastTransitionIsPush = null
+            lastTransitionIsPush = if (route == rootCategory && detailStack.size > 1) false else null
             detailStack = listOf(route)
         } else {
             open(route)
@@ -235,6 +231,7 @@ fun SettingsPage(
                                             highlightController?.request(entry.id)
                                             if (twoPane && target.route in inlineDetailRoutes) {
                                                 selectCategory(target.route)
+                                                onDismissSearch()
                                             } else {
                                                 open(target.route)
                                             }
