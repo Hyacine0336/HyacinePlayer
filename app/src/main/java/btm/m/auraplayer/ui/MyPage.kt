@@ -491,9 +491,15 @@ private fun ProviderRow(
 
 @Composable
 private fun AccountHeaderCard(state: MyProviderState, model: AuraViewModel, open: (String) -> Unit) {
+    val isMaterial = LocalAppUiStyle.current == AppUiStyle.MATERIAL
+    val expressive = if (isMaterial) rememberActiveExpressiveScheme() else null
     val colors = MiuixTheme.colorScheme
+    val surfaceHigh = expressive?.surfaceContainerHigh ?: colors.surfaceContainerHigh
+    val onSurfaceVariant = expressive?.onSurfaceVariant ?: colors.onSurfaceVariantSummary
+    val primaryColor = expressive?.primary ?: colors.primary
+    val onPrimaryColor = expressive?.onPrimary ?: colors.onPrimary
     val today = remember { java.time.LocalDate.now() }
-    val signed = today.dayOfMonth in model.kugouSignedDays
+    val signed = model.kugouLoggedIn && today.dayOfMonth in model.kugouSignedDays
     LaunchedEffect(model.kugouLoggedIn) {
         if (model.kugouLoggedIn) model.refreshKugouSign()
     }
@@ -510,7 +516,7 @@ private fun AccountHeaderCard(state: MyProviderState, model: AuraViewModel, open
                     Modifier
                         .size(56.dp)
                         .clip(CircleShape)
-                        .background(colors.surfaceContainerHigh),
+                        .background(surfaceHigh),
                     contentAlignment = Alignment.Center,
                 ) {
                     val avatar = state.account?.avatar.orEmpty()
@@ -521,7 +527,7 @@ private fun AccountHeaderCard(state: MyProviderState, model: AuraViewModel, open
                             MiuixIcons.Symbol.ContactsCircle.toImageVector(),
                             contentDescription = null,
                             modifier = Modifier.size(30.dp),
-                            colorFilter = ColorFilter.tint(colors.onSurfaceVariantSummary),
+                            colorFilter = ColorFilter.tint(onSurfaceVariant),
                         )
                     }
                 }
@@ -545,7 +551,7 @@ private fun AccountHeaderCard(state: MyProviderState, model: AuraViewModel, open
                     }
                     Text(
                         text = subtitle,
-                        color = colors.onSurfaceVariantSummary,
+                        color = onSurfaceVariant,
                         fontSize = 12.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -555,8 +561,8 @@ private fun AccountHeaderCard(state: MyProviderState, model: AuraViewModel, open
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(16.dp))
-                        .background(if (signed) colors.surfaceContainerHigh else colors.primary)
-                        .clickable(enabled = !signed && !model.kugouSigning) {
+                        .background(if (signed) surfaceHigh else primaryColor)
+                        .clickable(enabled = !model.kugouLoggedIn || (!signed && !model.kugouSigning)) {
                             if (model.kugouLoggedIn) model.kugouSignIn() else open("kugou_login")
                         }
                         .padding(horizontal = 14.dp, vertical = 7.dp),
@@ -571,7 +577,7 @@ private fun AccountHeaderCard(state: MyProviderState, model: AuraViewModel, open
                         },
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.Medium,
-                        color = if (signed) colors.onSurfaceVariantSummary else colors.onPrimary,
+                        color = if (signed) onSurfaceVariant else onPrimaryColor,
                         maxLines = 1,
                     )
                 }
@@ -581,7 +587,7 @@ private fun AccountHeaderCard(state: MyProviderState, model: AuraViewModel, open
                     model.kugouSignMessage,
                     modifier = Modifier.padding(start = 18.dp, end = 18.dp, bottom = 12.dp),
                     fontSize = 11.5.sp,
-                    color = colors.primary,
+                    color = primaryColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

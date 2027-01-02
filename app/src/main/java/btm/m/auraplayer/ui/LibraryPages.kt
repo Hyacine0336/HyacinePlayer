@@ -1481,6 +1481,7 @@ private fun PlaylistSideHeroPanel(
     onShuffle: () -> Unit,
     collected: Boolean? = null,
     onToggleCollect: () -> Unit = {},
+    bottomPadding: Dp = 0.dp,
     modifier: Modifier = Modifier,
 ) {
     val adaptiveTextColors = rememberAdaptiveBannerTextColors(
@@ -1509,7 +1510,7 @@ private fun PlaylistSideHeroPanel(
                 .clip(cardShape)
                 .background(cardColor, cardShape)
                 .verticalScroll(rememberScrollState())
-                .padding(20.dp),
+                .padding(start = 20.dp, top = 20.dp, end = 20.dp, bottom = 20.dp + bottomPadding),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -1665,10 +1666,7 @@ internal fun CollectionPage(
         }
     }
     val tracks = remember(providedTracks, rawTracks, sortOrder, reverseOrder) {
-        providedTracks ?: run {
-            val sorted = sortOrder.applyToPlaylist(rawTracks)
-            if (reverseOrder) sorted.reversed() else sorted
-        }
+        providedTracks ?: sortOrder.applyToPlaylist(rawTracks, reverseOrder)
     }
     val filtering = searchQuery.isNotBlank()
     val searchActive = filtering || searchExpanded
@@ -1973,22 +1971,25 @@ internal fun CollectionPage(
         heroTopWindow = heroTopWindow,
         heroHeightPx = heroHeightPx,
     )
-    PullToRefresh(
-        isRefreshing = isRefreshing,
-        onRefresh = { if (draggingKey == null) isRefreshing = true },
-        modifier = Modifier.fillMaxSize(),
-        pullToRefreshState = pullToRefreshState,
-        contentPadding = PaddingValues(top = if (heroBleedsTop) 0.dp else activeTopPadding, bottom = padding.calculateBottomPadding()),
-        topAppBarScrollBehavior = LocalPageScroll.current,
-        color = MiuixTheme.colorScheme.primary,
-        refreshTexts = listOf(
-            tr("pull_to_refresh", "下拉刷新"),
-            tr("release_to_refresh", "松开刷新"),
-            tr("refreshing", "正在刷新…"),
-            tr("refresh_completed", "刷新完成"),
-        ),
-    ) {
-        val detailContent: @Composable () -> Unit = {
+    val detailContent: @Composable () -> Unit = {
+        PullToRefresh(
+            isRefreshing = isRefreshing,
+            onRefresh = { if (draggingKey == null) isRefreshing = true },
+            modifier = Modifier.fillMaxSize(),
+            pullToRefreshState = pullToRefreshState,
+            contentPadding = PaddingValues(
+                top = if (twoPane || heroBleedsTop) 0.dp else activeTopPadding,
+                bottom = padding.calculateBottomPadding(),
+            ),
+            topAppBarScrollBehavior = if (twoPane) null else LocalPageScroll.current,
+            color = MiuixTheme.colorScheme.primary,
+            refreshTexts = listOf(
+                tr("pull_to_refresh", "下拉刷新"),
+                tr("release_to_refresh", "松开刷新"),
+                tr("refreshing", "正在刷新…"),
+                tr("refresh_completed", "刷新完成"),
+            ),
+        ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -2006,7 +2007,7 @@ internal fun CollectionPage(
             contentPadding = if (twoPane) {
                 PaddingValues(
                     top = 8.dp,
-                    bottom = bottomExtra + 12.dp,
+                    bottom = padding.calculateBottomPadding() + bottomExtra + 12.dp,
                 )
             } else {
                 PaddingValues(
@@ -2315,11 +2316,12 @@ internal fun CollectionPage(
         }
         }
         }
+    }
         if (twoPane) {
             HyacineSplitScaffold(
                 masterWidth = 320.dp,
                 topPadding = activeTopPadding + 8.dp,
-                bottomPadding = padding.calculateBottomPadding() + 12.dp,
+                bottomPadding = 0.dp,
                 startMargin = pageMargin,
                 endMargin = pageMargin,
                 canvasColor = Color.Transparent,
@@ -2335,6 +2337,7 @@ internal fun CollectionPage(
                         onShuffle = { model.playCollection(displayTracks, content = if (filtering) null else cloud, shuffle = true) },
                         collected = kugouCollectable?.let { model.isKugouCollected(it.remoteId) },
                         onToggleCollect = { kugouCollectable?.let { model.toggleKugouCollect(it) } },
+                        bottomPadding = padding.calculateBottomPadding() + 12.dp,
                         modifier = Modifier.fillMaxSize(),
                     )
                 },
@@ -2343,7 +2346,6 @@ internal fun CollectionPage(
         } else {
             detailContent()
         }
-    }
     if (addToPlaylist && localPlaylist != null) PlaylistSongPicker(model, localPlaylist, onDismissAddToPlaylist)
 }
 }

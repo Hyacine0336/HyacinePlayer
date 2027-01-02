@@ -268,6 +268,8 @@ private fun PlayerMorphGlassSurface(
         modifier
             .graphicsLayer {
                 val p = progress.value.coerceIn(0f, 1f)
+                shape = shapeProvider()
+                clip = true
                 alpha = if (p > MORPH_LITE_GLASS_START) {
                     (1f - ((p - MORPH_LITE_GLASS_START) / (MORPH_LIVE_GLASS_END - MORPH_LITE_GLASS_START))
                         .coerceIn(0f, 1f))
@@ -279,7 +281,7 @@ private fun PlayerMorphGlassSurface(
                 Modifier.miniPlayerMaterial(
                     backdrop = backdrop.value,
                     style = style,
-                    shape = shapeProvider(),
+                    shape = RoundedCornerShape(50),
                     expansion = 0f,
                     settledBaseColor = settledBaseColor,
                     navigationBackdrop = navigationBackdrop,
@@ -948,7 +950,7 @@ internal fun PlayerHost(model: AuraViewModel, backdrop: Backdrop, miniVisible: B
                             liteGlassActive -> Color.Transparent
                             !morphGlassEnabled || e >= MORPH_GLASS_MAX_PROGRESS -> {
                                 val base = lerp(materialContainer, playerBaseColor, e)
-                                if (style == NavigationStyle.SMOOTH.preferenceValue) base.copy(alpha = .88f) else base
+                                if (style == NavigationStyle.SMOOTH.preferenceValue) base.copy(alpha = androidx.compose.ui.util.lerp(0.88f, 1f, e)) else base
                             }
                             else -> Color.Transparent
                         }

@@ -124,8 +124,15 @@ final class KuwoLyrics {
                 + "&pn=1&rn=20&httpsStatus=1", TAG, null, WEB_HEADERS);
         String text = r.text();
         if (text == null) return out;
+        org.json.JSONObject root;
+        try {
+            root = new org.json.JSONObject(text);
+        } catch (org.json.JSONException e) {
+            Xp.w("[" + TAG + "] search JSON parse failed: " + e.getMessage());
+            return out;
+        }
         answered[0] = true;
-        org.json.JSONObject data = new org.json.JSONObject(text).optJSONObject("data");
+        org.json.JSONObject data = root.optJSONObject("data");
         org.json.JSONArray list = data == null ? null : data.optJSONArray("list");
         for (int i = 0; list != null && i < list.length(); i++) {
             org.json.JSONObject o = list.optJSONObject(i);
@@ -149,8 +156,15 @@ final class KuwoLyrics {
         Http.Raw r = Http.request(url, TAG, null, "User-Agent", "okhttp/3.10.0", "Accept-Encoding", "identity");
         String text = r.text();
         if (text == null || text.isEmpty()) return out;
+        org.json.JSONObject root;
+        try {
+            root = new org.json.JSONObject(text);
+        } catch (org.json.JSONException e) {
+            Xp.w("[" + TAG + "] legacy search JSON parse failed: " + e.getMessage());
+            return out;
+        }
         answered[0] = true;
-        org.json.JSONArray list = new org.json.JSONObject(text).optJSONArray("abslist");
+        org.json.JSONArray list = root.optJSONArray("abslist");
         for (int i = 0; list != null && i < list.length(); i++) {
             org.json.JSONObject o = list.optJSONObject(i);
             if (o == null) continue;
@@ -167,10 +181,23 @@ final class KuwoLyrics {
                 durationSec = Long.parseLong(LyricQuery.str(o, "DURATION"));
             } catch (NumberFormatException ignored) {
             }
-            out.add(new LyricMatch.Candidate(id, name, LyricQuery.str(o, "ARTIST"),
-                    LyricQuery.str(o, "ALBUM"), Math.max(0L, durationSec) * 1000L, null));
+            out.add(new LyricMatch.Candidate(id, decodeHtmlEntities(name),
+                    decodeHtmlEntities(LyricQuery.str(o, "ARTIST")),
+                    decodeHtmlEntities(LyricQuery.str(o, "ALBUM")),
+                    Math.max(0L, durationSec) * 1000L, null));
         }
         return out;
+    }
+
+    private static String decodeHtmlEntities(String s) {
+        if (s == null || s.indexOf('&') < 0) return s == null ? "" : s;
+        return s.replace("&apos;", "'")
+                .replace("&#39;", "'")
+                .replace("&quot;", "\"")
+                .replace("&nbsp;", " ")
+                .replace("&lt;", "<")
+                .replace("&gt;", ">")
+                .replace("&amp;", "&");
     }
 
     /** The lrcx if it has lines, else the web API's LRC. */

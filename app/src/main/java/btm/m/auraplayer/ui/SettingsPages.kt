@@ -13,7 +13,9 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
@@ -165,6 +167,11 @@ fun SettingsPage(
     val currentDetailRoute = detailStack.lastOrNull() ?: "appearance_settings"
     val rootCategory = detailStack.firstOrNull() ?: "appearance_settings"
     val highlightTarget = highlightController?.current
+    LaunchedEffect(twoPane) {
+        if (!twoPane && detailStack.size > 1) {
+            detailStack = listOf(rootCategory)
+        }
+    }
     LaunchedEffect(highlightTarget, currentDetailRoute) {
         if (currentDetailRoute == "cloud_settings" && highlightTarget?.targetId == "cloud_kugou_account") {
             cloudTab = 3
@@ -366,7 +373,12 @@ fun SettingsPage(
     }
 
     if (twoPane) {
-        val innerDetailPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+        val innerDetailPadding = PaddingValues(
+            start = 16.dp,
+            top = 12.dp,
+            end = 16.dp,
+            bottom = padding.calculateBottomPadding() + 12.dp,
+        )
         val detailTitle = when (currentDetailRoute) {
             "cloud_settings" -> tr("cloud", "云端")
             "local_settings" -> tr("local", "本地")
@@ -383,8 +395,8 @@ fun SettingsPage(
             "alive_material" -> tr("alive_material", "Alive 材质")
             "home_order" -> tr("home_order", "首页排序")
             "kugou_login" -> tr("kugou_concept_edition", "酷狗概念版")
-            "blocked_songs" -> tr("blocked_songs", "已屏蔽歌曲")
-            "artist_album_settings" -> tr("artist_album_settings", "歌手与专辑")
+            "blocked_songs" -> tr("blocked_songs", "已屏蔽的歌曲")
+            "artist_album_settings" -> tr("artist_album_settings", "艺术家与专辑")
             "cutout_ring" -> tr("cutout_ring", "挖孔光环")
             "software_update" -> tr("software_update", "软件更新")
             "update_log" -> tr("update_log", "更新日志")
@@ -396,10 +408,13 @@ fun SettingsPage(
         val detailHeaderExtra: (@Composable () -> Unit)? = when (currentDetailRoute) {
             "cloud_settings" -> {
                 {
-                    val pillBg = MiuixTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
-                    val activeBg = MiuixTheme.colorScheme.primary
-                    val activeInk = MiuixTheme.colorScheme.onPrimary
-                    val inactiveInk = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    val isMaterial = LocalAppUiStyle.current == AppUiStyle.MATERIAL
+                    val expressive = if (isMaterial) rememberActiveExpressiveScheme() else null
+                    val pillBg = expressive?.secondaryContainer?.copy(alpha = 0.65f)
+                        ?: MiuixTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
+                    val activeBg = expressive?.primary ?: MiuixTheme.colorScheme.primary
+                    val activeInk = expressive?.onPrimary ?: MiuixTheme.colorScheme.onPrimary
+                    val inactiveInk = expressive?.onSurfaceVariant ?: MiuixTheme.colorScheme.onSurfaceVariantSummary
                     Row(
                         modifier = Modifier
                             .clip(CircleShape)
@@ -435,35 +450,43 @@ fun SettingsPage(
             }
             "desktop_widget_settings" -> {
                 {
-                    val pillBg = MiuixTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
-                    val activeBg = MiuixTheme.colorScheme.primary
-                    val activeInk = MiuixTheme.colorScheme.onPrimary
-                    val inactiveInk = MiuixTheme.colorScheme.onSurfaceVariantSummary
-                    Row(
+                    val isMaterial = LocalAppUiStyle.current == AppUiStyle.MATERIAL
+                    val expressive = if (isMaterial) rememberActiveExpressiveScheme() else null
+                    val pillBg = expressive?.secondaryContainer?.copy(alpha = 0.65f)
+                        ?: MiuixTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
+                    val activeBg = expressive?.primary ?: MiuixTheme.colorScheme.primary
+                    val activeInk = expressive?.onPrimary ?: MiuixTheme.colorScheme.onPrimary
+                    val inactiveInk = expressive?.onSurfaceVariant ?: MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    Box(
                         modifier = Modifier
+                            .widthIn(max = 260.dp)
                             .clip(CircleShape)
                             .background(pillBg)
                             .padding(3.dp),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        listOf("2×1", "2×2", "4×1", "4×2", "4×3", "4×4").forEachIndexed { tabIdx, label ->
-                            val active = widgetTierTab == tabIdx
-                            Box(
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(if (active) activeBg else Color.Transparent)
-                                    .clickable { widgetTierTab = tabIdx }
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = label,
-                                    color = if (active) activeInk else inactiveInk,
-                                    fontSize = 11.sp,
-                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                                    maxLines = 1,
-                                )
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            listOf("2×1", "2×2", "4×1", "4×2", "4×3", "4×4").forEachIndexed { tabIdx, label ->
+                                val active = widgetTierTab == tabIdx
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(if (active) activeBg else Color.Transparent)
+                                        .clickable { widgetTierTab = tabIdx }
+                                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = label,
+                                        color = if (active) activeInk else inactiveInk,
+                                        fontSize = 11.sp,
+                                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                                        maxLines = 1,
+                                    )
+                                }
                             }
                         }
                     }
@@ -474,7 +497,7 @@ fun SettingsPage(
         HyacineSplitScaffold(
             masterWidth = 340.dp,
             topPadding = padding.calculateTopPadding(),
-            bottomPadding = padding.calculateBottomPadding(),
+            bottomPadding = 0.dp,
             canvasColor = settingsBackground,
             detailTitle = detailTitle,
             canNavigateBack = detailStack.size > 1,
@@ -487,7 +510,7 @@ fun SettingsPage(
                 WheelLazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     state = listState,
-                    contentPadding = PaddingValues(0.dp),
+                    contentPadding = PaddingValues(bottom = padding.calculateBottomPadding()),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     content = settingsListContent,
                 )

@@ -68,11 +68,11 @@ class SongSortTest {
                 LyricsMatchSource.LOCAL,
                 LyricsMatchSource.KUGOU,
                 LyricsMatchSource.KUWO,
-                LyricsMatchSource.LRCLIB,
             ),
             LyricsMatchSource.entries,
         )
         assertEquals(LyricsMatchSource.LOCAL, LyricsMatchSource.fromPreference("local"))
+        assertEquals(LyricsMatchSource.AUTO, LyricsMatchSource.fromPreference("lrclib"))
         assertEquals(LyricsMatchSource.AUTO, LyricsMatchSource.fromPreference("unknown"))
         assertTrue(LyricsMatchSource.entries.contains(LyricsMatchSource.LOCAL))
         assertFalse(LyricsMatchSource.entries.isEmpty())

@@ -98,10 +98,10 @@ object NavigationMaterialSettings {
     )
     fun presetRecipe(preset: HyperOsMaterialPreset): NavigationMaterial = when (preset) {
         HyperOsMaterialPreset.DEFAULT -> NavigationMaterial(
-            blur = 100, opacity = 100, refraction = 25, thickness = 60,
-            highlight = 90, dispersion = false, selectionOpacity = 155,
-            pressBoost = 90, innerGlow = 45, innerGlowRange = 85,
-            followLight = 50, shadow = 90,
+            blur = 100, opacity = 100, refraction = 100, thickness = 100,
+            highlight = 100, dispersion = false, selectionOpacity = 169,
+            pressBoost = 100, innerGlow = 100, innerGlowRange = 100,
+            followLight = 100, shadow = 100,
         )
         HyperOsMaterialPreset.ALIVE -> NavigationMaterial(
             blur = 115, opacity = 95, refraction = 50, thickness = 100,

@@ -137,6 +137,22 @@ internal fun Modifier.miniPlayerMaterial(
 ): Modifier {
     val dark = MiuixTheme.colorScheme.surface.luminance() < .5f
     val progress = expansion.coerceIn(0f, 1f)
+    if (btm.m.auraplayer.ui.LocalAppUiStyle.current == btm.m.auraplayer.ui.AppUiStyle.MATERIAL) {
+        val expressive = LocalAuraExpressiveScheme.current ?: rememberAuraExpressiveScheme(DEFAULT_MATERIAL_EXPRESSIVE_SEED, dark)
+        val fade = (1f - expansion).coerceIn(0f, 1f)
+        val container = expressive.surfaceContainerHigh
+        val base = settledBaseColor?.let { lerp(container, it, progress) } ?: container
+        return this
+            .shadow(
+                elevation = (6 * fade).dp,
+                shape = shape,
+                clip = false,
+                ambientColor = Color.Black.copy(alpha = (if (dark) .45f else .18f) * fade),
+                spotColor = Color.Black.copy(alpha = (if (dark) .45f else .18f) * fade),
+            )
+            .background(base, shape)
+            .border(BorderStroke(1.dp, expressive.outlineVariant.copy(alpha = (if (dark) .32f else .5f) * fade)), shape)
+    }
     // 流畅材质：纯色半透明表面，无实时模糊采样、无阴影、无内晕光/高光/折射。
     if (style == NavigationStyle.SMOOTH.preferenceValue) {
         val container = MiuixTheme.colorScheme.surfaceContainer

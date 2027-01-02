@@ -43,6 +43,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -242,15 +243,20 @@ internal fun HyperOsGlassNavigation(
                     val baseAlpha = (if (dark) .22f else .10f) * shadowScale.coerceIn(0f, 1.4f)
                     val yOffset = 1.5.dp.toPx()
                     val steps = 6
-                    for (i in steps downTo 1) {
-                        val t = i / steps.toFloat()
-                        val spread = maxSpread * t
-                        drawRoundRect(
-                            color = Color.Black.copy(alpha = baseAlpha * ((1f - t) * .32f + .03f)),
-                            topLeft = Offset(-spread, -spread + yOffset),
-                            size = Size(size.width + spread * 2f, size.height + spread * 2f),
-                            cornerRadius = CornerRadius(size.height / 2f + spread),
-                        )
+                    val innerPillPath = Path().apply {
+                        addRoundRect(RoundRect(Rect(Offset.Zero, size), CornerRadius(size.height / 2f)))
+                    }
+                    clipPath(innerPillPath, ClipOp.Difference) {
+                        for (i in steps downTo 1) {
+                            val t = i / steps.toFloat()
+                            val spread = maxSpread * t
+                            drawRoundRect(
+                                color = Color.Black.copy(alpha = baseAlpha * ((1f - t) * .32f + .03f)),
+                                topLeft = Offset(-spread, -spread + yOffset),
+                                size = Size(size.width + spread * 2f, size.height + spread * 2f),
+                                cornerRadius = CornerRadius(size.height / 2f + spread),
+                            )
+                        }
                     }
                 }
             }

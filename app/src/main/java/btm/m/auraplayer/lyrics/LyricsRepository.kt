@@ -71,7 +71,6 @@ class LyricsRepository(
         LyricsMatchSource.AUTO, LyricsMatchSource.LOCAL -> null
         LyricsMatchSource.KUGOU -> OnlineLyrics.Src.KUGOU
         LyricsMatchSource.KUWO -> OnlineLyrics.Src.KUWO
-        LyricsMatchSource.LRCLIB -> OnlineLyrics.Src.LRCLIB
     }
 
     fun invalidate(songKey: String) {
@@ -115,7 +114,9 @@ class LyricsRepository(
 
     fun resolveLyrics(song: Song): Flow<ResolvedLyrics> = flow {
         synchronized(cache) { cache[song.key] }?.let { emit(it); return@flow }
-        val preferLibrary = preferLyricLibraryProvider()
+        val manual = manualSource(song.key)
+        val manualSrc = manual.toOnlineSource()
+        val preferLibrary = preferLyricLibraryProvider() && manual != LyricsMatchSource.LOCAL
         val libraryLines = if (preferLibrary) {
             withContext(Dispatchers.IO) {
                 lyricLibraryProvider()?.lookup(song.title, song.artist, song.duration).orEmpty()
@@ -131,8 +132,6 @@ class LyricsRepository(
             }
         }
         val fromLibrary = libraryLines.isNotEmpty()
-        val manual = manualSource(song.key)
-        val manualSrc = manual.toOnlineSource()
         val preferEmbedded = !song.cloud && (manual == LyricsMatchSource.LOCAL || (manual == LyricsMatchSource.AUTO && preferEmbeddedLyricsProvider()))
         val fromCloudDiskCache = !fromLibrary && song.cloud && own.isNotEmpty()
         var ownExact = fromCloudDiskCache
@@ -153,20 +152,27 @@ class LyricsRepository(
             emit(resolved)
         }
 
+        var ownPublished = false
         if (manualSrc == null) {
-            if (own.isNotEmpty()) publish(cacheMemory = true)
+            if (own.isNotEmpty()) {
+                publish(cacheMemory = true)
+                ownPublished = true
+            }
             if (fromLibrary || fromCloudDiskCache || (preferEmbedded && own.isNotEmpty())) {
                 return@flow
             }
         } else if (own.isNotEmpty() && !song.cloud) {
             // 手动指定在线源时先不抢先 return，等在线源失败再回退到本地歌词。
             publish(cacheMemory = false)
+            ownPublished = true
         }
 
         val query = songQuery(song)
         if (query == null) {
             // 云端歌词只要通过校验就落盘缓存，避免名字匹配命中的歌词每次重播都要重新走网络。
-            publish(cacheMemory = own.isNotEmpty(), persistCloud = own.isNotEmpty())
+            if (!ownPublished || own.isEmpty()) {
+                publish(cacheMemory = own.isNotEmpty(), persistCloud = own.isNotEmpty())
+            }
             return@flow
         }
 
@@ -180,7 +186,7 @@ class LyricsRepository(
                 own = manualRows
                 ownExact = false
                 networkVersion = own.takeIf { lines -> lines.any { !it.translation.isNullOrBlank() } }
-                publish(cacheMemory = false)
+                publish(cacheMemory = true, persistCloud = false)
                 return@flow
             }
             Xp.log("[MCLyric] manual source ${manual.preferenceValue} missed for \"${song.title}\"; fallback to auto")

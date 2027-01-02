@@ -1139,12 +1139,7 @@ internal fun PlayerCoverflowStage(
 
     Box(
         modifier = modifier
-            .fillMaxSize()
-            .pointerInput(params.interactive) {
-                if (params.interactive) {
-                    detectTapGestures(onLongPress = { params.onCoverLongPress() })
-                }
-            },
+            .fillMaxSize(),
     ) {
         PlayerQueueCounterBadge(
             currentOneBased = targetIndex + 1,
@@ -1420,11 +1415,6 @@ internal fun PlayerCoverflowStage(
                                             }
                                         } while (event.changes.any { it.pressed })
                                     }
-                                }
-                            }
-                            .pointerInput(isCentered, interactive) {
-                                if (isCentered && interactive) {
-                                    detectTapGestures(onLongPress = { params.onCoverLongPress() })
                                 }
                             },
                         contentAlignment = Alignment.BottomCenter,

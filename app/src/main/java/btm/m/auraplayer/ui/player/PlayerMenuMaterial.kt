@@ -30,7 +30,8 @@ internal fun Modifier.playerMenuMaterial(backdrop: Backdrop, tint: Color, radius
     val shape = RoundedCornerShape(radius)
     if (LocalAppUiStyle.current == AppUiStyle.MATERIAL) {
         val scheme = rememberActiveExpressiveScheme()
-        return background(scheme.surfaceContainerHigh, shape)
+        return clip(shape)
+            .background(scheme.surfaceContainerHigh, shape)
             .border(0.75.dp, scheme.outlineVariant.copy(alpha = 0.35f), shape)
     }
     val isLight = tint.luminance() >= 0.5f

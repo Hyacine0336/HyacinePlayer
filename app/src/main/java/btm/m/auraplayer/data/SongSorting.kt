@@ -47,7 +47,25 @@ enum class SongSort(val key: String) {
         }
         return songs.sortedWith(order.then(titles).thenBy { it.key })
     }
-    fun applyToPlaylist(songs: List<Song>): List<Song> = if (this == DEFAULT) songs else apply(songs)
+    private fun isBlankOrZero(song: Song): Boolean = when (this) {
+        DEFAULT, TITLE_ASC, TITLE_DESC -> song.title.trim().isEmpty()
+        ARTIST -> song.artist.trim().isEmpty()
+        ALBUM -> song.album.trim().isEmpty()
+        COMPOSER -> song.composer.trim().isEmpty()
+        ALBUM_ARTIST -> song.albumArtist.trim().isEmpty()
+        YEAR -> song.year <= 0
+        DATE_ADDED -> song.added <= 0L
+        DATE_MODIFIED -> song.modified <= 0L
+        DURATION -> song.duration <= 0L
+    }
+
+    fun applyToPlaylist(songs: List<Song>, reversed: Boolean = false): List<Song> {
+        if (this == DEFAULT) return if (reversed) songs.reversed() else songs
+        val sorted = apply(songs)
+        if (!reversed) return sorted
+        val (trailing, valid) = sorted.partition { isBlankOrZero(it) }
+        return valid.reversed() + trailing
+    }
 
     companion object {
         val CLOUD_PLAYLIST_SORTS: List<SongSort> = listOf(

@@ -11,18 +11,17 @@ import java.util.concurrent.TimeUnit;
 /**
  * The by-name catalogues, in player-aware order, and the one answer taken.
  *
- * KuGou and Kuwo are preferred first (with each moved to the front for its own player),
- * followed by LrcLib. The first two are asked together and the earlier one in the order is
- * preferred - an answer from the second waits for the first to finish, so the choice is the
- * order's and not the network's - which costs one catalogue's latency rather than two. The rest
- * are asked one at a time.
+ * KuGou and Kuwo are asked together (with each moved to the front for its own player) and the
+ * earlier one in the order is preferred - an answer from the second waits for the first to finish,
+ * so the choice is the order's and not the network's - which costs one catalogue's latency rather
+ * than two.
  */
 public final class OnlineLyrics {
 
     private OnlineLyrics() {
     }
 
-    enum Src { KUWO, KUGOU, LRCLIB }
+    enum Src { KUWO, KUGOU }
 
     /** One catalogue's answer, in the shape LyricSource parses. */
     static final class Found {
@@ -47,9 +46,8 @@ public final class OnlineLyrics {
                 case KUWO:
                     return 9;
                 case KUGOU:
-                    return 4;
                 default:
-                    return 5;
+                    return 4;
             }
         }
 
@@ -58,9 +56,8 @@ public final class OnlineLyrics {
                 case KUWO:
                     return "KuWo";
                 case KUGOU:
-                    return "KuGou";
                 default:
-                    return "LrcLib";
+                    return "KuGou";
             }
         }
     }
@@ -68,9 +65,9 @@ public final class OnlineLyrics {
     /** The order for a player. */
     static List<Src> order(String pkg) {
         if ("cn.kuwo.player".equals(pkg)) {
-            return Arrays.asList(Src.KUWO, Src.KUGOU, Src.LRCLIB);
+            return Arrays.asList(Src.KUWO, Src.KUGOU);
         }
-        return Arrays.asList(Src.KUGOU, Src.KUWO, Src.LRCLIB);
+        return Arrays.asList(Src.KUGOU, Src.KUWO);
     }
 
     /** The whole lookup's budget, the same as the race it runs in. */
@@ -100,10 +97,9 @@ public final class OnlineLyrics {
                     return f == null ? null
                             : new Found(src, f.id, f.body, f.translation, f.roma, f.words);
                 }
-                case KUGOU:
-                case LRCLIB: {
+                case KUGOU: {
                     // A KRC carries its translation and romanisation inside the body.
-                    WebLyrics.Found f = WebLyrics.load(q, src == Src.KUGOU, src == Src.LRCLIB);
+                    WebLyrics.Found f = WebLyrics.load(q);
                     return f == null ? null : new Found(src, f.id, f.body, null, null, f.words);
                 }
                 default:
@@ -115,7 +111,7 @@ public final class OnlineLyrics {
         }
     }
 
-    /** Probe: the order, and what KuGou, Kuwo and LrcLib make of the song. */
+    /** Probe: the order, and what KuGou and Kuwo make of the song. */
     public static String probe(String pkg, LyricQuery.Query q) {
         StringBuilder sb = new StringBuilder("\n  order: ").append(describe(pkg));
         if (q == null) return sb.toString();

@@ -80,7 +80,8 @@ internal fun Modifier.softGlassSurface(
     }
     val blurScale = navigationMaterial.blur / 100f
     val refractionScale = navigationMaterial.refraction / 100f
-    val effects: GlassEffectScope.() -> Unit = remember(dark, thick, alpha, highlight, blurScale, refractionScale) {
+    val thicknessScale = navigationMaterial.thickness / 100f
+    val effects: GlassEffectScope.() -> Unit = remember(dark, thick, alpha, highlight, blurScale, refractionScale, thicknessScale) {
         val preset = GlassPreset.Default.chromeStyle(
             level = GlassMaterialLevel.SOFT,
             isDark = dark,
@@ -93,7 +94,7 @@ internal fun Modifier.softGlassSurface(
             // SoftGlass samples contentBig from the backdrop for its color mix.
             // These values keep that sample visible while retaining the edge tint.
             alpha = (alpha * 0.78f).coerceIn(0f, 0.86f),
-            thickness = 144f,
+            thickness = 144f * thicknessScale,
             refractionScale = 1.3f * refractionScale,
             smallBlurRadius = preset.smallBlurRadius * blurScale * 1.15f,
             bigBlurRadius = preset.bigBlurRadius * blurScale,

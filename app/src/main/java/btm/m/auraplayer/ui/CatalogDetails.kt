@@ -604,10 +604,11 @@ internal fun CatalogDetailPage(
     }
     fun openAlbum(album: CatalogAlbum) { model.openCatalogAlbum(album, cloud = collection.key.startsWith("cloud:")) }
     val splitPane = layout.tablet && layout.landscape && layout.width >= 840f
+    val sectionMargin = if (splitPane) 16.dp else margin
     val detailSections: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {
         if (artist && related.isNotEmpty()) item("new_release") {
             val release = related.maxByOrNull { it.published }!!
-            Row(Modifier.padding(horizontal = margin, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp))
+            Row(Modifier.padding(horizontal = sectionMargin, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp))
                 .background(heroCardFill).clickable { openAlbum(release) }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Artwork(release.artwork, Modifier.size(74.dp), cornerRadius = 20.dp - 12.dp)
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
@@ -619,15 +620,15 @@ internal fun CatalogDetailPage(
             }
         }
         if (artist) item("top_songs") {
-            CatalogSectionLink(tr("top_songs", "热门歌曲"), margin, foreground) { open("artistSongs:$destinationId") }
-            PopularSongStrip(tracks.take(15), model, margin, foreground, muted, accent) { index ->
+            CatalogSectionLink(tr("top_songs", "热门歌曲"), sectionMargin, foreground) { open("artistSongs:$destinationId") }
+            PopularSongStrip(tracks.take(15), model, sectionMargin, foreground, muted, accent) { index ->
                 model.playCollectionFromTap(tracks, index, cloud)
             }
             if (cloud != null && tracks.isEmpty() && (cloud.loading || cloud.failed))
                 CloudPagingFooter(cloud.loading, cloud.failed) { model.loadMoreCloudSongsFor(cloud) }
         }
         itemsIndexed(if (artist) emptyList() else tracks, key = { _, song -> song.key }) { index, song ->
-            Column(Modifier.padding(horizontal = margin)) {
+            Column(Modifier.padding(horizontal = sectionMargin)) {
                 HorizontalDivider(color = foreground.copy(alpha = .12f))
                 // Keep the 44 dp action; apply the successive height reductions to the whole row.
                 val trackPadding = if (artist) 8.dp else AlbumTrackRowVerticalPadding
@@ -681,7 +682,7 @@ internal fun CatalogDetailPage(
                 fallbackCompany = info?.company,
             )
             if (summaryText != null || recordLabelText != null) {
-                Column(Modifier.padding(horizontal = margin, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(Modifier.padding(horizontal = sectionMargin, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     summaryText?.let { Text(it, color = muted, fontSize = 13.sp) }
                     recordLabelText?.let { Text(it, color = muted, fontSize = 13.sp) }
                 }
@@ -689,13 +690,13 @@ internal fun CatalogDetailPage(
         }
         if (artist) {
             val (artistSingles, artistAlbums) = (cloud?.albums?.takeIf { it.isNotEmpty() } ?: related).partition(::isArtistSingleOrEp)
-            val albumWidth = (layout.width.dp - margin * 2 - 24.dp) / 3
+            val albumWidth = (layout.width.dp - sectionMargin * 2 - 24.dp) / 3
             if (artistAlbums.isNotEmpty()) item("artist_albums") {
                 ArtistReleaseStrip(
                     title = tr("albums", "专辑"),
                     albums = artistAlbums,
                     albumWidth = albumWidth,
-                    margin = margin,
+                    margin = sectionMargin,
                     foreground = foreground,
                     onHeaderClick = { open("artistAlbums:$destinationId") },
                     onAlbumClick = ::openAlbum,
@@ -706,7 +707,7 @@ internal fun CatalogDetailPage(
                     title = tr("singles_and_eps", "单曲与EP"),
                     albums = artistSingles,
                     albumWidth = albumWidth,
-                    margin = margin,
+                    margin = sectionMargin,
                     foreground = foreground,
                     onHeaderClick = { open("artistSingles:$destinationId") },
                     onAlbumClick = ::openAlbum,
@@ -714,7 +715,7 @@ internal fun CatalogDetailPage(
             }
         }
         if (!artist && related.isNotEmpty()) item("related_albums") {
-            Column(Modifier.padding(horizontal = margin, vertical = 12.dp).clip(RoundedCornerShape(24.dp))
+            Column(Modifier.padding(horizontal = sectionMargin, vertical = 12.dp).clip(RoundedCornerShape(24.dp))
                 .background(foreground.copy(alpha = .07f)).padding(vertical = 18.dp)) {
                 Text(if (artist) tr("albums", "专辑") else tr("more_by_artist", "更多该艺术家的作品"), color = foreground, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp))
                 LazyRow(contentPadding = PaddingValues(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 14.dp)) {
@@ -729,10 +730,11 @@ internal fun CatalogDetailPage(
         }
     }
     if (splitPane) {
+        val splitBottomPadding = padding.calculateBottomPadding() + 12.dp
         HyacineSplitScaffold(
             masterWidth = 320.dp,
             topPadding = padding.calculateTopPadding() + 8.dp,
-            bottomPadding = padding.calculateBottomPadding() + 12.dp,
+            bottomPadding = 0.dp,
             canvasColor = Color.Transparent,
             detailSurfaceOverride = if (LocalAppUiStyle.current == AppUiStyle.MATERIAL) {
                 rememberActiveExpressiveScheme().surfaceContainerLow.copy(alpha = 0.88f)
@@ -746,7 +748,7 @@ internal fun CatalogDetailPage(
                         .clip(RoundedCornerShape(24.dp))
                         .background(heroCardFill)
                         .verticalScroll(rememberScrollState())
-                        .padding(20.dp),
+                        .padding(start = 20.dp, top = 20.dp, end = 20.dp, bottom = 20.dp + splitBottomPadding),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
@@ -889,7 +891,7 @@ internal fun CatalogDetailPage(
             detailPane = {
                 WheelLazyColumn(
                     pageContentModifier(),
-                    contentPadding = PaddingValues(top = 8.dp, bottom = 12.dp),
+                    contentPadding = PaddingValues(top = 8.dp, bottom = splitBottomPadding),
                     verticalArrangement = Arrangement.spacedBy(0.dp),
                     content = detailSections,
                 )

@@ -225,10 +225,10 @@ internal fun rememberTunedMiuixGlassStyle(
             edge = base.edge.copy(thickness = base.edge.thickness * thickScale),
             refract = base.refract.copy(ior = 1f + (base.refract.ior - 1f) * refractScale),
             light = base.light.copy(
-                intensity = base.light.intensity * lightScale,
-                oppositeIntensity = base.light.oppositeIntensity * lightScale,
+                intensity = (base.light.intensity * lightScale).coerceIn(0f, 1.4f),
+                oppositeIntensity = (base.light.oppositeIntensity * lightScale).coerceIn(0f, 1.4f),
             ),
-            reflect = base.reflect.copy(strength = base.reflect.strength * lightScale),
+            reflect = base.reflect.copy(strength = (base.reflect.strength * lightScale).coerceIn(0f, 1.4f)),
         )
     }
 }
@@ -246,7 +246,12 @@ internal fun Modifier.miuixHyperGlassSurface(
 ): Modifier {
     if (LocalAppUiStyle.current == AppUiStyle.MATERIAL) {
         val scheme = rememberActiveExpressiveScheme()
-        return background(scheme.surfaceContainerHigh, shape)
+        val m3Base = if (shadow != null) {
+            materialSurfaceShadow(shape, Shadow.Default.copy(radius = 8.dp, alpha = .20f))
+        } else this
+        return m3Base
+            .clip(shape)
+            .background(scheme.surfaceContainerHigh, shape)
             .border(0.75.dp, scheme.outlineVariant.copy(alpha = 0.35f), shape)
     }
     val glassShape = remember(shape) {
@@ -314,7 +319,7 @@ internal fun Modifier.drawAppGlassBackdrop(
             accent = MiuixTheme.colorScheme.primary,
             material = aliveSettings.material(),
             fallback = MiuixTheme.colorScheme.surfaceContainer,
-        )
+        ).then(if (onDrawSurface != null) Modifier.drawBehind { onDrawSurface() } else Modifier)
     }
     if (usesSolidGlass()) {
         val solidOutline = shape()
@@ -414,6 +419,7 @@ internal fun AuraCapsuleGlassFloatingToolbar(
         val scheme = rememberActiveExpressiveScheme()
         GlassFloatingToolbar(
             modifier = modifier
+                .clip(CircleShape)
                 .background(scheme.surfaceContainerHigh, CircleShape)
                 .border(0.75.dp, scheme.outlineVariant.copy(alpha = 0.35f), CircleShape),
             backdrop = null,

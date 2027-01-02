@@ -137,9 +137,9 @@ fun WindowDialog(
             if (!internalVisible.value) return@LaunchedEffect
             if (imeInsets.getBottom(density) > 0) keyboardController?.hide()
             if (enableWindowDim) {
-                launch { dimProgress.animateTo(0f, tween(340, easing = DecelerateEasing(1.5f))) }
+                launch { dimProgress.animateTo(0f, AuraMotion.quickFadeOut(180)) }
             }
-            animationProgress.animateTo(0f, tween(340, easing = DecelerateEasing(1.5f)))
+            animationProgress.animateTo(0f, AuraMotion.quickFadeOut(180))
             dimProgress.snapTo(0f)
             internalVisible.value = false
             currentOnDismissFinished?.invoke()
@@ -162,8 +162,8 @@ fun WindowDialog(
     }
     val resetGesture: suspend () -> Unit = remember {
         {
-            backProgress.animateTo(0f, tween(150))
-            dimAlpha.animateTo(1f, tween(150))
+            backProgress.animateTo(0f, AuraMotion.settle())
+            dimAlpha.animateTo(1f, AuraMotion.settle())
         }
     }
 
@@ -261,14 +261,14 @@ fun WindowDialog(
                 } else {
                     Modifier.aliveAwareGlassSurface(activeBackdrop, dialogShape, backgroundColor)
                         ?: if (usesHyperGlass()) {
-                            Modifier.hyperGlassSurface(
+                            Modifier.clip(dialogShape).hyperGlassSurface(
                                 activeBackdrop, dialogShape,
                                 material = GlassDialogDefaults.material(),
                                 stroke = GlassDialogDefaults.stroke(),
                                 fill = GlassDialogDefaults.containerColor(),
                             )
                         } else if (usesSoftGlass()) {
-                            Modifier.softGlassSurface(activeBackdrop, dialogShape, fill = backgroundColor, thick = true)
+                            Modifier.clip(dialogShape).softGlassSurface(activeBackdrop, dialogShape, fill = backgroundColor, thick = true)
                         } else if (usesSolidGlass()) {
                             Modifier
                                 .shadow(16.dp, dialogShape, clip = false)
@@ -295,16 +295,20 @@ fun WindowDialog(
                                                 Highlight.Default.copy(alpha = if (light) .75f else .35f)
                                             },
                                             thick = true,
+                                            onDrawSurface = {
+                                                drawRect(
+                                                    color = dialogTint.copy(
+                                                        alpha = if (mochi) .30f else if (light) .90f else .84f,
+                                                    ),
+                                                )
+                                            },
                                         )
-                                    } else Modifier
-                                )
-                                .background(
-                                    color = dialogTint.copy(alpha = when {
-                                        mochi -> .30f
-                                        advancedMaterial -> if (light) .90f else .84f
-                                        else -> 1f
-                                    }),
-                                    shape = dialogShape,
+                                    } else {
+                                        Modifier.background(
+                                            color = dialogTint.copy(alpha = if (mochi) .30f else 1f),
+                                            shape = dialogShape,
+                                        )
+                                    }
                                 )
                         }
                 }

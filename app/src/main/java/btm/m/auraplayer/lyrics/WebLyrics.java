@@ -9,18 +9,13 @@ import java.util.Map;
 import java.util.zip.InflaterInputStream;
 
 /**
- * Online lyric catalogues - KuGou first, then LrcLib.
+ * Online lyric catalogue - KuGou.
  *
  *   KuGou    - a whole Chinese catalogue that hands over WORD timings: its KRC files time every
  *              syllable, and carry the translation in the same file. Three requests and a
  *              decryption; see krc().
- *   LrcLib   - a community line-level catalogue, and the one that has the western releases.
- *              Its /api/get is an exact matcher rather than a search: it either has the
- *              recording or says so.
  *
- * Both are plain GETs with no key, no signature and no account. Order is by what an answer is
- * worth: word timings beat line timings, so KuGou is asked first and LrcLib answers for what
- * it does not have.
+ * Plain GETs with no key, no signature and no account.
  *
  * Matching uses LyricQuery's normalization and LyricMatch's scoring rules.
  */
@@ -44,12 +39,6 @@ public final class WebLyrics {
             "https://lyrics.kugou.com/download?fmt=%s&charset=utf8&client=pc&ver=1"
                     + "&id=%s&accesskey=%s";
 
-    /** LrcLib's exact matcher, and its search for when the exact one says no. */
-    private static final String LL_GET =
-            "https://lrclib.net/api/get?track_name=%s&artist_name=%s&album_name=%s&duration=%d";
-    private static final String LL_SEARCH =
-            "https://lrclib.net/api/search?track_name=%s&artist_name=%s";
-
     /** What came back for one song, in the shape LyricSource asks the other routes for. */
     static final class Found {
         /** The catalogue's own id for it, for the log and for nothing else. */
@@ -58,8 +47,7 @@ public final class WebLyrics {
         /**
          * True when body is word-timed.
          *
-         * Nothing here carries a translation of its own: a KRC holds its own inside body, in
-         * the header the parser reads, and LrcLib publishes none at all.
+         * A KRC holds its own translation inside body, in the header the parser reads.
          */
         final boolean words;
         /** Which catalogue answered, as a LyricSource.SRC_ constant. */
@@ -73,7 +61,7 @@ public final class WebLyrics {
         }
 
         String who() {
-            return source == 4 ? "KuGou" : "LrcLib";
+            return "KuGou";
         }
     }
 
@@ -96,22 +84,17 @@ public final class WebLyrics {
     private static final Found NONE = new Found(null, null, false, 0);
 
     /**
-     * Both catalogues, better one first. Blocking: the caller is already on a worker.
+     * KuGou lookup. Blocking: the caller is already on a worker.
      *
-     * Returns null when neither could be made to prove it has this recording, which is a normal
-     * outcome. It is remembered as one only if somebody actually answered - a phone that was
+     * Returns null when it could not be made to prove it has this recording, which is a normal
+     * outcome. It is remembered as one only if the service actually answered - a phone that was
      * offline for the length of a lookup has learnt nothing about the song.
      */
     static Found load(LyricQuery.Query q) {
-        return load(q, true, true);
-    }
-
-    /** One or both of the two, for an order that puts KuGou somewhere other than last-but-one. */
-    static Found load(LyricQuery.Query q, boolean kugou, boolean lrclib) {
         if (q == null) {
             return null;
         }
-        String key = q.key() + (kugou ? "|k" : "") + (lrclib ? "|l" : "");
+        String key = q.key() + "|k";
         synchronized (CACHE) {
             Found hit = CACHE.get(key);
             if (hit != null) {
@@ -122,24 +105,16 @@ public final class WebLyrics {
         Ask ask = new Ask();
         Found got = null;
         try {
-            if (kugou) got = kugou(q, ask);
+            got = kugou(q, ask);
         } catch (Throwable t) {
             Xp.w("[MCWeb] KuGou failed: " + t);
-        }
-        if (got == null && lrclib) {
-            try {
-                got = lrclib(q, ask);
-            } catch (Throwable t) {
-                Xp.w("[MCWeb] LrcLib failed: " + t);
-            }
         }
         synchronized (CACHE) {
             if (got != null) {
                 CACHE.put(key, got);
             } else if (ask.answered && !ask.ranOut && !ask.failed) {
-                // Both catalogues were asked and both answered: this song has no lyrics on
-                // either, which is worth remembering. A lookup that ran out of its budget has
-                // proven nothing of the sort and is left to be tried again.
+                // KuGou answered with no match for this song, which is worth remembering.
+                // A lookup that ran out of its budget has proven nothing and is left to retry.
                 CACHE.put(key, NONE);
             }
         }
@@ -438,99 +413,6 @@ public final class WebLyrics {
         }
     }
 
-    // --------------------------------------------------------------- LrcLib
-
-    /**
-     * LrcLib, which is asked rather than searched.
-     *
-     * /api/get takes the four fields and answers with the recording or with a 404 - the matching
-     * is done on their side, against the duration, which is exactly the proof this file insists
-     * on everywhere else. So it is tried first and its 404 is believed.
-     *
-     * The search behind it is for the case the exact matcher cannot serve: a session whose album
-     * is missing or written differently, or a duration a few seconds from theirs. Its results
-     * carry durations, so the same window applies.
-     */
-    private static Found lrclib(LyricQuery.Query q, Ask ask) throws Exception {
-        if (q.title.isEmpty() || q.durationMs <= 0) {
-            return null;
-        }
-        long started = android.os.SystemClock.uptimeMillis();
-        String artist = firstArtist(q.artist);
-        Http.Reply got = ask.get(String.format(LL_GET, enc(q.title), enc(artist),
-                enc(q.album), Math.round(q.durationMs / 1000.0)));
-        Found f = got.ok() ? synced(got.body, "exact") : null;
-        if (f == null) {
-            Http.Reply found = ask.get(String.format(LL_SEARCH, enc(q.title), enc(artist)));
-            f = found.ok() ? search(found.body, q) : null;
-        }
-        if (f != null) {
-            Xp.log("[MCWeb] LrcLib " + f.id + " -> " + f.body.length() + " chars in "
-                    + (android.os.SystemClock.uptimeMillis() - started) + "ms");
-        }
-        return f;
-    }
-
-    /** Which of a search's results is the session's recording - or none of them. */
-    private static Found search(String json, LyricQuery.Query q) {
-        org.json.JSONArray tracks;
-        try {
-            tracks = new org.json.JSONArray(json);
-        } catch (Throwable t) {
-            return null;
-        }
-        LyricMatch.Wanted w = new LyricMatch.Wanted(q);
-        Found best = null;
-        int bestScore = -1;
-        for (int i = 0; i < tracks.length(); i++) {
-            org.json.JSONObject o = tracks.optJSONObject(i);
-            if (o == null) {
-                continue;
-            }
-            int score = LyricMatch.score(new LyricMatch.Candidate(String.valueOf(o.optLong("id")),
-                    LyricQuery.str(o, "trackName"), LyricQuery.str(o, "artistName"),
-                    LyricQuery.str(o, "albumName"), millis(Math.round(o.optDouble("duration", 0))),
-                    null), w);
-            if (score < LyricMatch.PASS_SCORE || score <= bestScore) {
-                continue;
-            }
-            Found f = synced(o, "search");
-            if (f != null) {
-                best = f;
-                bestScore = score;
-            }
-        }
-        return best;
-    }
-
-    private static Found synced(String json, String how) {
-        try {
-            return synced(new org.json.JSONObject(json), how);
-        } catch (Throwable t) {
-            return null;
-        }
-    }
-
-    /**
-     * The timed lyric out of one LrcLib track, or null when it has none worth showing.
-     *
-     * An instrumental is marked as one and is not a miss - there is nothing to sing. It is still
-     * returned as null, because a row of nothing on the lock screen is what no lyrics already
-     * looks like, and the routes below this one have nothing better to offer for it.
-     */
-    private static Found synced(org.json.JSONObject o, String how) {
-        if (o.optBoolean("instrumental", false)) {
-            return null;
-        }
-        String body = LyricQuery.str(o, "syncedLyrics");
-        if (body.isEmpty() || !body.contains("[")) {
-            // plainLyrics is untimed, and this view follows the singing.
-            return null;
-        }
-        return new Found(o.optLong("id", 0L) + " (" + how + ")", body, false,
-                5);
-    }
-
     // --------------------------------------------------------------- shared
 
     /**
@@ -613,13 +495,6 @@ public final class WebLyrics {
                     : f.id + " " + (f.words ? "krc" : "lrc") + " " + f.body.length() + " chars");
         } catch (Throwable t) {
             sb.append("\n  KuGou: ").append(t);
-        }
-        try {
-            Found f = lrclib(q, ask);
-            sb.append("\n  LrcLib: ").append(f == null ? "no match"
-                    : f.id + " " + f.body.length() + " chars");
-        } catch (Throwable t) {
-            sb.append("\n  LrcLib: ").append(t);
         }
         return sb.toString();
     }

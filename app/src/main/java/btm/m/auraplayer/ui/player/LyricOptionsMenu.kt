@@ -28,7 +28,6 @@ internal fun lyricsMatchSourceLabel(source: LyricsMatchSource): String = when (s
     LyricsMatchSource.LOCAL -> "Local"
     LyricsMatchSource.KUGOU -> "KuGou"
     LyricsMatchSource.KUWO -> "KuWo"
-    LyricsMatchSource.LRCLIB -> "LrcLib"
 }
 
 internal fun lyricSizeLabel(size: LyricSize): String = when (size) {
@@ -75,7 +74,7 @@ internal fun LyricOptionsMenu(
         }
     }
     val baseMenuHeight = (if (showLyricSize) 348.dp else 92.dp) +
-        (visibleSources.size * 44 + 36).dp
+        (visibleSources.size * 44 + 36).dp + 24.dp
     val availableHeight = if (expandDownTo != null) expandDownTo - anchorY else anchorY + buttonSize - topInset
     val menuHeight = minOf(baseMenuHeight, availableHeight.coerceAtLeast(buttonSize))
     val width = buttonSize + (menuWidth - buttonSize) * p

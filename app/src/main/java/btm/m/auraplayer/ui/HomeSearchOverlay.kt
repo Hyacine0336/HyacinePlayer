@@ -43,6 +43,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
@@ -160,7 +161,6 @@ internal fun HomeSearchOverlay(
     BackHandler(enabled = interactionEnabled) { onDismiss() }
     val pageBackdrop = LocalToolbarBackdrop.current ?: rememberLayerBackdrop()
     val density = LocalDensity.current
-    var origin by remember { mutableStateOf(Offset.Zero) }
     val searchTitle = tr("category_search_title", "搜索")
     val progress = motion.value
     SideEffect { onProgress(progress) }
@@ -182,7 +182,6 @@ internal fun HomeSearchOverlay(
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
-            .onGloballyPositioned { origin = it.positionInWindow() }
             .semantics { paneTitle = searchTitle }
             .graphicsLayer {
                 alpha = contentAlpha
@@ -192,27 +191,27 @@ internal fun HomeSearchOverlay(
             .clickable(enabled = interactionEnabled, interactionSource = null, indication = null, onClick = {}),
     ) {
         val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         val hasFilters = filterContent != null && showCategoryTabs
         val auraLayout = LocalAuraLayout.current
-        val landscapeLayout = auraLayout.landscape && (auraLayout.tablet || railInset > 0.dp) && maxWidth >= 820.dp
         val fieldMargin = 16.dp
-        val contentStart = if (landscapeLayout) railInset + fieldMargin else fieldMargin
-        val contentEnd = fieldMargin
-        val maxContentWidth = if (landscapeLayout) 1080.dp else 720.dp
+        val maxContentWidth = 920.dp
         val listState = rememberLazyListState()
-        val resultColumns = if (LocalAuraLayout.current.tablet || landscapeLayout) 2 else 1
+        val resultColumns = if (auraLayout.tablet || maxWidth >= 820.dp) 2 else 1
 
         Column(
             Modifier
                 .fillMaxSize()
                 .padding(top = topInset)
                 .imePadding(),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             // Top header row ABOVE the search bar: Back button + 「本地 | 在线」 switcher
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = if (landscapeLayout) railInset + 8.dp else 8.dp, end = 8.dp, top = 6.dp, bottom = 6.dp)
+                    .widthIn(max = maxContentWidth)
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
                     .height(48.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -236,7 +235,7 @@ internal fun HomeSearchOverlay(
                     modifier = Modifier.weight(1f),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (!cloudDisabled) {
+                    if (showScopeTabs && !cloudDisabled) {
                         SearchScopeSwitcher(
                             searchCloud = searchCloud,
                             materialUi = materialUi,
@@ -260,13 +259,14 @@ internal fun HomeSearchOverlay(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = contentStart, end = contentEnd, top = 4.dp, bottom = 8.dp),
+                    .widthIn(max = maxContentWidth)
+                    .padding(start = fieldMargin, end = fieldMargin, top = 4.dp, bottom = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 NavigationAppSearchField(
                     query = query,
                     onQueryChange = onQueryChange,
-                    modifier = Modifier.fillMaxWidth().widthIn(max = maxContentWidth),
+                    modifier = Modifier.fillMaxWidth(),
                     hint = tr("category_search_placeholder", "搜索歌曲、艺术家或专辑"),
                     floating = false,
                     drawSurface = true,
@@ -282,12 +282,10 @@ internal fun HomeSearchOverlay(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(
-                            start = if (landscapeLayout) contentStart else 0.dp,
-                            end = if (landscapeLayout) contentEnd else 0.dp,
-                            bottom = 8.dp,
-                        ),
-                    contentAlignment = if (landscapeLayout) Alignment.CenterStart else Alignment.TopStart,
+                        .widthIn(max = maxContentWidth)
+                        .padding(horizontal = 0.dp, vertical = 0.dp)
+                        .padding(bottom = 8.dp),
+                    contentAlignment = Alignment.CenterStart,
                 ) {
                     CompositionLocalProvider(LocalToolbarBackdrop provides base) { filterContent() }
                 }
@@ -304,7 +302,7 @@ internal fun HomeSearchOverlay(
                         else -> "results"
                     }
                 },
-                modifier = Modifier.fillMaxWidth().weight(1f),
+                modifier = Modifier.fillMaxWidth().widthIn(max = maxContentWidth).weight(1f),
                 transitionSpec = {
                     fadeIn(tween(170)) togetherWith fadeOut(tween(120))
                 },
@@ -315,10 +313,10 @@ internal fun HomeSearchOverlay(
                     state = listState,
                     userScrollEnabled = expanded && contentAlpha > .95f,
                     contentPadding = PaddingValues(
-                        start = contentStart,
-                        end = contentEnd,
+                        start = fieldMargin,
+                        end = fieldMargin,
                         top = 4.dp,
-                        bottom = 144.dp,
+                        bottom = bottomInset + 24.dp,
                     ),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -406,13 +404,18 @@ private fun SearchScopeSwitcher(
     enabled: Boolean,
     onSelect: (Boolean) -> Unit,
 ) {
+    val isDark = MiuixTheme.colorScheme.surface.luminance() < .5f
     val containerColor = if (materialUi && expressiveScheme != null) {
         expressiveScheme.surfaceContainerHigh
+    } else if (isDark) {
+        Color(0xFF1F1F23)
     } else {
         MiuixTheme.colorScheme.surfaceContainerHigh
     }
     val selectedBg = if (materialUi && expressiveScheme != null) {
         expressiveScheme.secondaryContainer
+    } else if (isDark) {
+        Color(0xFF3A3A3E)
     } else {
         MiuixTheme.colorScheme.surface
     }
@@ -437,11 +440,22 @@ private fun SearchScopeSwitcher(
         val options = listOf(false to tr("local", "本地"), true to tr("cloud", "在线"))
         options.forEach { (isCloud, label) ->
             val selected = searchCloud == isCloud
+            val pillColor by animateColorAsState(
+                targetValue = if (selected) selectedBg else Color.Transparent,
+                animationSpec = AuraMotion.splitSelectSpring(materialUi),
+                label = "searchScopeBg",
+            )
+            val textColor by animateColorAsState(
+                targetValue = if (selected) selectedFg else unselectedFg,
+                animationSpec = AuraMotion.splitSelectSpring(materialUi),
+                label = "searchScopeFg",
+            )
             Box(
                 modifier = Modifier
+                    .heightIn(min = 38.dp)
                     .clip(CircleShape)
-                    .background(if (selected) selectedBg else Color.Transparent)
-                    .clickable(enabled = enabled && !selected) { onSelect(isCloud) }
+                    .background(pillColor)
+                    .clickable(enabled = enabled && !selected, role = Role.Tab) { onSelect(isCloud) }
                     .padding(horizontal = 20.dp, vertical = 7.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -450,7 +464,7 @@ private fun SearchScopeSwitcher(
                     style = MiuixTheme.textStyles.body2.copy(
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                     ),
-                    color = if (selected) selectedFg else unselectedFg,
+                    color = textColor,
                     maxLines = 1,
                 )
             }
@@ -1083,15 +1097,21 @@ private fun SearchGlassCard(
         Offset(offset.x.coerceIn(0f, size.width), offset.y.coerceIn(0f, size.height))
     } }
     val surface = MiuixTheme.colorScheme.surfaceContainer
-    Card(modifier = Modifier.fillMaxWidth()
-        .then(if (smoothCard) Modifier else Modifier.materialSurfaceShadow(
-            shape,
-            SearchMaterialTokens.shadow(SearchMaterialTokens.Card, dark),
-            material.shadowScale(),
-        ))
-        .searchGlass(backdrop, shape, surface, navigationStyle, material, dark, colorStyle, shadow = null)
-        .clip(shape).then(highlight.gestureModifier).then(highlight.modifier),
-        cornerRadius = 22.5.dp, colors = CardDefaults.defaultColors(color = Color.Transparent), content = content)
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (smoothCard) Modifier else Modifier.materialSurfaceShadow(
+                shape,
+                SearchMaterialTokens.shadow(SearchMaterialTokens.Card, dark),
+                material.shadowScale(),
+            ))
+            .clip(shape)
+            .then(highlight.gestureModifier)
+            .then(highlight.modifier),
+        cornerRadius = 22.5.dp,
+        colors = CardDefaults.defaultColors(color = surface),
+        content = content,
+    )
 }
 
 private const val SearchHeaderFadeShader = """

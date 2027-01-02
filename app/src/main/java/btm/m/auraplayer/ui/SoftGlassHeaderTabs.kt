@@ -114,12 +114,12 @@ internal fun SoftGlassHeaderTabs(
                     val interaction = remember { MutableInteractionSource() }
                     val tabBackground by animateColorAsState(
                         if (active) expressive.secondaryContainer else Color.Transparent,
-                        m3ExpressiveSpatialSpring(),
+                        m3ExpressiveEffectsSpring(),
                         label = "m3TabContainer$index",
                     )
                     val tabTextColor by animateColorAsState(
                         if (active) expressive.onSecondaryContainer else expressive.onSurfaceVariant,
-                        m3ExpressiveSpatialSpring(),
+                        m3ExpressiveEffectsSpring(),
                         label = "m3TabText$index",
                     )
                     Box(

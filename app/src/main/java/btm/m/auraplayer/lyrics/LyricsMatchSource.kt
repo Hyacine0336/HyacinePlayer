@@ -5,8 +5,7 @@ enum class LyricsMatchSource(val preferenceValue: String) {
     AUTO("auto"),
     LOCAL("local"),
     KUGOU("kugou"),
-    KUWO("kuwo"),
-    LRCLIB("lrclib");
+    KUWO("kuwo");
 
     companion object {
         fun fromPreference(value: String?): LyricsMatchSource =

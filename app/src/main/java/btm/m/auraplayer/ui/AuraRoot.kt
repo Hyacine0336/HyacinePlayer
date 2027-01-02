@@ -467,8 +467,8 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
     var localPlaylistSheetMounted by remember { mutableStateOf(false) }
     LaunchedEffect(selected) {
         snapshotFlow { selected.intValue }.collect { tab ->
-            if (tab != 0 && homeSidebarOpen) homeSidebarOpen = false
-            if (tab != 2 && localSelectionMode) {
+            if (tab != BottomNavigationTab.ONLINE.ordinal && homeSidebarOpen) homeSidebarOpen = false
+            if (tab != BottomNavigationTab.LOCAL.ordinal && localSelectionMode) {
                 localSelectionMode = false
                 localSelectedKeys = emptySet()
             }
@@ -477,7 +477,7 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
     LaunchedEffect(settings.homeSidebar.enabled) {
         if (!settings.homeSidebar.enabled) homeSidebarOpen = false
     }
-    val localSelectionActive by remember { derivedStateOf { localSelectionMode && selected.intValue == 2 } }
+    val localSelectionActive by remember { derivedStateOf { localSelectionMode && selected.intValue == BottomNavigationTab.LOCAL.ordinal } }
     val page = pages.lastOrNull()
     BackHandler(enabled = page == null && localSelectionActive && !searchOwnsBack && !playerOpen) {
         localSelectionMode = false
@@ -604,6 +604,7 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
     // 平板/横屏左侧 Rail 始终可见：处于设置、歌单详情等二级页时点标签页，
     // 需要先关掉整层页面栈再切到对应标签页，而不是只改被盖住的 selected。
     val selectRailTab: (Int) -> Unit = { tab ->
+        searchOpen = false
         selected.intValue = tab
         if (closing) finishClosingPage()
         if (pages.isNotEmpty()) {
@@ -1211,7 +1212,14 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                 }
                 }
                 }
-                if (!railChrome) AuraBottomBar(selected, model, backdrop, Modifier.align(Alignment.BottomCenter).graphicsLayer {
+                if (!railChrome) AuraBottomBar(
+                    selected,
+                    model,
+                    backdrop,
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .then(if (railLayout.tablet) Modifier.widthIn(max = 540.dp) else Modifier)
+                        .graphicsLayer {
                     val playerHide = ((playerExpansion - 0.08f) / 0.42f).coerceIn(0f, 1f)
                     val covered = playerHide >= 1f && searchProgress <= .001f && bannerOverviewProgress <= .001f && homeSidebarProgress <= .001f
                     alpha = if (covered) 0f else (1f - playerHide) * (1f - bannerOverviewProgress * 0.45f) * (1f - homeSidebarProgress * 0.25f)
@@ -1335,7 +1343,7 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                             (searchMaterial.glassMaterial ?: settings.appGlassMaterial) != btm.m.auraplayer.data.AppGlassMaterial.SOLID),
                         LocalAppGlassMaterial provides (searchMaterial.glassMaterial ?: settings.appGlassMaterial),
                         LocalLiquidGlassVersion provides LiquidGlassVersion.V26,
-                        LocalAppUiStyle provides if (explicitLiquid) AppUiStyle.HYPER else LocalAppUiStyle.current,
+                        LocalAppUiStyle provides if (explicitLiquid && LocalAppUiStyle.current != AppUiStyle.MATERIAL) AppUiStyle.HYPER else LocalAppUiStyle.current,
                     ) {
                         val allowedScopes = searchConfig.effectiveSources(settings.cloudDisabled)
                         val showScopeTabs = model.cloudEnabled && allowedScopes.size > 1
@@ -1386,16 +1394,17 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                             }
                         }
                         searchStateHolder.SaveableStateProvider("homeSearch") {
-                            HomeSearchOverlay(searchOpen, navigationStyle = searchNavigationStyle, anchorInWindow = searchAnchor,
-                                config = searchConfig,
-                                interactionEnabled = searchReturnDepth == null,
-                                query = model.searchQuery, onQueryChange = { value ->
-                                    model.search(value)
-                                    if (settings.kugouOnly || settings.cloudSearchSource == "kugou") {
-                                        model.updateKugouSuggestions(value)
-                                    }
-                                }, results = results, searching = model.searching,
-                                showScopeTabs = false,
+                            Box(Modifier.fillMaxSize().zIndex(20f)) {
+                                HomeSearchOverlay(searchOpen, navigationStyle = searchNavigationStyle, anchorInWindow = searchAnchor,
+                                    config = searchConfig,
+                                    interactionEnabled = searchReturnDepth == null,
+                                    query = model.searchQuery, onQueryChange = { value ->
+                                        model.search(value)
+                                        if (settings.kugouOnly || settings.cloudSearchSource == "kugou") {
+                                            model.updateKugouSuggestions(value)
+                                        }
+                                    }, results = results, searching = model.searching,
+                                    showScopeTabs = showScopeTabs,
                                 showCategoryTabs = searchConfig.showCategoryTabs,
                                 searchCloud = model.searchCloud,
                                 cloudDisabled = settings.cloudDisabled,
@@ -1438,8 +1447,9 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                                     }
                                 },
                                 onProgress = { searchProgress = it },
-                                railInset = if (railChrome) railWidth + 12.dp else 0.dp,
+                                railInset = 0.dp,
                             )
+                            }
                         }
                     }
                 }
@@ -1757,9 +1767,10 @@ private fun DetailPage(route: String, model: AuraViewModel, back: () -> Unit, op
     val playlistSortRevision = model.playlistSort.revision
     val playlistCloud = destination?.cloud
     val playlistSortOrder = if (playlistPage && effectiveCollection != null) {
-        remember(effectiveCollection.key, playlistSortRevision, playlistCloud != null) {
+        val isCloudCollection = playlistCloud != null || effectiveCollection.key.startsWith("cloud:")
+        remember(effectiveCollection.key, playlistSortRevision, isCloudCollection) {
             val saved = model.playlistSortOrder(effectiveCollection.key)
-            if (playlistCloud != null) SongSort.normalizeForCloud(saved) else saved
+            if (isCloudCollection) SongSort.normalizeForCloud(saved) else saved
         }
     } else SongSort.DEFAULT
     val localPlaylist = if (playlistPage && effectiveCollection != null) {
@@ -1801,8 +1812,7 @@ private fun DetailPage(route: String, model: AuraViewModel, back: () -> Unit, op
         }
     } else false
     val playlistSortedTracks = remember(playlistRawTracks, playlistSortOrder, playlistReverseOrder) {
-        val sorted = playlistSortOrder.applyToPlaylist(playlistRawTracks)
-        if (playlistReverseOrder) sorted.reversed() else sorted
+        playlistSortOrder.applyToPlaylist(playlistRawTracks, playlistReverseOrder)
     }
     val playlistCoverUri = if (playlistPage && effectiveCollection != null) {
         remember(effectiveCollection.key, effectiveCollection.artwork, destination?.cloud?.songs, model.songs, playlistRevision) {

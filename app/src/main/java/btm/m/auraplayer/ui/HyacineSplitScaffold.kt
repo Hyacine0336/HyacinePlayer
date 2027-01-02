@@ -70,7 +70,7 @@ internal fun HyacineSplitScaffold(
     masterWidth: Dp = 336.dp,
     topPadding: Dp = 0.dp,
     bottomPadding: Dp = 0.dp,
-    startMargin: Dp = LocalAuraLayout.current.pageMargin,
+    startMargin: Dp = if (LocalRailContentInset.current > 0.dp) 16.dp else LocalAuraLayout.current.pageMargin,
     endMargin: Dp = LocalAuraLayout.current.pageMargin,
     canvasColor: Color? = null,
     detailTitle: String? = null,

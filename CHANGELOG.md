@@ -2,6 +2,48 @@
 
 All notable changes to **HyacinePlayer** are documented in this file.
 
+## v1.0.7.1 (2027-01-02)
+
+### 中文
+
+#### 原生 MiuiX 玻璃适配与深色模式修复
+- **1:1 对齐原生 MiuiX `GlassStyle`**：移除叠加导致暗色过亮的 `hyacineGlassRimAndDepth()`；`HyperOsMaterialPreset.DEFAULT` 恢复为中性 `100` 系数，避免把 MiuiX 原生折射/厚度/内晕光削弱；高光/反光系数增加上限保护，防止 `Harmony OS Style` 过曝。
+- **消除深色玻璃发灰与过亮**：`HyperOsGlassNavigation` 外阴影改用 `ClipOp.Difference` 裁出胶囊内部，杜绝 6 层阴影透进半透明玻璃；修复 `SoftGlassMaterial` 深色模式误用正亮度偏移并同步压低底栏、迷你播放条、下拉菜单、弹窗和播放页菜单的深色高光。
+- **退出播放页底栏闪透明根治**：`PlayerMorphGlassSurface` 不再在组合期读取 `morphProgress.value` 与 `shapeProvider()`（改为 `graphicsLayer` 动态裁切），提前预热窗口至 `0.42f`；`morphLiteGlassSurface` 保持 `alpha = 1f` 消除交叉淡出凹陷；`SMOOTH` 材质改为平滑插值透明度。
+- **Material 3 Expressive 彻底隔离**：`miniPlayerMaterial` 最外层优先拦截 `AppUiStyle.MATERIAL`；独立搜索页不再强制覆写回 HyperOS；弹窗、菜单、卡片与双栏分段按钮补齐 `.clip(shape)` 与 M3 色阶。
+
+#### 平板适配与双栏打磨
+- **修复竖屏平板底栏与播放条宽度错位**：竖屏平板（`600–839dp`）底栏同步限宽 `540dp` 居中，与上方迷你播放条左右对齐。
+- **双栏底部与边距优化**：`HyacineSplitScaffold` 不再把底部避让加在外层 `Row`（消除底部 116dp 死白），改为内层列表独立留白；`LocalRailContentInset > 0` 时减少重复左间距，`CatalogDetails` 双栏右栏边距从 `56dp` 收回 `16dp`。
+- **桌面小部件与歌单双栏修复**：桌面小部件 6 颗尺寸胶囊支持横向滚动，防止 840dp 平板下挤压标题；歌单下拉刷新移入右栏歌曲列表；旋转切回单栏时自动收起深层子路由。
+
+#### 独立上下文感知搜索页、歌词排序与清理
+- **独立搜索页修复**：提升至 `zIndex(20f)` 并移除 `railInset` 阈值依赖，彻底解决分屏/窄横屏下被 `LeftNavRail` 遮挡；切换 Rail 标签时自动关闭搜索；标题、搜索框、分类栏与结果列表统一 `920dp` 居中对齐；增强「本地 | 在线」切换器深色对比度与 `Role.Tab` 无障碍语义，并按入口自动匹配默认源（我的页 → 在线）。
+- **修复 P0/P1 交互与逻辑 Bug**：修复本地多选返回键 `BottomNavigationTab.LOCAL.ordinal` 索引错误；修复 `AccountHeaderCard` 登出后误禁用登录按钮；修复 `KuwoLyrics` 非 JSON 报错跳过兜底与 HTML 实体未解码；修复 `SongSorting` 倒序把空值/零值翻到顶部；移除 `PlayerCoverflow` 重复嵌套长按监听；`LyricOptionsMenu` 增加高度余量防字体放大裁切。
+- **移除 HyperLight 导入与清理设置页**：彻底删除 `HyperLightPresetImporter` 与相关入口；修复 `crash_logs` 路由拼写错位、`onEnterOobe` 透传、流畅材质下 `NavigationMaterialPage` 白屏与 `HyacineSplitSelectItem` 按压缩放反馈，清理过期设置死代码。
+- **移除 `LRCLIB` 歌词来源**：删除 `LRCLIB` 枚举、接口与菜单项，保留 `Auto` / `Local` / `KuGou` / `KuWo`；旧偏好自动回退至 `Auto`。
+
+### English
+
+#### Native MiuiX GlassStyle & Dark-Mode Fixes
+- **1:1 native MiuiX `GlassStyle` adaptation**: Removed `hyacineGlassRimAndDepth()` (which doubled specular brightness in dark mode); reset `HyperOsMaterialPreset.DEFAULT` multipliers to neutral `100` so MiuiX optics are preserved; clamped high-end light/reflect multipliers.
+- **Fixed muddy/bright dark glass**: Clipped the interior pill out of `HyperOsGlassNavigation`'s 6-layer shadow canvas (`ClipOp.Difference`); fixed `SoftGlassMaterial` dark brightness and calmed dark-mode highlights across bars, mini player, menus, and dialogs.
+- **Fixed exit-player mini-bar flash**: Stopped reading `morphProgress.value` and `shapeProvider()` during composition inside `PlayerMorphGlassSurface` (moved dynamic clipping into `graphicsLayer`), raised live-glass prewarm to `0.42f`, removed the crossfade alpha dip, and interpolated `SMOOTH` alpha smoothly.
+- **Strict Material 3 Expressive isolation**: Intercepted `AppUiStyle.MATERIAL` at the top of `miniPlayerMaterial`, preserved M3 style in Search, and added missing `.clip(shape)` and M3 color tokens across dialogs, menus, and split-pane switchers.
+
+#### Tablet & Two-Pane Fixes
+- Aligned portrait tablet bottom bar width (`540dp`) with the centered mini player.
+- Moved bottom padding from `HyacineSplitScaffold`'s outer `Row` into inner scrollable panes, reduced double start padding under `LeftNavRail`, and trimmed `CatalogDetails` two-pane inner horizontal margin to `16dp`.
+- Made the 6-pill desktop widget tier switcher horizontally scrollable on `840dp` tablets, moved `PullToRefresh` into the playlist tracklist pane, and reset deep `detailStack` routes when rotating out of two-pane mode.
+
+#### Standalone Search Page, Lyrics, Sorting & Cleanup
+- Raised `HomeSearchOverlay` above `LeftNavRail` (`zIndex(20f)`), aligned header/search/filters/results to `920dp` max width, enhanced `SearchScopeSwitcher` dark contrast/animation/semantics, respected `effectiveSources`, and dismissed search when switching rail tabs.
+- Fixed Local multi-select `BackHandler` ordinal (`LOCAL`), `AccountHeaderCard` logout button enablement, `KuwoLyrics` non-JSON fallback and HTML entity decoding, `SongSorting` blank-last reversal, `PlayerCoverflow` duplicate long-press detectors, and `LyricOptionsMenu` height headroom.
+- Removed HyperLight import completely, fixed `crash_logs` routing, `onEnterOobe` pass-through, `SMOOTH` material blank page, `HyacineSplitSelectItem` press scale, and dead settings helpers.
+- Removed the `LRCLIB` lyric source across engine, menus, and tests (retaining `Auto` / `Local` / `KuGou` / `KuWo`); legacy preferences fall back to `Auto`.
+
+---
+
 ## v1.0.7 (2027-01-01)
 
 ### 中文
