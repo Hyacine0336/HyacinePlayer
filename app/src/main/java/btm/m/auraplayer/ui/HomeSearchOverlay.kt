@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
@@ -50,6 +51,7 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import btm.m.auraplayer.data.SearchMaterial
@@ -61,7 +63,6 @@ import btm.m.auraplayer.ui.navigation.NavigationStyle
 import btm.m.auraplayer.ui.navigation.HyperOsGlassSearchButton
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.drawPlainBackdrop
@@ -166,7 +167,6 @@ internal fun HomeSearchOverlay(
         if (!expanded) latestOnClosed()
     }
     BackHandler(enabled = interactionEnabled) { onDismiss() }
-    val pageBackdrop = LocalToolbarBackdrop.current ?: rememberLayerBackdrop()
     val density = LocalDensity.current
     val searchTitle = tr("category_search_title", "搜索")
     val progress = motion.value
@@ -183,8 +183,18 @@ internal fun HomeSearchOverlay(
     } else {
         MiuixTheme.colorScheme.background
     }
-    val base = rememberBackdrop(pageBackdrop) { drawPage ->
-        drawRect(pageBackground)
+    val base = remember(pageBackground) {
+        object : Backdrop {
+            override val isCoordinatesDependent: Boolean = false
+
+            override fun DrawScope.drawBackdrop(
+                density: Density,
+                coordinates: LayoutCoordinates?,
+                layerBlock: (GraphicsLayerScope.() -> Unit)?,
+            ) {
+                drawRect(pageBackground)
+            }
+        }
     }
     BoxWithConstraints(
         Modifier
@@ -300,19 +310,15 @@ internal fun HomeSearchOverlay(
             // Scrollable results / history / suggestions list (persistent LazyColumn to prevent whole-page flash on tag switch)
             val listState = rememberLazyListState()
             LaunchedEffect(searchCloud, searchCategoryKey) {
-                listState.scrollToItem(0)
+                if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
+                    listState.scrollToItem(0)
+                }
             }
-            val resultsAlpha by animateFloatAsState(
-                targetValue = if (resultsState.searching && resultsState.results.isNotEmpty()) 0.6f else 1f,
-                animationSpec = tween(150, easing = AuraMotion.EmphasizedDecelerate),
-                label = "searchResultsAlpha",
-            )
             WheelLazyColumn(
                 Modifier
                     .fillMaxWidth()
                     .widthIn(max = maxContentWidth)
-                    .weight(1f)
-                    .graphicsLayer { alpha = resultsAlpha },
+                    .weight(1f),
                 state = listState,
                 userScrollEnabled = expanded && contentAlpha > .85f,
                 contentPadding = PaddingValues(
@@ -324,7 +330,7 @@ internal fun HomeSearchOverlay(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 val snapshot = resultsState
-                if (snapshot.query.isNotBlank() && suggestions.isNotEmpty() && !snapshot.searching) {
+                if (snapshot.query.isNotBlank() && suggestions.isNotEmpty()) {
                     item("suggestions") {
                         SearchGlassCard(base, navigationStyle, material, dark, colorStyle) {
                             SearchSuggestionSection(

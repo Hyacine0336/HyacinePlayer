@@ -172,24 +172,35 @@ internal fun Modifier.softGlassSurface(
     val baseSurface: DrawScope.() -> Unit = onDrawSurface ?: remember(fill, tintAlpha, alpha) {
         { drawRect(fill.copy(alpha = tintAlpha * alpha)) }
     }
+    val shapeProvider: () -> Shape = remember(shape) { { shape } }
     // Draw the inner glow as part of the glass surface, above the backdrop but below the
     // component's children. Relying on a modifier outside the glass layer can be covered by
     // some render paths, which is why search surfaces previously looked like plain outlines.
-    val surface: DrawScope.() -> Unit = {
-        baseSurface()
-        if (opticsInnerGlow) {
-            drawMaterialInnerGlow(
-                path = outlinePath(shape),
-                scale = navigationMaterial.innerGlowScale(),
-                dark = dark,
-                rangeScale = navigationMaterial.innerGlowRangeScale(),
-            )
-            if (preset == HyperOsMaterialPreset.HARMONY_OS) {
-                drawHarmonyBevelSpecular(
-                    path = outlinePath(shape),
+    val surface: DrawScope.() -> Unit = remember(
+        baseSurface,
+        opticsInnerGlow,
+        shape,
+        navigationMaterial,
+        dark,
+        preset,
+    ) {
+        {
+            baseSurface()
+            if (opticsInnerGlow) {
+                val path = outlinePath(shape)
+                drawMaterialInnerGlow(
+                    path = path,
+                    scale = navigationMaterial.innerGlowScale(),
                     dark = dark,
-                    highlightScale = navigationMaterial.highlight / 100f,
+                    rangeScale = navigationMaterial.innerGlowRangeScale(),
                 )
+                if (preset == HyperOsMaterialPreset.HARMONY_OS) {
+                    drawHarmonyBevelSpecular(
+                        path = path,
+                        dark = dark,
+                        highlightScale = navigationMaterial.highlight / 100f,
+                    )
+                }
             }
         }
     }
@@ -205,7 +216,7 @@ internal fun Modifier.softGlassSurface(
         )
         .then(drawBackdrop(
             backdrop = source,
-            shape = { shape },
+            shape = shapeProvider,
             effects = effects,
             shadow = null,
             layerBlock = layerBlock,

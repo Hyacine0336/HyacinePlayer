@@ -1751,7 +1751,7 @@ class AuraViewModel(application: Application) : AndroidViewModel(application) {
                         searchHits = emptyList(); searchResults = emptyList(); searchHasMore = false
                     } else {
                         indicatorJob = launch {
-                            delay(if (request.cloud) 160L else 120L)
+                            delay(if (searchHits.isNotEmpty()) 380L else if (request.cloud) 200L else 140L)
                             if (queries.value == request) searching = true
                         }
                         val page = if (request.cloud) cloudSearch(request.query, request.category, 0) else localSearch(request)
