@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import btm.m.auraplayer.ui.navigation.HyperOsMaterialPreset
 import btm.m.auraplayer.ui.navigation.NavigationMaterial
 import com.haooz.softglass.GlassMaterialLevel
 import com.haooz.softglass.GlassPreset
@@ -59,6 +60,10 @@ internal fun Modifier.softGlassSurface(
     opticsInnerGlow: Boolean = true,
     opticsFollowLight: Boolean = true,
 ): Modifier {
+    if (LocalAppUiStyle.current == AppUiStyle.MATERIAL) {
+        val scheme = rememberActiveExpressiveScheme()
+        return clip(shape).background(scheme.surfaceContainerHigh, shape)
+    }
     if (backdrop == null || !LocalAdvancedMaterialEnabled.current || !isRuntimeShaderSupported()) {
         val positioned = if (layerBlock == null) this else graphicsLayer(layerBlock)
         return positioned.background(fill.copy(alpha = alpha), shape)
@@ -78,11 +83,12 @@ internal fun Modifier.softGlassSurface(
             }
         }
     }
+    val preset = LocalHyperOsMaterialPreset.current
     val blurScale = navigationMaterial.blur / 100f
     val refractionScale = navigationMaterial.refraction / 100f
     val thicknessScale = navigationMaterial.thickness / 100f
-    val effects: GlassEffectScope.() -> Unit = remember(dark, thick, alpha, highlight, blurScale, refractionScale, thicknessScale) {
-        val preset = GlassPreset.Default.chromeStyle(
+    val effects: GlassEffectScope.() -> Unit = remember(dark, thick, alpha, highlight, blurScale, refractionScale, thicknessScale, preset) {
+        val basePreset = GlassPreset.Default.chromeStyle(
             level = GlassMaterialLevel.SOFT,
             isDark = dark,
             // Keep the sampled backdrop as the color source. A fixed BarFill or
@@ -90,26 +96,59 @@ internal fun Modifier.softGlassSurface(
             fill = NoneFill,
             tone = BrightTone,
         )
-        val style = preset.copy(
-            // SoftGlass samples contentBig from the backdrop for its color mix.
-            // These values keep that sample visible while retaining the edge tint.
-            alpha = (alpha * 0.78f).coerceIn(0f, 0.86f),
-            thickness = 144f * thicknessScale,
-            refractionScale = 1.3f * refractionScale,
-            smallBlurRadius = preset.smallBlurRadius * blurScale * 1.15f,
-            bigBlurRadius = preset.bigBlurRadius * blurScale,
-            innerColorMix = 0.68f,
-            bodyDensity = 0.62f,
-            bgColorSaturation = 0.42f,
-            bgColorBrightness = if (dark) -0.04f else 0.015f,
-            saturation = if (dark) 1.18f else 1.45f,
-            brightness = if (dark) -0.04f else 0.02f,
-            edgeHighlight = highlight,
-        )
+        val style = when (preset) {
+            HyperOsMaterialPreset.ALIVE -> basePreset.copy(
+                alpha = (alpha * 0.78f).coerceIn(0f, 0.86f),
+                thickness = 144f * thicknessScale,
+                refractionScale = 1.3f * refractionScale,
+                smallBlurRadius = basePreset.smallBlurRadius * blurScale,
+                bigBlurRadius = basePreset.bigBlurRadius * blurScale,
+                innerColorMix = 0.68f,
+                bodyDensity = 0.62f,
+                bgColorSaturation = 0.42f,
+                bgColorBrightness = if (dark) -0.02f else 0.015f,
+                saturation = if (dark) 1.28f else 1.45f,
+                brightness = if (dark) -0.015f else 0.02f,
+                edgeHighlight = highlight,
+            )
+            HyperOsMaterialPreset.HARMONY_OS -> basePreset.copy(
+                alpha = (alpha * 0.72f).coerceIn(0f, 0.82f),
+                thickness = 112f * thicknessScale,
+                refractionScale = 0.82f * refractionScale,
+                smallBlurRadius = basePreset.smallBlurRadius * blurScale * 1.25f,
+                bigBlurRadius = basePreset.bigBlurRadius * blurScale * 1.35f,
+                innerColorMix = 0.52f,
+                bodyDensity = 0.72f,
+                bgColorSaturation = 0.58f,
+                bgColorBrightness = if (dark) -0.045f else 0.025f,
+                saturation = if (dark) 1.22f else 1.38f,
+                brightness = if (dark) -0.03f else 0.025f,
+                edgeHighlight = highlight,
+            )
+            HyperOsMaterialPreset.DEFAULT -> basePreset.copy(
+                alpha = (alpha * 0.78f).coerceIn(0f, 0.86f),
+                thickness = 144f * thicknessScale,
+                refractionScale = 1.3f * refractionScale,
+                smallBlurRadius = basePreset.smallBlurRadius * blurScale * 1.15f,
+                bigBlurRadius = basePreset.bigBlurRadius * blurScale,
+                innerColorMix = 0.68f,
+                bodyDensity = 0.62f,
+                bgColorSaturation = 0.42f,
+                bgColorBrightness = if (dark) -0.04f else 0.015f,
+                saturation = if (dark) 1.18f else 1.45f,
+                brightness = if (dark) -0.04f else 0.02f,
+                edgeHighlight = highlight,
+            )
+        }
+        val blurBaseDp = when (preset) {
+            HyperOsMaterialPreset.ALIVE -> if (thick) 12.dp else 6.dp
+            HyperOsMaterialPreset.HARMONY_OS -> if (thick) 22.dp else 16.dp
+            HyperOsMaterialPreset.DEFAULT -> if (thick) 16.dp else 10.dp
+        }
         val applyEffects: GlassEffectScope.() -> Unit = {
             if (size.isSpecified && size.minDimension > 0f) {
                 val radius = cornerRadiusPx()
-                if (blurScale > 0f) blur((if (thick) 16.dp else 10.dp).toPx() * blurScale)
+                if (blurScale > 0f) blur(blurBaseDp.toPx() * blurScale)
                 runtimeShaderEffect("AuraSoftGlass", SOFT_GLASS_LIVE_SHADER, "content") {
                     applySoftGlassLive(style, size.width, size.height, padding, radius, density)
                 }
@@ -125,7 +164,11 @@ internal fun Modifier.softGlassSurface(
             radius = it.radius.coerceAtMost(10.dp),
         )
     }
-    val tintAlpha = navigationMaterial.alpha(if (thick) (if (dark) .56f else .52f) else (if (dark) .44f else .40f))
+    val tintAlpha = when (preset) {
+        HyperOsMaterialPreset.ALIVE -> navigationMaterial.alpha(if (thick) (if (dark) .32f else .28f) else (if (dark) .22f else .24f))
+        HyperOsMaterialPreset.HARMONY_OS -> navigationMaterial.alpha(if (thick) (if (dark) .48f else .46f) else (if (dark) .36f else .34f))
+        HyperOsMaterialPreset.DEFAULT -> navigationMaterial.alpha(if (thick) (if (dark) .56f else .52f) else (if (dark) .44f else .40f))
+    }
     val baseSurface: DrawScope.() -> Unit = onDrawSurface ?: remember(fill, tintAlpha, alpha) {
         { drawRect(fill.copy(alpha = tintAlpha * alpha)) }
     }
@@ -141,6 +184,13 @@ internal fun Modifier.softGlassSurface(
                 dark = dark,
                 rangeScale = navigationMaterial.innerGlowRangeScale(),
             )
+            if (preset == HyperOsMaterialPreset.HARMONY_OS) {
+                drawHarmonyBevelSpecular(
+                    path = outlinePath(shape),
+                    dark = dark,
+                    highlightScale = navigationMaterial.highlight / 100f,
+                )
+            }
         }
     }
     return this

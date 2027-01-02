@@ -3,6 +3,7 @@ package btm.m.auraplayer.ui
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -27,6 +28,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import btm.m.auraplayer.ui.navigation.HyperOsMaterialPreset
 import btm.m.auraplayer.ui.navigation.NavigationMaterial
 
 /**
@@ -65,14 +67,30 @@ internal fun Modifier.materialOptics(
     } else {
         Modifier
     }
+    val preset = LocalHyperOsMaterialPreset.current
+    val glowProgress by animateFloatAsState(
+        targetValue = if (touching.value) 1f else 0f,
+        animationSpec = tween(durationMillis = if (touching.value) 90 else 200),
+        label = "materialFollowLight",
+    )
+    val cachedPath = remember { Path() }
     return this.then(pointer).drawWithContent {
         drawContent()
-        val path = outlinePath(shape)
+        fillOutlinePath(shape, cachedPath)
         if (innerGlow) {
-            drawMaterialInnerGlow(path, material.innerGlowScale(), dark, material.innerGlowRangeScale())
+            drawMaterialInnerGlow(cachedPath, material.innerGlowScale(), dark, material.innerGlowRangeScale())
+            if (preset == HyperOsMaterialPreset.HARMONY_OS) {
+                drawHarmonyBevelSpecular(cachedPath, dark, material.highlight / 100f)
+            }
         }
-        if (followLight && touching.value) {
-            drawMaterialFollowLight(path, touchPosition.value, material.followLight / 100f, dark)
+        if (followLight && glowProgress > 0.01f) {
+            drawMaterialFollowLight(
+                cachedPath,
+                touchPosition.value,
+                (material.followLight / 100f) * glowProgress,
+                dark,
+                harmonyPointLight = preset == HyperOsMaterialPreset.HARMONY_OS,
+            )
         }
     }
 }
@@ -116,16 +134,18 @@ internal fun Modifier.pressScale(
         }
 }
 
-internal fun DrawScope.outlinePath(shape: Shape): Path {
+internal fun DrawScope.fillOutlinePath(shape: Shape, out: Path): Path {
     val outline = shape.createOutline(size, layoutDirection, this)
-    return Path().apply {
-        when (outline) {
-            is Outline.Rectangle -> addRect(outline.rect)
-            is Outline.Rounded -> addRoundRect(outline.roundRect)
-            is Outline.Generic -> addPath(outline.path)
-        }
+    out.rewind()
+    when (outline) {
+        is Outline.Rectangle -> out.addRect(outline.rect)
+        is Outline.Rounded -> out.addRoundRect(outline.roundRect)
+        is Outline.Generic -> out.addPath(outline.path)
     }
+    return out
 }
+
+internal fun DrawScope.outlinePath(shape: Shape): Path = fillOutlinePath(shape, Path())
 
 /**
  * 白色内晕光：用多层由宽到窄的半透明描边叠出柔和渐变，只保留形状内侧。
@@ -171,24 +191,82 @@ internal fun DrawScope.drawMaterialInnerGlow(
     }
 }
 
+/**
+ * HarmonyOS HDS 沉浸光感 2.5D 定向边缘高光：
+ * - 顶部 22% 柔和漫射高光带，模拟物理斜角玻璃的顶光透入
+ * - 四段垂直渐变细高光描边，突出上亮下收的 2.5D 厚度感，避免深色模式过曝白框
+ */
+internal fun DrawScope.drawHarmonyBevelSpecular(
+    path: Path,
+    dark: Boolean,
+    highlightScale: Float,
+) {
+    if (highlightScale <= 0.01f || size.minDimension <= 1f) return
+    val s = highlightScale.coerceIn(0f, 1.5f)
+    val rimScale = s.coerceAtMost(1.2f)
+    val strokeWidth = 1.dp.toPx()
+    val washEndY = minOf(size.height * 0.22f, 12.dp.toPx())
+    val topWash = Brush.verticalGradient(
+        0f to Color.White.copy(alpha = ((if (dark) 0.06f else 0.18f) * s).coerceIn(0f, 1f)),
+        1f to Color.Transparent,
+        startY = 0f,
+        endY = washEndY.coerceAtLeast(1f),
+    )
+    val rimBrush = Brush.verticalGradient(
+        0.00f to Color.White.copy(alpha = ((if (dark) 0.28f else 0.62f) * rimScale).coerceIn(0f, 0.72f)),
+        0.28f to Color.White.copy(alpha = ((if (dark) 0.10f else 0.28f) * rimScale).coerceIn(0f, 1f)),
+        0.76f to Color.White.copy(alpha = ((if (dark) 0.04f else 0.14f) * rimScale).coerceIn(0f, 1f)),
+        1.00f to Color.White.copy(alpha = ((if (dark) 0.12f else 0.34f) * rimScale).coerceIn(0f, 1f)),
+        startY = 0f,
+        endY = size.height,
+    )
+    clipPath(path) {
+        drawRect(brush = topWash)
+        drawPath(path = path, brush = rimBrush, style = Stroke(width = strokeWidth))
+    }
+}
+
 /** 跟手光：手指附近的一团白光，裁在形状内。 */
-internal fun DrawScope.drawMaterialFollowLight(path: Path, center: Offset, scale: Float, dark: Boolean) {
+internal fun DrawScope.drawMaterialFollowLight(
+    path: Path,
+    center: Offset,
+    scale: Float,
+    dark: Boolean,
+    harmonyPointLight: Boolean = false,
+) {
     if (scale <= 0f) return
     val peak = ((if (dark) .13f else .17f) * scale).coerceIn(0f, .34f)
     if (peak <= .003f) return
-    val radius = (minOf(size.width, size.height) * .7f)
+    val baseRadius = (minOf(size.width, size.height) * .7f)
         .coerceIn(28.dp.toPx(), 84.dp.toPx())
+    val radius = if (harmonyPointLight) {
+        (baseRadius * 1.35f).coerceAtMost(112.dp.toPx())
+    } else {
+        baseRadius
+    }
+    val brush = if (harmonyPointLight) {
+        Brush.radialGradient(
+            0f to Color.White.copy(alpha = peak),
+            0.35f to Color.White.copy(alpha = peak * .48f),
+            0.70f to Color.White.copy(alpha = peak * .14f),
+            1f to Color.Transparent,
+            center = center,
+            radius = radius,
+        )
+    } else {
+        Brush.radialGradient(
+            colors = listOf(
+                Color.White.copy(alpha = peak),
+                Color.White.copy(alpha = peak * .32f),
+                Color.Transparent,
+            ),
+            center = center,
+            radius = radius,
+        )
+    }
     clipPath(path) {
         drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = peak),
-                    Color.White.copy(alpha = peak * .32f),
-                    Color.Transparent,
-                ),
-                center = center,
-                radius = radius,
-            ),
+            brush = brush,
             radius = radius,
             center = center,
         )

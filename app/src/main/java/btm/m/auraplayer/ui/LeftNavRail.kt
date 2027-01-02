@@ -442,18 +442,19 @@ private fun RailTabStrip(
                             shape = shape,
                             fill = scheme.surfaceContainer,
                             navigationMaterial = material,
+                            opticsFollowLight = false,
                         )
-                        .materialOptics(shape, material, dark)
                 },
             )
             .then(
-                if (alive && !smoothStyle) {
+                if ((alive || LocalHyperOsMaterialPreset.current == btm.m.auraplayer.ui.navigation.HyperOsMaterialPreset.ALIVE) && !smoothStyle && m3Scheme == null) {
                     Modifier.aliveOptics(
                         radius = thickness / 2,
                         material = aliveMaterial,
                         dark = dark,
                         pressGrowth = 0f,
-                        rubberBand = true,
+                        rubberBand = false,
+                        restingGlow = false,
                     )
                 } else {
                     Modifier

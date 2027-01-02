@@ -2334,6 +2334,7 @@ internal fun AuraBottomBar(selected: MutableIntState, model: AuraViewModel, back
     val smooth = navigationStyle == NavigationStyle.SMOOTH.preferenceValue
     val hyperGlass = navigationStyle == NavigationStyle.HYPER_OS.preferenceValue
     val alive = navigationStyle == NavigationStyle.ALIVE.preferenceValue
+    val aliveActive = alive || (hyperGlass && LocalHyperOsMaterialPreset.current == btm.m.auraplayer.ui.navigation.HyperOsMaterialPreset.ALIVE)
     val aliveMaterial = rememberAliveMaterial()
     val aliveDark = MiuixTheme.colorScheme.surface.luminance() < .5f
     val view = LocalView.current
@@ -2402,13 +2403,14 @@ internal fun AuraBottomBar(selected: MutableIntState, model: AuraViewModel, back
                             .padding(bottom = navInset + PlayerNavigationGeometry.bottomSpacing)
                             .width(barWidth)
                             .then(
-                                if (alive) {
+                                if (aliveActive) {
                                     Modifier.aliveOptics(
                                         radius = barHeight / 2,
                                         material = aliveMaterial,
                                         dark = aliveDark,
                                         pressGrowth = 0f,
                                         rubberBand = true,
+                                        restingGlow = false,
                                     )
                                 } else {
                                     Modifier
@@ -2448,7 +2450,7 @@ internal fun AuraBottomBar(selected: MutableIntState, model: AuraViewModel, back
             if (alive) NavigationStyle.HYPER_OS.preferenceValue else navigationStyle,
             icon = appleMusicTabIcon(4),
             miuixBackdrop = miuixBackdrop,
-            forceSoftSurface = LocalAdvancedMaterialEnabled.current,
+            forceSoftSurface = LocalAdvancedMaterialEnabled.current && navigationStyle != NavigationStyle.MATERIAL.preferenceValue,
             drawShadow = false,
             // The button's padded motion layer leaves room for glass deformation and
             // shadows. A blur on this fixed-size anchor clips them even at radius zero.
@@ -2457,12 +2459,13 @@ internal fun AuraBottomBar(selected: MutableIntState, model: AuraViewModel, back
             modifier = Modifier.offset(right + gap, centerY - buttonSize / 2).graphicsLayer {
                 translationY = searchExitProgress * (barHeight + navInset + 24.dp).toPx()
             }.then(
-                if (alive) {
+                if (aliveActive) {
                     Modifier.aliveOptics(
                         radius = buttonSize / 2,
                         material = aliveMaterial,
                         dark = aliveDark,
-                        pressGrowth = aliveMaterial.pressGrowth,
+                        pressGrowth = 0f,
+                        restingGlow = false,
                     )
                 } else {
                     Modifier

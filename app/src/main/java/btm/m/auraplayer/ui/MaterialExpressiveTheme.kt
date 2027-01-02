@@ -721,6 +721,7 @@ internal fun ProvideAuraAppTheme(
         LocalDensity provides density,
         LocalAdvancedMaterialEnabled provides (!settings.disableAdvancedMaterial && settings.appGlassMaterial != AppGlassMaterial.SOLID),
         LocalAppGlassMaterial provides settings.appGlassMaterial,
+        LocalHyperOsMaterialPreset provides btm.m.auraplayer.ui.navigation.HyperOsMaterialPreset.fromPreference(settings.hyperOsPreset),
         LocalSoftGlassNavigationMaterial provides softGlassRecipe,
         LocalLiquidGlassVersion provides settings.liquidGlassVersion,
         LocalAdaptIrregularCovers provides settings.adaptIrregularCovers,

@@ -5,6 +5,7 @@ import btm.m.auraplayer.data.AppGlassMaterial
 import btm.m.auraplayer.data.AuraSettings
 import btm.m.auraplayer.data.BottomNavigationTab
 import btm.m.auraplayer.data.UiScalePreset
+import btm.m.auraplayer.ui.navigation.HyperOsMaterialPreset
 import btm.m.auraplayer.ui.navigation.NavigationMaterialSettings
 import btm.m.auraplayer.ui.navigation.NavigationStyle
 import btm.m.auraplayer.ui.MonetTones
@@ -162,5 +163,24 @@ class UiStyleAndNavigationTest {
     @Test
     fun solidTopBarHeightFactorIs12PercentShorterThanProgressiveFactor() {
         assertEquals(PROGRESSIVE_TOP_BAR_HEIGHT_FACTOR * 0.88f, SOLID_TOP_BAR_HEIGHT_FACTOR, 0.0001f)
+    }
+
+    @Test
+    fun hyperOsMaterialPresetsMatchAliveAndHarmonyOsTargets() {
+        assertEquals(
+            listOf(HyperOsMaterialPreset.DEFAULT, HyperOsMaterialPreset.ALIVE, HyperOsMaterialPreset.HARMONY_OS),
+            HyperOsMaterialPreset.entries,
+        )
+        val alive = NavigationMaterialSettings.presetRecipe(HyperOsMaterialPreset.ALIVE)
+        assertTrue(alive.innerGlow > 100)
+        assertTrue(alive.followLight > 120)
+        assertTrue(alive.refraction > 100)
+
+        val harmony = NavigationMaterialSettings.presetRecipe(HyperOsMaterialPreset.HARMONY_OS)
+        assertTrue(harmony.blur >= 160)
+        assertEquals(false, harmony.dispersion)
+        assertTrue(harmony.innerGlow < 80)
+        assertTrue(harmony.followLight >= 140)
+        assertTrue(harmony.shadow < 100)
     }
 }

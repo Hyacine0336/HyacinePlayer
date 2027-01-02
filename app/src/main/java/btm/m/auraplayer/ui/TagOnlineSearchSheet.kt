@@ -32,6 +32,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -88,12 +90,14 @@ internal fun TagOnlineSearchSheet(
             .ifBlank { initialAlbum.trim() }
     }
 
+    var lastDefaultQuery by remember { mutableStateOf("") }
     var queryText by remember { mutableStateOf("") }
     var submittedQuery by remember { mutableStateOf("") }
+    var refreshNonce by remember { mutableIntStateOf(0) }
     var selectedSource by remember { mutableStateOf(OnlineMetadataSource.APPLE_MUSIC) }
     var resultsCache by remember { mutableStateOf<Map<Pair<OnlineMetadataSource, String>, List<OnlineTagCandidate>>>(emptyMap()) }
     var errorCache by remember { mutableStateOf<Map<Pair<OnlineMetadataSource, String>, String>>(emptyMap()) }
-    var searchingKey by remember { mutableStateOf<Pair<OnlineMetadataSource, String>?>(null) }
+    var searchingKeys by remember { mutableStateOf<Set<Pair<OnlineMetadataSource, String>>>(emptySet()) }
 
     var selectedCandidate by remember { mutableStateOf<OnlineTagCandidate?>(null) }
     var enriching by remember { mutableStateOf(false) }
@@ -106,7 +110,8 @@ internal fun TagOnlineSearchSheet(
         if (show) {
             selectedCandidate = null
             applyError = null
-            if (queryText.isBlank() && defaultQuery.isNotBlank()) {
+            if (defaultQuery.isNotBlank() && (queryText.isBlank() || defaultQuery != lastDefaultQuery)) {
+                lastDefaultQuery = defaultQuery
                 queryText = defaultQuery
                 submittedQuery = defaultQuery
             } else if (submittedQuery.isBlank() && queryText.isNotBlank()) {
@@ -119,8 +124,8 @@ internal fun TagOnlineSearchSheet(
         val clean = query.trim()
         if (clean.isEmpty()) return
         val key = source to clean
-        if (!force && resultsCache.containsKey(key)) return
-        searchingKey = key
+        if (!force && (resultsCache.containsKey(key) || key in searchingKeys)) return
+        searchingKeys = searchingKeys + key
         errorCache = errorCache - key
         scope.launch {
             try {
@@ -131,14 +136,14 @@ internal fun TagOnlineSearchSheet(
             } catch (_: Exception) {
                 errorCache = errorCache + (key to tr("tag_online_search_failed", "搜索失败，请检查网络或切换其他数据源"))
             } finally {
-                if (searchingKey == key) searchingKey = null
+                searchingKeys = searchingKeys - key
             }
         }
     }
 
-    LaunchedEffect(show, selectedSource, submittedQuery) {
+    LaunchedEffect(show, selectedSource, submittedQuery, refreshNonce) {
         if (show && submittedQuery.isNotBlank()) {
-            triggerSearch(selectedSource, submittedQuery)
+            triggerSearch(selectedSource, submittedQuery, force = refreshNonce > 0)
         }
     }
 
@@ -262,7 +267,7 @@ internal fun TagOnlineSearchSheet(
                                         onSearch = {
                                             keyboard?.hide()
                                             submittedQuery = queryText.trim()
-                                            triggerSearch(selectedSource, submittedQuery, force = true)
+                                            refreshNonce++
                                         },
                                     ),
                                     trailingIcon = if (queryText.isNotEmpty()) {
@@ -295,7 +300,7 @@ internal fun TagOnlineSearchSheet(
                                     .clickable(enabled = queryText.isNotBlank()) {
                                         keyboard?.hide()
                                         submittedQuery = queryText.trim()
-                                        triggerSearch(selectedSource, submittedQuery, force = true)
+                                        refreshNonce++
                                     },
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -376,7 +381,7 @@ internal fun TagOnlineSearchSheet(
 
                         // Results body
                         val currentKey = selectedSource to submittedQuery
-                        val isSearching = searchingKey == currentKey
+                        val isSearching = currentKey in searchingKeys
                         val currentError = errorCache[currentKey]
                         val results = resultsCache[currentKey]
 
@@ -470,7 +475,8 @@ internal fun TagOnlineSearchSheet(
                             Image(
                                 painter = painterResource(cand.source.iconRes),
                                 contentDescription = null,
-                                modifier = Modifier.size(20.dp),
+                                modifier = Modifier.size(20.dp).clip(RoundedCornerShape(4.dp)),
+                                contentScale = ContentScale.Fit,
                             )
                             Spacer(Modifier.width(8.dp))
                             Column(Modifier.weight(1f)) {
@@ -824,6 +830,7 @@ private fun OnlineSourceTabRow(
                     .clip(CircleShape)
                     .background(if (isSelected) selectedBg else unselectedBg)
                     .border(1.dp, if (isSelected) selectedBorder else highlightBrush, CircleShape)
+                    .semantics { this.selected = isSelected }
                     .clickable(role = Role.Tab) { onSelect(source) }
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -832,8 +839,8 @@ private fun OnlineSourceTabRow(
                 Image(
                     painter = painterResource(source.iconRes),
                     contentDescription = null,
-                    modifier = Modifier.size(20.dp).clip(RoundedCornerShape(5.dp)),
-                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(20.dp).clip(RoundedCornerShape(4.dp)),
+                    contentScale = ContentScale.Fit,
                 )
                 Text(
                     text = tr(source.labelKey, source.fallbackLabel),

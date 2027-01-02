@@ -52,6 +52,7 @@ internal fun Modifier.aliveOptics(
     dark: Boolean,
     pressGrowth: Float = 0f,
     rubberBand: Boolean = false,
+    restingGlow: Boolean = true,
 ): Modifier {
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
@@ -126,31 +127,40 @@ internal fun Modifier.aliveOptics(
             opticsPath.addRoundRect(RoundRect(0f, 0f, size.width, size.height, corner))
             clipPath(opticsPath) {
                 val pressedAmount = press.value
-                val base = material.glowAlpha +
-                    (material.glowPressedAlpha - material.glowAlpha) * pressedAmount
+                val base = if (restingGlow) {
+                    material.glowAlpha + (material.glowPressedAlpha - material.glowAlpha) * pressedAmount
+                } else {
+                    (material.glowPressedAlpha - material.glowAlpha).coerceAtLeast(0f) * pressedAmount
+                }
                 // 浅色玻璃本身就是白的，白内晕要更高的比例才读得出来。
                 val glowAlpha = (base * if (dark) 1.2f else 1.6f).coerceIn(0f, 0.55f)
-                glowPaint.alpha = (glowAlpha * 255f).toInt().coerceIn(0, 255)
-                drawIntoCanvas { canvas ->
-                    canvas.nativeCanvas.drawRoundRect(
-                        0f,
-                        0f,
-                        size.width,
-                        size.height,
-                        radiusPx,
-                        radiusPx,
-                        glowPaint,
-                    )
+                if (glowAlpha > 0.002f) {
+                    glowPaint.alpha = (glowAlpha * 255f).toInt().coerceIn(0, 255)
+                    drawIntoCanvas { canvas ->
+                        canvas.nativeCanvas.drawRoundRect(
+                            0f,
+                            0f,
+                            size.width,
+                            size.height,
+                            radiusPx,
+                            radiusPx,
+                            glowPaint,
+                        )
+                    }
                 }
                 // 内缘高光：一根贴边的细白线，把材质边界定住。
-                drawRoundRect(
-                    color = Color.White.copy(
-                        alpha = (material.rimAlpha * (if (dark) 0.75f else 0.9f)).coerceIn(0f, 1f),
-                    ),
-                    size = size,
-                    cornerRadius = corner,
-                    style = Stroke(width = rimWidthPx * 2f),
-                )
+                if (restingGlow || pressedAmount > 0.002f) {
+                    val rimFactor = if (!restingGlow && dark) 0.42f else if (dark) 0.75f else 0.82f
+                    val rimScale = if (restingGlow) 1f else pressedAmount
+                    drawRoundRect(
+                        color = Color.White.copy(
+                            alpha = (material.rimAlpha * rimFactor * rimScale).coerceIn(0f, 1f),
+                        ),
+                        size = size,
+                        cornerRadius = corner,
+                        style = Stroke(width = rimWidthPx * 2f),
+                    )
+                }
                 // 跟手光：按住才有，跟着手指走。
                 val lightAlpha = 0.14f * pressedAmount * (material.lightIntensity / 0.45f)
                 if (lightAlpha > 0.002f) {

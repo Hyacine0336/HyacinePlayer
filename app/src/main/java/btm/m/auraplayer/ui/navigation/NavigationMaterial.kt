@@ -12,8 +12,8 @@ enum class HyperOsMaterialPreset(
     val summary: String,
 ) {
     DEFAULT("default", "默认", "标准 HyperOS / MiuiX 柔光磨砂，通透克制"),
-    ALIVE("alive", "Alive", "柔和磨砂叠加内晕光与跟手高光，手感更灵动"),
-    HARMONY_OS("harmony_os", "Harmony OS Style", "仿鸿蒙气态玻璃：轻薄高通透、明亮边光与细腻折射");
+    ALIVE("alive", "Alive", "对齐原版 AliveSMusic 通透玻璃：多层柔雾磨砂、贴边内晕光、跟手光与橡皮筋触感"),
+    HARMONY_OS("harmony_os", "Harmony OS Style", "对齐华为 HarmonyOS 沉浸光感规范：高半径雾化模糊、2.5D 定向边缘高光与指尖点光扩散");
 
     companion object {
         @JvmStatic
@@ -104,16 +104,16 @@ object NavigationMaterialSettings {
             followLight = 100, shadow = 100,
         )
         HyperOsMaterialPreset.ALIVE -> NavigationMaterial(
-            blur = 115, opacity = 95, refraction = 50, thickness = 100,
-            highlight = 115, dispersion = false, selectionOpacity = 169,
-            pressBoost = 115, innerGlow = 120, innerGlowRange = 115,
-            followLight = 125, shadow = 105,
+            blur = 100, opacity = 84, refraction = 115, thickness = 100,
+            highlight = 115, dispersion = false, selectionOpacity = 128,
+            pressBoost = 115, innerGlow = 125, innerGlowRange = 85,
+            followLight = 135, shadow = 100,
         )
         HyperOsMaterialPreset.HARMONY_OS -> NavigationMaterial(
-            blur = 165, opacity = 84, refraction = 85, thickness = 135,
-            highlight = 160, dispersion = true, selectionOpacity = 145,
-            pressBoost = 125, innerGlow = 150, innerGlowRange = 135,
-            followLight = 140, shadow = 75,
+            blur = 175, opacity = 78, refraction = 65, thickness = 115,
+            highlight = 135, dispersion = false, selectionOpacity = 135,
+            pressBoost = 120, innerGlow = 55, innerGlowRange = 75,
+            followLight = 145, shadow = 72,
         )
     }
 

@@ -72,7 +72,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import btm.m.auraplayer.ui.LocalHyperOsMaterialPreset
 import btm.m.auraplayer.ui.auraTabImageVector
+import btm.m.auraplayer.ui.drawHarmonyBevelSpecular
 import btm.m.auraplayer.ui.drawMaterialFollowLight
 import btm.m.auraplayer.ui.drawMaterialInnerGlow
 import btm.m.auraplayer.ui.materialOptics
@@ -142,6 +144,7 @@ internal fun HyperOsGlassNavigation(
     if (tabIds.isEmpty()) return
     val view = LocalView.current
     val recipe = rememberModuleNavigationMaterial(NavigationStyle.HYPER_OS.preferenceValue)
+    val preset = LocalHyperOsMaterialPreset.current
     val items = remember(tabIds, labels, labelMode) {
         tabIds.mapIndexed { index, id ->
             GlassNavigationItem(
@@ -282,7 +285,7 @@ internal fun HyperOsGlassNavigation(
                     )
                 }
             } else {
-                GlassNavigationBarDefaults.material().translucentHyperGlass(recipe)
+                GlassNavigationBarDefaults.material().translucentHyperGlass(recipe, preset)
             },
             stroke = if (transparentSurface) null else GlassNavigationBarDefaults.stroke().withNavigationHighlight(recipe),
             selectedColor = Color.Transparent,
@@ -310,6 +313,9 @@ internal fun HyperOsGlassNavigation(
                 dark = dark,
                 rangeScale = recipe.innerGlowRangeScale(),
             )
+            if (preset == HyperOsMaterialPreset.HARMONY_OS) {
+                drawHarmonyBevelSpecular(barPath, dark, recipe.highlight / 100f)
+            }
         }
 
         // Only the slider carries the touch light; the bar itself stays calm.
@@ -336,6 +342,7 @@ internal fun HyperOsGlassNavigation(
                 center = touch,
                 scale = (recipe.followLight / 100f) * 1.4f * glowProgress,
                 dark = dark,
+                harmonyPointLight = preset == HyperOsMaterialPreset.HARMONY_OS,
             )
         }
 
@@ -413,6 +420,7 @@ internal fun HyperOsGlassSearchButton(
 ) {
     val view = LocalView.current
     val recipe = rememberModuleNavigationMaterial(NavigationStyle.HYPER_OS.preferenceValue)
+    val preset = LocalHyperOsMaterialPreset.current
     val dark = MiuixTheme.colorScheme.surface.luminance() < .5f
     val color = MiuixTheme.colorScheme.onBackground
     val iconSize = GlassNavigationBarDefaults.IconSize
@@ -432,7 +440,7 @@ internal fun HyperOsGlassSearchButton(
             .materialOptics(CircleShape, recipe, dark, innerGlow = false),
         inheritTopBarMaterial = false,
         backdrop = backdrop,
-        material = GlassNavigationBarDefaults.material().translucentHyperGlass(recipe),
+        material = GlassNavigationBarDefaults.material().translucentHyperGlass(recipe, preset),
         size = size,
         fill = MiuixTheme.colorScheme.surfaceContainer,
         stroke = GlassNavigationBarDefaults.stroke().takeIf { backdrop != null }?.withNavigationHighlight(recipe),
@@ -450,6 +458,9 @@ internal fun HyperOsGlassSearchButton(
                 dark = dark,
                 rangeScale = recipe.innerGlowRangeScale(),
             )
+            if (preset == HyperOsMaterialPreset.HARMONY_OS) {
+                drawHarmonyBevelSpecular(path, dark, recipe.highlight / 100f)
+            }
         }
         val closing = closeProgress >= .5f
         Icon(

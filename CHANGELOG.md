@@ -2,6 +2,38 @@
 
 All notable changes to **HyacinePlayer** are documented in this file.
 
+## v1.0.8 (2027-01-02)
+
+### 中文
+
+#### AliveSMusic 视觉对齐与华为 HarmonyOS 沉浸光感规范对齐
+- **新增 `LocalHyperOsMaterialPreset` 全链路联动**：将当前 HyperOS 材质预设（`默认` / `Alive` / `Harmony OS Style`）下发至全局组件及材质预览页，切换预设即可实时看到真实管线差异；高级参数区新增「折射厚度」滑块，且所有滑块默认值与「通透度」基准统一跟随当前预设。
+- **`Alive` 预设对齐原版 AliveSMusic**：恢复 `93f9c26` 通透水晶比例（`opacity = 84`、`selectionOpacity = 128`、收紧 `innerGlowRange = 85` 与轻盈底色透明系数），在底栏、搜索球与侧边 Rail 上重新接入 `aliveOptics` 橡皮筋回弹触感，同时避免重复静息内晕光与双重模糊叠加。
+- **`Harmony OS Style` 对齐华为 HarmonyOS 沉浸光感（HDS）规范**：提高雾化模糊半径、压低雾面内晕光与阴影、增强无色散 2.5D 轻微折射；新增 `drawHarmonyBevelSpecular` 2.5D 定向斜角高光（物理高度限幅 12dp 的顶光漫射带 + 深浅模式独立限幅的四段渐变细边）与指尖点光扩散（`1.35x` 半径四段柔光平滑淡出）。
+- **审查修复**：修复 `NavigationStyle.MATERIAL` 下底部搜索球被强制套用柔光玻璃的污染；移除 `LeftNavRail` 双重内晕与竖向横向膨胀；移除 `SoftGlassMaterial` 中 `Alive` 预设的双重模糊；优化 `materialOptics` 路径复用与跟手光淡出。
+
+#### 标签编辑器在线源重构与图标更新
+- **仅保留三大在线源并统一英文命名**：移除 `Deezer` 与 `MusicBrainz`，仅保留 **`Apple Music`**、**`KuGou Music`**、**`KuWo Music`**，同步清理语言文件与废弃图标。
+- **更换红底白音符 Apple Music 矢量图标与酷我矢量图标**：删除旧版白底 PNG，新增 `ic_source_apple_music.xml`（官方红渐变底 + 白色音符）与 `ic_source_kuwo.xml`（暖黄渐变底 + 白色音符圆环），统一圆角与 `ContentScale.Fit`。
+- **新增 `KuWo Music` 完整搜索与补全**：接入 OpenAPI 主搜索与移动端 `search.kuwo.cn/r.s` 兜底、封面尺寸自动升至 `500px`、HTML 数字/十六进制实体解码、日期合法性校验以及 `Referer` 携带。
+- **审查修复**：新增 `optNonNullString` 彻底避免 JSON `null` 泄露为 `"null"` 字符串；修复 `toHttps()` 协议相对路径与多尺寸封面正则；修复搜索提交重复请求、多标签页切换丢失加载态、编辑歌曲后重开搜索框保留旧关键词与 `Role.Tab` 无障碍选中态。
+
+### English
+
+#### AliveSMusic & Huawei HarmonyOS Immersive Light (HDS) Glass Alignment
+- **Full `LocalHyperOsMaterialPreset` pipeline**: Propagated the active preset (`DEFAULT` / `ALIVE` / `HARMONY_OS`) across glass surfaces and the live preview; added the Bevel Thickness slider in Advanced Parameters and aligned all slider defaults and translucency midpoint with the active preset.
+- **`Alive` preset aligned with original AliveSMusic**: Restored airy crystal translucency (`opacity = 84`, `selectionOpacity = 128`, tighter `innerGlowRange = 85`, lighter tint alphas) and re-enabled tactile `aliveOptics` rubber-band feedback without stacking resting glow or double blur.
+- **`Harmony OS Style` aligned with Huawei HDS Immersive Light**: Tuned wide atmospheric blur, lower inner haze, subtle non-chromatic 2.5D refraction, and softer shadow; added `drawHarmonyBevelSpecular` (12dp-capped top ambient wash + dark-mode-safe 4-stop directional bevel rim) and wider 4-stop point-light diffusion with smooth decay.
+- **Audit fixes**: Fixed M3 Expressive search orb glass contamination, removed double inner glow/bevel and vertical rail horizontal bloating on `LeftNavRail`, eliminated double blur on `Alive` in `SoftGlassMaterial`, and reduced per-frame `Path` allocations in `materialOptics`.
+
+#### Tag Editor 3-Source English Overhaul & New Vector Icons
+- **Kept only 3 sources in English**: Removed `Deezer` and `MusicBrainz`; retained **`Apple Music`**, **`KuGou Music`**, and **`KuWo Music`**, cleaning up language assets and legacy drawables.
+- **New vector icons**: Replaced the old Apple Music PNG with a red-gradient white-note vector (`ic_source_apple_music.xml`) and added a matching golden-yellow `ic_source_kuwo.xml`, clipping consistently with `RoundedCornerShape(4.dp)` and `ContentScale.Fit`.
+- **Full `KuWo Music` search & enrichment**: Added OpenAPI primary search + `search.kuwo.cn/r.s` fallback, `500px` cover upscaling, numeric/hex HTML entity decoding, release-date validation, and `Referer` headers.
+- **Audit fixes**: Added `optNonNullString` to prevent literal `"null"` leaks, fixed protocol-relative URLs and cover size regexes, eliminated duplicate submit requests, fixed per-tab loading indicators, refreshed stale queries on reopen, and added `selected` semantics on source tabs.
+
+---
+
 ## v1.0.7.1 (2027-01-02)
 
 ### 中文

@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import btm.m.auraplayer.data.AppGlassMaterial
+import btm.m.auraplayer.ui.navigation.HyperOsMaterialPreset
 import btm.m.auraplayer.ui.navigation.NavigationMaterial
 import btm.m.auraplayer.ui.navigation.NavigationStyle
 import btm.m.auraplayer.ui.navigation.withNavigationHighlight
@@ -61,6 +62,7 @@ import kotlin.math.min
 
 internal val LocalAppGlassMaterial = staticCompositionLocalOf { AppGlassMaterial.GLASS }
 internal val LocalLiquidGlassVersion = staticCompositionLocalOf { LiquidGlassVersion.V26 }
+internal val LocalHyperOsMaterialPreset = staticCompositionLocalOf { HyperOsMaterialPreset.DEFAULT }
 
 /** 材质家族：Alive 复用液态玻璃的组件分支，纯色复用 Hyper Glass 的纯色回退。 */
 internal val AppGlassMaterial.renderFamily: AppGlassMaterial
@@ -138,14 +140,33 @@ internal fun Modifier.hyperGlassProgressiveBlur(
 }
 
 @Composable
-internal fun GlassMaterial.translucentHyperGlass(navigationMaterial: NavigationMaterial? = null): GlassMaterial {
-    if (navigationMaterial == null || (navigationMaterial.blur == 100 && navigationMaterial.opacity == 100)) {
+internal fun GlassMaterial.translucentHyperGlass(
+    navigationMaterial: NavigationMaterial? = null,
+    preset: HyperOsMaterialPreset = LocalHyperOsMaterialPreset.current,
+): GlassMaterial {
+    if (preset == HyperOsMaterialPreset.DEFAULT &&
+        (navigationMaterial == null || (navigationMaterial.blur == 100 && navigationMaterial.opacity == 100))
+    ) {
         return this
     }
-    return remember(this, navigationMaterial.blur, navigationMaterial.opacity) {
-        fun Color.translucent() = copy(alpha = navigationMaterial.alpha(alpha))
+    return remember(this, navigationMaterial?.blur, navigationMaterial?.opacity, preset) {
+        val blurFactor = when (preset) {
+            HyperOsMaterialPreset.ALIVE -> 0.58f
+            HyperOsMaterialPreset.HARMONY_OS -> 1.20f
+            HyperOsMaterialPreset.DEFAULT -> 1f
+        }
+        val opacityFactor = when (preset) {
+            HyperOsMaterialPreset.ALIVE -> 0.54f
+            HyperOsMaterialPreset.HARMONY_OS -> 0.82f
+            HyperOsMaterialPreset.DEFAULT -> 1f
+        }
+        val blurMul = (navigationMaterial?.blur ?: 100) / 100f * blurFactor
+        fun Color.translucent(): Color {
+            val baseAlpha = alpha * opacityFactor
+            return copy(alpha = navigationMaterial?.alpha(baseAlpha) ?: baseAlpha.coerceIn(0f, 1f))
+        }
         copy(
-            blurRadius = blurRadius * (navigationMaterial.blur / 100f),
+            blurRadius = blurRadius * blurMul,
             first = first.copy(color = first.color.translucent()),
             second = second?.let { it.copy(color = it.color.translucent()) },
             third = third?.let { it.copy(color = it.color.translucent()) },
@@ -168,6 +189,7 @@ internal fun Modifier.aliveAwareGlassSurface(
     fill: Color,
     modifier: Modifier = Modifier,
 ): Modifier? {
+    if (LocalAppUiStyle.current == AppUiStyle.MATERIAL) return null
     val settings = rememberAliveMaterialSettings()
     if (!usesAliveGlass()) return null
     val density = androidx.compose.ui.platform.LocalDensity.current
@@ -204,32 +226,72 @@ internal fun Modifier.hyperGlassSurface(
 internal fun rememberTunedMiuixGlassStyle(
     dark: Boolean,
     recipe: NavigationMaterial,
+    preset: HyperOsMaterialPreset = LocalHyperOsMaterialPreset.current,
 ): GlassStyle {
     val base = if (dark) GlassStyles.CommonMediumRegularDark else GlassStyles.CommonMediumRegularLowLight
-    return remember(base, recipe) {
+    return remember(base, recipe, dark, preset) {
         val blurScale = (recipe.blur / 100f).coerceIn(0f, 3f)
-        val opacityScale = (recipe.opacity / 100f).coerceIn(0.15f, 2.5f)
+        val opacityScale = (recipe.opacity / 100f).coerceIn(0f, 2.5f)
         val refractScale = (recipe.refraction / 100f).coerceIn(0f, 2f)
         val thickScale = (recipe.thickness / 100f).coerceIn(0.2f, 2f)
         val lightScale = (recipe.highlight / 100f).coerceIn(0f, 2f)
         val glowScale = (recipe.innerGlow / 100f).coerceIn(0f, 3f)
-        base.copy(
-            blur = base.blur.copy(
-                small = base.blur.small * blurScale,
-                big = base.blur.big * blurScale,
-            ),
-            inner = base.inner.copy(
-                alpha = (base.inner.alpha * opacityScale).coerceIn(0f, 1f),
-                bottom = (base.inner.bottom * glowScale).coerceIn(0f, 1f),
-            ),
-            edge = base.edge.copy(thickness = base.edge.thickness * thickScale),
-            refract = base.refract.copy(ior = 1f + (base.refract.ior - 1f) * refractScale),
-            light = base.light.copy(
-                intensity = (base.light.intensity * lightScale).coerceIn(0f, 1.4f),
-                oppositeIntensity = (base.light.oppositeIntensity * lightScale).coerceIn(0f, 1.4f),
-            ),
-            reflect = base.reflect.copy(strength = (base.reflect.strength * lightScale).coerceIn(0f, 1.4f)),
-        )
+        when (preset) {
+            HyperOsMaterialPreset.ALIVE -> base.copy(
+                blur = base.blur.copy(
+                    small = base.blur.small * blurScale * 0.65f,
+                    big = base.blur.big * blurScale * 0.72f,
+                ),
+                inner = base.inner.copy(
+                    alpha = (base.inner.alpha * opacityScale * 0.62f).coerceIn(0f, 1f),
+                    bottom = (base.inner.bottom * glowScale * 1.15f).coerceIn(0f, if (dark) 0.85f else 1f),
+                ),
+                edge = base.edge.copy(thickness = base.edge.thickness * thickScale),
+                refract = base.refract.copy(ior = 1f + (base.refract.ior - 1f) * refractScale),
+                light = base.light.copy(
+                    intensity = (base.light.intensity * lightScale).coerceIn(0f, 1.4f),
+                    oppositeIntensity = (base.light.oppositeIntensity * lightScale).coerceIn(0f, 1.4f),
+                ),
+                reflect = base.reflect.copy(strength = (base.reflect.strength * lightScale).coerceIn(0f, 1.4f)),
+            )
+            HyperOsMaterialPreset.HARMONY_OS -> {
+                val maxLight = if (dark) 0.72f else 1.35f
+                base.copy(
+                    blur = base.blur.copy(
+                        small = base.blur.small * blurScale * 1.15f,
+                        big = base.blur.big * blurScale * 1.32f,
+                    ),
+                    inner = base.inner.copy(
+                        alpha = (base.inner.alpha * opacityScale * 0.88f).coerceIn(0f, 1f),
+                        bottom = (base.inner.bottom * glowScale * 0.55f).coerceIn(0f, 1f),
+                    ),
+                    edge = base.edge.copy(thickness = base.edge.thickness * thickScale * 0.88f),
+                    refract = base.refract.copy(ior = 1f + (base.refract.ior - 1f) * refractScale * 0.70f),
+                    light = base.light.copy(
+                        intensity = (base.light.intensity * lightScale).coerceIn(0f, maxLight),
+                        oppositeIntensity = (base.light.oppositeIntensity * lightScale).coerceIn(0f, maxLight),
+                    ),
+                    reflect = base.reflect.copy(strength = (base.reflect.strength * lightScale).coerceIn(0f, maxLight)),
+                )
+            }
+            HyperOsMaterialPreset.DEFAULT -> base.copy(
+                blur = base.blur.copy(
+                    small = base.blur.small * blurScale,
+                    big = base.blur.big * blurScale,
+                ),
+                inner = base.inner.copy(
+                    alpha = (base.inner.alpha * opacityScale).coerceIn(0f, 1f),
+                    bottom = (base.inner.bottom * glowScale).coerceIn(0f, 1f),
+                ),
+                edge = base.edge.copy(thickness = base.edge.thickness * thickScale),
+                refract = base.refract.copy(ior = 1f + (base.refract.ior - 1f) * refractScale),
+                light = base.light.copy(
+                    intensity = (base.light.intensity * lightScale).coerceIn(0f, 1.4f),
+                    oppositeIntensity = (base.light.oppositeIntensity * lightScale).coerceIn(0f, 1.4f),
+                ),
+                reflect = base.reflect.copy(strength = (base.reflect.strength * lightScale).coerceIn(0f, 1.4f)),
+            )
+        }
     }
 }
 
@@ -267,8 +329,9 @@ internal fun Modifier.miuixHyperGlassSurface(
         return background(fill.copy(alpha = alpha), shape)
     }
     val activeRecipe = navigationMaterial ?: rememberModuleNavigationMaterial(NavigationStyle.HYPER_OS.preferenceValue)
+    val preset = LocalHyperOsMaterialPreset.current
     val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
-    val glassStyle = rememberTunedMiuixGlassStyle(dark, activeRecipe)
+    val glassStyle = rememberTunedMiuixGlassStyle(dark, activeRecipe, preset)
     val base = if (shadow != null) {
         materialSurfaceShadow(shape, Shadow.Default.copy(radius = 8.dp, alpha = .20f), activeRecipe.shadowScale()).clip(shape)
     } else {
@@ -278,7 +341,7 @@ internal fun Modifier.miuixHyperGlassSurface(
         backdrop = backdrop,
         shape = glassShape,
         style = glassStyle,
-        material = material.translucentHyperGlass(activeRecipe),
+        material = material.translucentHyperGlass(activeRecipe, preset),
         stroke = stroke?.withNavigationHighlight(activeRecipe),
         shadow = null,
         alpha = alpha,
