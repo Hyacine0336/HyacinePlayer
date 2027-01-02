@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -42,8 +43,11 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import btm.m.auraplayer.tags.*
+import btm.m.auraplayer.ui.player.neutralSheetMaterial
 import btm.m.auraplayer.ui.player.sheetForeground
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
@@ -172,12 +176,15 @@ internal fun TagOnlineSearchSheet(
         }
     }
 
-    val sheetModifier = if (expressive != null) {
-        val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-        Modifier.clip(sheetShape).background(expressive.surfaceContainerLow, sheetShape)
-    } else {
-        Modifier.onlineSearchSheetMaterial(backdrop, dark)
-    }
+    val tablet = LocalAuraLayout.current.tablet
+    val sheetModifier = (if (tablet) Modifier.widthIn(max = 560.dp) else Modifier).then(
+        if (expressive != null) {
+            val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+            Modifier.clip(sheetShape).background(expressive.surfaceContainerLow, sheetShape)
+        } else {
+            Modifier.neutralSheetMaterial(backdrop, RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
+        },
+    )
 
     val cardBg = when {
         expressive != null -> expressive.surfaceContainer
@@ -242,8 +249,11 @@ internal fun TagOnlineSearchSheet(
                             )
                         }
 
-                        // Search input row (capsule input + circular search button with blur & specular highlight)
-                        val searchBoxBg = if (dark) Color(0xFF2C2C31).copy(alpha = .86f) else Color.White.copy(alpha = .90f)
+                        // Search input row (fast zero-nested-blur capsule matching shell theme)
+                        val searchBoxBg = expressive?.surfaceContainerHigh
+                            ?: if (dark) Color(0xFF2C2C31).copy(alpha = .78f) else Color.White.copy(alpha = .82f)
+                        val searchBoxBorder = expressive?.outlineVariant?.copy(alpha = 0.45f)
+                            ?: Color.White.copy(alpha = if (dark) 0.14f else 0.55f)
                         Row(
                             Modifier
                                 .fillMaxWidth()
@@ -254,7 +264,9 @@ internal fun TagOnlineSearchSheet(
                             Box(
                                 Modifier
                                     .weight(1f)
-                                    .glassControlSurface(backdrop, CircleShape, searchBoxBg, highlightBrush),
+                                    .clip(CircleShape)
+                                    .background(searchBoxBg, CircleShape)
+                                    .border(0.75.dp, searchBoxBorder, CircleShape),
                             ) {
                                 TextField(
                                     value = queryText,
@@ -285,18 +297,11 @@ internal fun TagOnlineSearchSheet(
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                             }
-                            val searchBtnHighlight = remember(dark) {
-                                Brush.verticalGradient(
-                                    listOf(
-                                        Color.White.copy(alpha = if (dark) 0.36f else 0.55f),
-                                        Color.White.copy(alpha = 0.08f),
-                                    ),
-                                )
-                            }
                             Box(
                                 Modifier
                                     .size(48.dp)
-                                    .glassControlSurface(backdrop, CircleShape, accent.copy(alpha = .92f), searchBtnHighlight)
+                                    .clip(CircleShape)
+                                    .background(accent.copy(alpha = .94f), CircleShape)
                                     .clickable(enabled = queryText.isNotBlank()) {
                                         keyboard?.hide()
                                         submittedQuery = queryText.trim()
@@ -308,7 +313,7 @@ internal fun TagOnlineSearchSheet(
                                     imageVector = MiuixIcons.Symbol.Search.toImageVector(),
                                     contentDescription = tr("search", "搜索"),
                                     modifier = Modifier.size(20.dp),
-                                    colorFilter = ColorFilter.tint(scheme.onPrimary),
+                                    colorFilter = ColorFilter.tint(expressive?.onPrimary ?: scheme.onPrimary),
                                 )
                             }
                         }
@@ -528,11 +533,25 @@ internal fun TagOnlineSearchSheet(
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         if (hasCover) {
+                                            val previewContext = LocalContext.current
+                                            var previewUrl by remember(cand.source, cand.id) { mutableStateOf(cand.bestCoverUrl) }
+                                            val previewReq = remember(previewContext, previewUrl) {
+                                                ImageRequest.Builder(previewContext)
+                                                    .data(previewUrl)
+                                                    .size(480)
+                                                    .crossfade(true)
+                                                    .build()
+                                            }
                                             AsyncImage(
-                                                model = cand.bestCoverUrl,
+                                                model = previewReq,
                                                 contentDescription = null,
                                                 modifier = Modifier.fillMaxSize(),
                                                 contentScale = ContentScale.Crop,
+                                                onError = {
+                                                    if (previewUrl != cand.coverUrl && cand.coverUrl.isNotBlank()) {
+                                                        previewUrl = cand.coverUrl
+                                                    }
+                                                },
                                             )
                                         } else {
                                             Image(
@@ -855,77 +874,6 @@ private fun OnlineSourceTabRow(
 }
 
 @Composable
-private fun Modifier.onlineSearchSheetMaterial(backdrop: Backdrop?, dark: Boolean): Modifier {
-    val shape = RoundedCornerShape(topStart = 40.dp, topEnd = 40.dp)
-    Modifier.aliveAwareGlassSurface(backdrop, shape, if (dark) Color(0xFF1D1D20) else Color(0xFFF6F6F8))?.let { return it }
-    if (usesHyperGlass()) {
-        val base = GlassBottomSheetDefaults.material()
-        val denseMaterial = remember(base) {
-            base.copy(
-                blurRadius = base.blurRadius * 2.4f,
-                first = base.first.copy(color = base.first.color.copy(alpha = (base.first.color.alpha * 2.2f).coerceAtMost(0.95f))),
-                second = base.second?.let { it.copy(color = it.color.copy(alpha = (it.color.alpha * 1.9f).coerceAtMost(0.90f))) },
-                third = base.third?.let { it.copy(color = it.color.copy(alpha = (it.color.alpha * 1.8f).coerceAtMost(0.85f))) },
-            )
-        }
-        val scrim = if (dark) Color(0xFF1A1A1E).copy(alpha = 0.56f) else Color(0xFFF6F6F8).copy(alpha = 0.64f)
-        return hyperGlassSurface(
-            backdrop = backdrop,
-            shape = shape,
-            material = denseMaterial,
-            stroke = GlassBottomSheetDefaults.stroke(),
-            shadow = null,
-            fill = GlassBottomSheetDefaults.containerColor(),
-        ).background(scrim, shape)
-    }
-    if (usesSoftGlass()) {
-        val fill = if (dark) Color(0xFF1D1D20) else Color(0xFFF6F6F8)
-        return softGlassSurface(backdrop, shape, fill = fill, thick = true, dark = dark)
-    }
-    val solidSurface = if (dark) Color(0xFF1D1D20) else Color(0xFFF6F6F8)
-    val tint = solidSurface.copy(alpha = if (dark) .88f else .90f)
-    val overlay = if (usesMochiGlass()) tint.copy(alpha = .30f) else tint
-    return if (backdrop == null || !LocalAdvancedMaterialEnabled.current) {
-        clip(shape).background(if (!LocalAdvancedMaterialEnabled.current) solidSurface else tint, shape)
-    } else drawLiquidGlassBackdrop(
-        backdrop = backdrop,
-        shape = { shape },
-        effects = { vibrancy(); blur(18.dp.toPx()); lens(14.dp.toPx(), 22.dp.toPx(), chromaticAberration = true) },
-        highlight = { Highlight.Default.copy(alpha = .72f) },
-        onDrawSurface = { drawRect(overlay) },
-        thick = true,
-    )
-}
-
-@Composable
-private fun Modifier.glassControlSurface(
-    backdrop: Backdrop?,
-    shape: Shape,
-    fill: Color,
-    highlightBrush: Brush,
-): Modifier {
-    val blurred = if (backdrop != null && LocalAdvancedMaterialEnabled.current) {
-        Modifier.aliveAwareGlassSurface(backdrop, shape, fill)?.let { return it.border(1.dp, highlightBrush, shape) }
-        if (usesHyperGlass()) {
-            hyperGlassSurface(backdrop, shape, stroke = null, shadow = null, fill = fill)
-                .clip(shape)
-                .background(fill, shape)
-        } else {
-            drawLiquidGlassBackdrop(
-                backdrop = backdrop,
-                shape = { shape },
-                effects = { vibrancy(); blur(14.dp.toPx()) },
-                highlight = { Highlight.Default.copy(alpha = .65f) },
-                onDrawSurface = { drawRect(fill) },
-            )
-        }
-    } else {
-        clip(shape).background(fill, shape)
-    }
-    return blurred.border(1.dp, highlightBrush, shape)
-}
-
-@Composable
 private fun OnlineCandidateRow(
     candidate: OnlineTagCandidate,
     cardBg: Color,
@@ -933,6 +881,7 @@ private fun OnlineCandidateRow(
     secondary: Color,
     onClick: () -> Unit,
 ) {
+    val context = LocalContext.current
     Row(
         Modifier
             .fillMaxWidth()
@@ -951,8 +900,15 @@ private fun OnlineCandidateRow(
         ) {
             val thumb = candidate.coverUrl.ifBlank { candidate.highResCoverUrl }
             if (thumb.isNotBlank()) {
+                val thumbReq = remember(context, thumb) {
+                    ImageRequest.Builder(context)
+                        .data(thumb)
+                        .size(160)
+                        .crossfade(true)
+                        .build()
+                }
                 AsyncImage(
-                    model = thumb,
+                    model = thumbReq,
                     contentDescription = null,
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop,

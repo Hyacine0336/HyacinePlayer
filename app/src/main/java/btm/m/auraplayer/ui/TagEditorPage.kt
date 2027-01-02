@@ -31,6 +31,8 @@ import btm.m.auraplayer.AuraViewModel
 import btm.m.auraplayer.data.Song
 import btm.m.auraplayer.tags.*
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import kotlinx.coroutines.*
 import top.yukonga.miuix.kmp.basic.*
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -60,6 +62,7 @@ internal fun TagEditorPage(model: AuraViewModel, song: Song, back: () -> Unit, i
     var coverOpen by remember { mutableStateOf(false) }
     var coverDraft by remember { mutableStateOf<TagCover?>(null) }
     var onlineSearchOpen by remember { mutableStateOf(false) }
+    var onlineSearchMounted by remember { mutableStateOf(false) }
     var fullCoverPreview by remember { mutableStateOf<Pair<Any, String>?>(null) }
     var field by remember { mutableStateOf<AudioTagField?>(null) }
     var fieldText by remember { mutableStateOf("") }
@@ -140,7 +143,7 @@ internal fun TagEditorPage(model: AuraViewModel, song: Song, back: () -> Unit, i
         busy = true
         lifetime.publishing = true
         scope.launch {
-            try { val edit = LocalAudioTags.prepare(current, values); pending = edit; publish(edit, true) }
+            try { val edit = LocalAudioTags.prepare(context, current, values); pending = edit; publish(edit, true) }
             catch (e: CancellationException) { throw e }
             catch (e: Exception) {
                 android.util.Log.e("AuraTagEditor", "Could not prepare audio tags", e)
@@ -178,31 +181,40 @@ internal fun TagEditorPage(model: AuraViewModel, song: Song, back: () -> Unit, i
         }) { padding, _ ->
         val pagePadding = PaddingValues(start = LocalAuraLayout.current.pageMargin, end = LocalAuraLayout.current.pageMargin,
             top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 100.dp)
-        WheelLazyColumn(pageContentModifier(), contentPadding = pagePadding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item {
-                TagCoverPreview(draft?.cover, song.artwork, Modifier.fillMaxWidth().clickable(enabled = !loading && !busy) {
-                    coverDraft = draft?.cover; coverOpen = true
-                })
-            }
-            item("online_metadata_card") {
-                SeamlessCard(Modifier.fillMaxWidth(), cornerRadius = 22.5.dp, insideMargin = PaddingValues(0.dp)) {
-                    Preference(
-                        title = tr("tag_fetch_online", "从互联网获取歌曲信息"),
-                        summary = tr("tag_fetch_online_summary", "从 Apple Music、酷狗音乐等匹配封面与标签"),
-                        enabled = draft != null && !busy && !loading && !selectingCover,
-                    ) {
-                        onlineSearchOpen = true
-                    }
-                }
-            }
-            if (loading || busy) item { Text(if (loading) tr("loading", "加载中…") else tr("saving", "正在保存…"), Modifier.padding(12.dp)) }
+        val sections = remember {
             listOf(
                 tr("tag_basic_info", "基础信息") to listOf(AudioTagField.TITLE, AudioTagField.ARTIST, AudioTagField.ALBUM, AudioTagField.COMPOSER, AudioTagField.LYRICIST, AudioTagField.YEAR),
                 tr("tag_album_info", "专辑信息") to listOf(AudioTagField.TRACK, AudioTagField.ALBUM_ARTIST, AudioTagField.RELEASE_DATE),
                 tr("other", "其他") to listOf(AudioTagField.COMMENT, AudioTagField.LYRICS),
-            ).forEach { (title, fields) -> item {
+            )
+        }
+        WheelLazyColumn(pageContentModifier(), contentPadding = pagePadding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item(key = "cover") {
+                TagCoverPreview(draft?.cover, song.artwork, Modifier.fillMaxWidth().clickable(enabled = !loading && !busy) {
+                    coverDraft = draft?.cover; coverOpen = true
+                })
+            }
+            item(key = "online_metadata_card") {
+                SeamlessCard(Modifier.fillMaxWidth(), cornerRadius = 22.5.dp, insideMargin = PaddingValues(0.dp)) {
+                    Preference(
+                        title = tr("tag_fetch_online", "从互联网获取歌曲信息"),
+                        summary = tr("tag_fetch_online_summary", "从 Apple Music、KuGou Music、KuWo Music 匹配封面与标签"),
+                        enabled = draft != null && !busy && !loading && !selectingCover,
+                    ) {
+                        onlineSearchMounted = true
+                        onlineSearchOpen = true
+                    }
+                }
+            }
+            if (loading || busy) item(key = "status") { Text(if (loading) tr("loading", "加载中…") else tr("saving", "正在保存…"), Modifier.padding(12.dp)) }
+            sections.forEachIndexed { sectionIndex, (title, fields) -> item(key = "section_$sectionIndex") {
                 Group(title) { fields.forEach { entry ->
-                    val value = draft?.get(entry).orEmpty()
+                    val value = draft?.get(entry) ?: when (entry) {
+                        AudioTagField.TITLE -> song.title
+                        AudioTagField.ARTIST -> song.artist
+                        AudioTagField.ALBUM -> song.album
+                        else -> ""
+                    }
                     val summary = if (entry.multiline) value.replace('\n', ' ').replace('\r', ' ').take(120).let { if (value.length > 120) "$it…" else it } else value
                     Preference(tagFieldTitle(entry), summary.takeIf(String::isNotEmpty) ?: tr("tag_not_set", "未填写"), enabled = draft != null && !busy) {
                         fieldText = draft?.get(entry).orEmpty(); field = entry
@@ -236,39 +248,43 @@ internal fun TagEditorPage(model: AuraViewModel, song: Song, back: () -> Unit, i
                 GlassDialogButton({ coverOpen = false }, Modifier.fillMaxWidth(), enabled = !selectingCover) { Text(tr("cancel", "取消")) }
             }
         }
-        TagOnlineSearchSheet(
-            show = onlineSearchOpen,
-            initialTitle = draft?.get(AudioTagField.TITLE)?.ifBlank { song.title } ?: song.title,
-            initialArtist = draft?.get(AudioTagField.ARTIST)?.ifBlank { song.artist } ?: song.artist,
-            initialAlbum = draft?.get(AudioTagField.ALBUM)?.ifBlank { song.album } ?: song.album,
-            currentDraft = draft,
-            onDismiss = { onlineSearchOpen = false },
-            onPreviewCoverUrl = { url, caption -> fullCoverPreview = url to caption },
-            onApply = { fields, cover ->
-                var updated = draft ?: return@TagOnlineSearchSheet
-                fields.forEach { (tagField, value) ->
-                    if (tagField.accepts(value)) {
-                        updated = updated.edited(tagField, value)
+        if (onlineSearchMounted) {
+            TagOnlineSearchSheet(
+                show = onlineSearchOpen,
+                initialTitle = draft?.get(AudioTagField.TITLE)?.ifBlank { song.title } ?: song.title,
+                initialArtist = draft?.get(AudioTagField.ARTIST)?.ifBlank { song.artist } ?: song.artist,
+                initialAlbum = draft?.get(AudioTagField.ALBUM)?.ifBlank { song.album } ?: song.album,
+                currentDraft = draft,
+                onDismiss = { onlineSearchOpen = false },
+                onPreviewCoverUrl = { url, caption -> fullCoverPreview = url to caption },
+                onApply = { fields, cover ->
+                    var updated = draft ?: return@TagOnlineSearchSheet
+                    fields.forEach { (tagField, value) ->
+                        if (tagField.accepts(value)) {
+                            updated = updated.edited(tagField, value)
+                        }
                     }
-                }
-                if (cover != null) {
-                    updated = updated.copy(cover = cover)
-                }
-                draft = updated
-                if (!lifetime.disposed) {
-                    android.widget.Toast.makeText(
-                        context,
-                        tr("tag_online_applied", "已应用所选信息，请点击保存写入文件"),
-                        android.widget.Toast.LENGTH_SHORT,
-                    ).show()
-                }
-            },
-        )
-        TagFullCoverDialog(
-            model = fullCoverPreview?.first,
-            caption = fullCoverPreview?.second.orEmpty(),
-            onDismiss = { fullCoverPreview = null },
-        )
+                    if (cover != null) {
+                        updated = updated.copy(cover = cover)
+                    }
+                    draft = updated
+                    if (!lifetime.disposed) {
+                        android.widget.Toast.makeText(
+                            context,
+                            tr("tag_online_applied", "已应用所选信息，请点击保存写入文件"),
+                            android.widget.Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                },
+            )
+        }
+        if (fullCoverPreview != null) {
+            TagFullCoverDialog(
+                model = fullCoverPreview?.first,
+                caption = fullCoverPreview?.second.orEmpty(),
+                onDismiss = { fullCoverPreview = null },
+            )
+        }
         WindowDialog(saveConfirm, title = tr("tag_confirm_save", "保存标签修改？"), titleTextAlign = TextAlign.Start,
             summary = tr("tag_write_original", "修改将写入此音乐文件"), summaryTextAlign = TextAlign.Start, onDismissRequest = { saveConfirm = false }) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -292,17 +308,27 @@ internal fun TagEditorPage(model: AuraViewModel, song: Song, back: () -> Unit, i
 
 @Composable
 private fun TagCoverPreview(cover: TagCover?, fallback: String, modifier: Modifier) {
+    val context = LocalContext.current
     var fallbackRatio by remember(fallback) { mutableFloatStateOf(1f) }
     val ratio = remember(cover) {
-        if (cover == null) null else {
-            val dimensions = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(cover.bytes, 0, cover.bytes.size, dimensions)
-            if (dimensions.outWidth > 0 && dimensions.outHeight > 0) dimensions.outWidth.toFloat() / dimensions.outHeight else 1f
-        }
+        if (cover != null && cover.width > 0 && cover.height > 0) {
+            cover.width.toFloat() / cover.height
+        } else null
+    }
+    val model = remember(context, cover, fallback) {
+        if (cover == null && fallback.isBlank()) null
+        else ImageRequest.Builder(context)
+            .data(cover?.bytes ?: fallback)
+            .size(960)
+            .crossfade(true)
+            .apply {
+                if (cover != null) memoryCacheKey("tag_cover_${cover.hashCode()}")
+            }
+            .build()
     }
     Box(modifier.aspectRatio(ratio ?: fallbackRatio).clip(RoundedCornerShape(22.5.dp))
         .background(MiuixTheme.colorScheme.surfaceContainer), contentAlignment = Alignment.CenterStart) {
-        if (cover != null || fallback.isNotBlank()) AsyncImage(cover?.bytes ?: fallback, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit,
+        if (model != null) AsyncImage(model, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit,
             onSuccess = { if (cover == null) fallbackRatio = it.result.image.let { image -> if (image.width > 0 && image.height > 0) image.width.toFloat() / image.height else 1f } })
     }
 }

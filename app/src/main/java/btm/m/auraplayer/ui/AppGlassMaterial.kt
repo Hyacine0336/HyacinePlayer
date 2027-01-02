@@ -390,6 +390,15 @@ internal fun Modifier.drawAppGlassBackdrop(
             .clip(solidOutline)
             .drawBehind { onDrawSurface?.invoke(this) }
     }
+    if (usesSoftGlass()) {
+        return softGlassSurface(
+            backdrop = backdrop,
+            shape = shape(),
+            shadow = shadow,
+            layerBlock = layerBlock,
+            onDrawSurface = onDrawSurface,
+        )
+    }
     if (!usesHyperGlass()) {
         val resolvedShadow = shadow?.invoke()
         return (if (resolvedShadow != null) materialSurfaceShadow(shape(), resolvedShadow) else this)

@@ -58,19 +58,36 @@ internal fun Modifier.neutralSheetMaterial(
     backdrop: Backdrop?,
     shape: Shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
 ): Modifier {
+    if (LocalAppUiStyle.current == AppUiStyle.MATERIAL) {
+        val scheme = rememberActiveExpressiveScheme()
+        return this.clip(shape).background(scheme.surfaceContainerLow, shape)
+    }
     val light = MiuixTheme.colorScheme.surface.luminance() > .5f
     val solidSurface = if (light) Color(0xFFF6F7FA) else Color(0xFF16181F)
-    val readabilityScrim = solidSurface.copy(alpha = if (light) 0.42f else 0.36f)
-    val hairline = Modifier.border(
-        width = 0.8.dp,
-        brush = Brush.verticalGradient(
-            listOf(
-                Color.White.copy(alpha = if (light) 0.72f else 0.28f),
-                Color.Transparent,
+    if (usesSolidGlass()) {
+        return this.clip(shape).background(solidSurface, shape)
+    }
+    val preset = LocalHyperOsMaterialPreset.current
+    val scrimAlpha = when (preset) {
+        btm.m.auraplayer.ui.navigation.HyperOsMaterialPreset.ALIVE -> if (light) 0.22f else 0.20f
+        btm.m.auraplayer.ui.navigation.HyperOsMaterialPreset.HARMONY_OS -> if (light) 0.36f else 0.32f
+        btm.m.auraplayer.ui.navigation.HyperOsMaterialPreset.DEFAULT -> if (light) 0.42f else 0.36f
+    }
+    val readabilityScrim = solidSurface.copy(alpha = scrimAlpha)
+    val hairline = if (preset == btm.m.auraplayer.ui.navigation.HyperOsMaterialPreset.HARMONY_OS && usesSoftGlass()) {
+        Modifier
+    } else {
+        Modifier.border(
+            width = 0.8.dp,
+            brush = Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = if (light) 0.72f else 0.28f),
+                    Color.Transparent,
+                ),
             ),
-        ),
-        shape = shape,
-    )
+            shape = shape,
+        )
+    }
     Modifier.aliveAwareGlassSurface(
         backdrop, shape, solidSurface, modifier = this.clip(shape),
     )?.let { return it.background(readabilityScrim, shape).then(hairline) }

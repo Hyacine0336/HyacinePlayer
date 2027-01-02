@@ -54,8 +54,11 @@ internal fun InteractiveToolbarGlass(
             alpha = (token.alpha + .18f * drag.pressProgress).coerceIn(0f, 1f),
         )
     }
-    val surfaceModifier = if (backdrop == null || !advancedMaterial) {
-        Modifier.background(tint.copy(alpha = if (!LocalAdvancedMaterialEnabled.current) 1f else tint.alpha), shape)
+    val isMaterialUi = LocalAppUiStyle.current == AppUiStyle.MATERIAL
+    val isSolid = usesSolidGlass()
+    val isSoft = usesSoftGlass()
+    val surfaceModifier = if (isMaterialUi || isSolid || backdrop == null || !advancedMaterial) {
+        Modifier.background(tint.copy(alpha = if (isMaterialUi || isSolid || !LocalAdvancedMaterialEnabled.current) 1f else tint.alpha), shape)
     } else {
         Modifier.drawAppGlassBackdrop(
             backdrop = backdrop, shape = { shape },
@@ -90,8 +93,11 @@ internal fun InteractiveToolbarGlass(
         Box(Modifier.matchParentSize().graphicsLayer { alpha = glassAlpha }
             .materialSurfaceShadow(shape, toolbarShadow, shadowScale)
             .then(surfaceModifier)
-            .materialOptics(shape, toolbarMaterial, darkSurface, followLight = false)
-            .then(highlight.modifier))
+            .then(
+                if (isMaterialUi || isSolid || isSoft) Modifier
+                else Modifier.materialOptics(shape, toolbarMaterial, darkSurface, followLight = false),
+            )
+            .then(if (isMaterialUi || isSolid) Modifier else highlight.modifier))
         content()
     }
 }

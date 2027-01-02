@@ -14,8 +14,9 @@ All notable changes to **HyacinePlayer** are documented in this file.
 
 #### 标签编辑器在线源重构与图标更新
 - **仅保留三大在线源并统一英文命名**：移除 `Deezer` 与 `MusicBrainz`，仅保留 **`Apple Music`**、**`KuGou Music`**、**`KuWo Music`**，同步清理语言文件与废弃图标。
-- **更换红底白音符 Apple Music 矢量图标与酷我矢量图标**：删除旧版白底 PNG，新增 `ic_source_apple_music.xml`（官方红渐变底 + 白色音符）与 `ic_source_kuwo.xml`（暖黄渐变底 + 白色音符圆环），统一圆角与 `ContentScale.Fit`。
-- **新增 `KuWo Music` 完整搜索与补全**：接入 OpenAPI 主搜索与移动端 `search.kuwo.cn/r.s` 兜底、封面尺寸自动升至 `500px`、HTML 数字/十六进制实体解码、日期合法性校验以及 `Referer` 携带。
+- **更换红底白音符 Apple Music 矢量图标与酷我官方图标**：删除旧版白底 PNG，新增 `ic_source_apple_music.xml`（官方红渐变底 + 白色音符）并换用酷我官方 128×128 图标 `ic_source_kuwo.png`，统一圆角与 `ContentScale.Fit`。
+- **修复 `KuWo Music` 搜索与详情补全**：直连 `search.kuwo.cn/r.s` 搜索与 `albuminfo` 专辑补全（发行日期、专辑艺人、音轨号），无封面时兜底 `artistpicserver.kuwo.cn`；自动将 `kwcdn`/`sycdn` 域名重写为 `https://img1.kuwo.cn/` 避免 TLS 握手失败，并保留 HTML 数字/十六进制实体解码与日期校验。
+- **标签编辑页性能与玻璃对齐优化**：进入时改为零拷贝直读（仅保存时按需复制缓存）、封面尺寸解析移至 IO 线程、在线搜索面板与大图弹窗改为懒挂载、缩略图限制解码尺寸；`neutralSheetMaterial`、`drawAppGlassBackdrop`、`InteractiveToolbarGlass` 与 `TagOnlineSearchSheet` 统一对齐外部壳层材质（消除嵌套模糊与双重高光，完整支持 `Alive` / `Harmony OS Style` / `M3` / `流畅`）。
 - **审查修复**：新增 `optNonNullString` 彻底避免 JSON `null` 泄露为 `"null"` 字符串；修复 `toHttps()` 协议相对路径与多尺寸封面正则；修复搜索提交重复请求、多标签页切换丢失加载态、编辑歌曲后重开搜索框保留旧关键词与 `Role.Tab` 无障碍选中态。
 
 ### English
@@ -28,8 +29,9 @@ All notable changes to **HyacinePlayer** are documented in this file.
 
 #### Tag Editor 3-Source English Overhaul & New Vector Icons
 - **Kept only 3 sources in English**: Removed `Deezer` and `MusicBrainz`; retained **`Apple Music`**, **`KuGou Music`**, and **`KuWo Music`**, cleaning up language assets and legacy drawables.
-- **New vector icons**: Replaced the old Apple Music PNG with a red-gradient white-note vector (`ic_source_apple_music.xml`) and added a matching golden-yellow `ic_source_kuwo.xml`, clipping consistently with `RoundedCornerShape(4.dp)` and `ContentScale.Fit`.
-- **Full `KuWo Music` search & enrichment**: Added OpenAPI primary search + `search.kuwo.cn/r.s` fallback, `500px` cover upscaling, numeric/hex HTML entity decoding, release-date validation, and `Referer` headers.
+- **Official source icons**: Replaced the old Apple Music PNG with a red-gradient white-note vector (`ic_source_apple_music.xml`) and added the official 128×128 KuWo Music icon (`ic_source_kuwo.png`), clipping consistently with `RoundedCornerShape(4.dp)` and `ContentScale.Fit`.
+- **Fixed `KuWo Music` search & enrichment**: Switched directly to `search.kuwo.cn/r.s` search and `albuminfo` enrichment (release date, album artist, track number) with `artistpicserver.kuwo.cn` fallback; rewrote `kwcdn`/`sycdn` cover hosts to `https://img1.kuwo.cn/` to fix TLS failures, with numeric/hex HTML entity decoding and release-date validation.
+- **Tag editor performance & glass alignment**: Switched entry to zero-copy direct read (lazy cache copy only on save), moved cover bounds decoding off the main thread, lazy-mounted overlays, bounded Coil thumbnail decoding, and aligned `neutralSheetMaterial`, `drawAppGlassBackdrop`, `InteractiveToolbarGlass`, and `TagOnlineSearchSheet` with the app shell (removing nested blur and duplicate highlights across `Alive` / `Harmony OS Style` / `M3` / `Smooth`).
 - **Audit fixes**: Added `optNonNullString` to prevent literal `"null"` leaks, fixed protocol-relative URLs and cover size regexes, eliminated duplicate submit requests, fixed per-tab loading indicators, refreshed stale queries on reopen, and added `selected` semantics on source tabs.
 
 ---

@@ -19,18 +19,28 @@ import kotlin.coroutines.resume
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-internal class TagEditSession(val uri: Uri, val directory: File, val originalFile: File,
-                              var original: AudioTagDocument, val path: String) : AutoCloseable {
-    override fun close() { directory.deleteRecursively() }
+internal class TagEditSession(
+    val uri: Uri,
+    val extension: String,
+    var directory: File?,
+    var originalFile: File?,
+    var original: AudioTagDocument,
+    val path: String,
+) : AutoCloseable {
+    override fun close() { directory?.deleteRecursively() }
 }
 
 internal class PreparedTagEdit(val session: TagEditSession, val file: File, val document: AudioTagDocument) : AutoCloseable {
     override fun close() { file.delete() }
 }
 
-/** Same cache-copy approach as Retro Music, with validation before touching MediaStore. */
+/** Zero-copy direct read on entry; copies to cache lazily only when preparing to write. */
 internal object LocalAudioTags {
-    private fun source(context: Context, song: Song): Pair<File, String> {
+    private val SUPPORTED_EXTENSIONS = setOf(
+        "mp3", "flac", "m4a", "mp4", "m4b", "alac", "ogg", "opus", "wav", "aif", "aiff", "caf", "dsf", "wma",
+    )
+
+    private fun resolveMetadata(context: Context, song: Song): Triple<Uri, String, String> {
         require(!song.cloud) { "LOCAL_AUDIO_ONLY" }
         val uri = Uri.parse(song.uri)
         var name = song.fileName
@@ -54,45 +64,113 @@ internal object LocalAudioTags {
             }
         }
         val extension = name.substringAfterLast('.', "").lowercase()
-        require(extension.matches(Regex("[a-z0-9]{2,5}")) && extension in setOf("mp3", "flac", "m4a", "mp4", "m4b", "alac", "ogg", "opus", "wav", "aif", "aiff", "caf", "dsf", "wma")) { "UNSUPPORTED_TAG_FORMAT" }
+        require(extension.matches(Regex("[a-z0-9]{2,5}")) && extension in SUPPORTED_EXTENSIONS) { "UNSUPPORTED_TAG_FORMAT" }
+        return Triple(uri, extension, path)
+    }
+
+    private fun copyToCache(context: Context, uri: Uri, extension: String): Pair<File, File> {
         val directory = File(context.cacheDir, "tag-editor/${java.util.UUID.randomUUID()}").apply { check(mkdirs()) }
         val file = File(directory, "original.$extension")
         try {
             (context.contentResolver.openInputStream(uri) ?: throw IOException("AUDIO_UNREADABLE")).use { input ->
                 file.outputStream().buffered().use { input.copyTo(it) }
             }
-            return file to path
-        } catch (e: Exception) { directory.deleteRecursively(); throw e }
+            return directory to file
+        } catch (e: Exception) {
+            directory.deleteRecursively()
+            throw e
+        }
+    }
+
+    private fun source(context: Context, song: Song): Pair<File, String> {
+        val (uri, extension, path) = resolveMetadata(context, song)
+        val (_, file) = copyToCache(context, uri, extension)
+        return file to path
+    }
+
+    private fun enrichCoverBounds(doc: AudioTagDocument): AudioTagDocument {
+        val cover = doc.cover ?: return doc
+        if (cover.width > 0 && cover.height > 0) return doc
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        runCatching { BitmapFactory.decodeByteArray(cover.bytes, 0, cover.bytes.size, bounds) }
+        return if (bounds.outWidth > 0 && bounds.outHeight > 0) {
+            doc.copy(cover = TagCover(cover.bytes, cover.mime, bounds.outWidth, bounds.outHeight))
+        } else {
+            doc
+        }
     }
 
     suspend fun load(context: Context, song: Song): TagEditSession {
         var loaded: TagEditSession? = null
         try {
             return withContext(Dispatchers.IO) {
-                val (file, path) = source(context, song)
-                try { TagEditSession(Uri.parse(song.uri), file.parentFile!!, file, AudioTagFiles.read(file), path).also { loaded = it } }
-                catch (e: Exception) { file.parentFile!!.deleteRecursively(); throw e }
+                val (uri, extension, path) = resolveMetadata(context, song)
+                if (path.isNotBlank()) {
+                    val direct = File(path).takeIf { it.isFile && it.canRead() }
+                    if (direct != null) {
+                        val directDoc = runCatching { AudioTagFiles.read(direct) }.getOrNull()
+                        if (directDoc != null) {
+                            return@withContext TagEditSession(
+                                uri = uri,
+                                extension = extension,
+                                directory = null,
+                                originalFile = null,
+                                original = enrichCoverBounds(directDoc),
+                                path = path,
+                            ).also { loaded = it }
+                        }
+                    }
+                }
+                val (directory, file) = copyToCache(context, uri, extension)
+                try {
+                    TagEditSession(
+                        uri = uri,
+                        extension = extension,
+                        directory = directory,
+                        originalFile = file,
+                        original = enrichCoverBounds(AudioTagFiles.read(file)),
+                        path = path,
+                    ).also { loaded = it }
+                } catch (e: Exception) {
+                    directory.deleteRecursively()
+                    throw e
+                }
             }
-        } catch (e: CancellationException) { loaded?.close(); throw e }
+        } catch (e: CancellationException) {
+            loaded?.close()
+            throw e
+        }
     }
 
-    suspend fun prepare(session: TagEditSession, draft: AudioTagDocument): PreparedTagEdit {
-        val file = File(session.directory, "edited-${java.util.UUID.randomUUID()}.${session.originalFile.extension}")
-        try {
-            return withContext(Dispatchers.IO) {
-                session.originalFile.copyTo(file)
+    suspend fun prepare(context: Context, session: TagEditSession, draft: AudioTagDocument): PreparedTagEdit {
+        return withContext(Dispatchers.IO) {
+            val (dir, orig) = if (session.directory != null && session.originalFile != null) {
+                session.directory!! to session.originalFile!!
+            } else {
+                copyToCache(context, session.uri, session.extension).also { (d, f) ->
+                    session.directory = d
+                    session.originalFile = f
+                }
+            }
+            val file = File(dir, "edited-${java.util.UUID.randomUUID()}.${session.extension}")
+            try {
+                orig.copyTo(file)
                 AudioTagFiles.edit(file, session.original, draft)
                 PreparedTagEdit(session, file, draft)
+            } catch (e: Exception) {
+                file.delete()
+                throw e
             }
-        } catch (e: Exception) { file.delete(); throw e }
+        }
     }
 
     suspend fun publish(context: Context, edit: PreparedTagEdit) = withContext(Dispatchers.IO) {
+        val originalFile = checkNotNull(edit.session.originalFile) { "ORIGINAL_CACHE_MISSING" }
         val resolver = context.contentResolver
         // Opening rw checks write permission without truncating the user's file.
         resolver.openFileDescriptor(edit.session.uri, "rw")?.use { descriptor ->
             val current = resolver.openInputStream(edit.session.uri)?.use { digest(it) } ?: error("AUDIO_UNREADABLE")
-            check(current.contentEquals(edit.session.originalFile.inputStream().use { digest(it) })) { "AUDIO_CHANGED_EXTERNALLY" }
+            check(current.contentEquals(originalFile.inputStream().use { digest(it) })) { "AUDIO_CHANGED_EXTERNALLY" }
             withContext(NonCancellable) {
                 android.os.ParcelFileDescriptor.AutoCloseOutputStream(descriptor).use { output ->
                     try {
@@ -103,15 +181,15 @@ internal object LocalAudioTags {
                         // Retain the original copy until the entire publish succeeds.
                         runCatching {
                             output.channel.position(0)
-                            edit.session.originalFile.inputStream().use { it.copyTo(output) }
-                            output.channel.truncate(edit.session.originalFile.length()); output.channel.force(true)
+                            originalFile.inputStream().use { it.copyTo(output) }
+                            output.channel.truncate(originalFile.length()); output.channel.force(true)
                         }.onFailure { failure.addSuppressed(it) }
                         throw failure
                     }
                 }
             }
         } ?: error("AUDIO_UNWRITABLE")
-        edit.file.copyTo(edit.session.originalFile, overwrite = true)
+        edit.file.copyTo(originalFile, overwrite = true)
         edit.session.original = edit.document
         if (edit.session.path.isNotBlank()) withTimeoutOrNull(6000) {
             suspendCancellableCoroutine<Unit> { continuation ->
