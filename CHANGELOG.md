@@ -7,16 +7,25 @@ All notable changes to **HyacinePlayer** are documented in this file.
 ### 中文
 
 - **搜索页底层重构（彻底解决点击标签闪烁）**：新增独立的 `SearchPage`，将搜索状态读取与重组完全隔离在搜索页内部，不再触发 `AuraRoot` 全壳重组；移除平底上强制叠加的 `SoftGlass` 离屏着色器，改用原生材质输入栏与带连续滑动指示器的分类栏（支持窄屏横向滚动与多标签滚动位置记忆）。
+- **搜索页可视性与配色重构**：统一使用 `surface` 页面底色与清晰卡片/轨道层次，新增 `resolveSearchPagePalette` 针对 HyperOS 深浅色（动态取色开/关）与 Material 3 Expressive 独立调优来源切换、输入框、分类滑块、`综合` 分类徽标与建议/历史列表对比度。
 - **搜索结果缓存与流畅度优化**：新增 `SearchPageCache`（按关键词、源、分类、设置与云端代数缓存，支持本地曲库变更自动失效与 LRU 淘汰）；搜索结果缩略图直出不再延迟闪烁，加载状态改为固定高度的细线提示。
 - **修复搜索页歌曲三点菜单模糊背景错位**：搜索页建立独立的 `LayerBackdrop`，点击歌曲三点打开的 `SongActionsSheet`（及歌单选择/音频信息等后续弹层）改为实时采样搜索页本身，不再错误模糊背后的首页。
-- **关联修复**：包含 `SoftGlassMaterial` 缓存稳定性修复、`SoftGlassHeaderTabs` 背景与标签项拆分解耦，以及 `AuraViewModel` 搜索加载状态平滑处理。
+- **清理「歌曲搜索」过时设置**：移除已由入口上下文接管而失效的「默认搜索源」；修正「记住上次搜索分类」文案并随分类筛选栏开关联动显隐；关闭分类栏时自动重置默认分类为综合；统一文案「云端 → 在线」并清理设置搜索中的过期关键词。
+- **修复「取色模式」问题**：补齐 Material 3 + Monet 下全部 9 套调色盘生效（不再写死 `SchemeExpressive`）；消除 HyperOS + Oklab 双重颜色过渡动画；关闭取色时不再向 `ThemeController` 透传 `keyColor`；选择「黑白极简」时自动隐藏无效的调色盘选项，展开/收起统一使用平滑 `BlurAnimatedVisibility`。
+- **全面修复字体与行间距 Bug**：
+  - `auraTextStyles` 与 `auraMaterial3Typography` 全量补齐相对 `em` 行高、`PlatformTextStyle(includeFontPadding = false)` 与 `LineHeightStyle(Center, None)`，消除切换 MiSans / HarmonyOS Sans / Noto Sans CN 时的行高跳变；补全 `subtitle` 槽位（修复分组标题滞留系统字体）。
+  - 修正 `MiSansVF.ttf` 非标准 `wght` 轴（`150..700`）分段线性映射，解决 `Normal`/`Medium`/`Bold`/`Heavy` 错位与粗细调节失效；修复 `SYSTEM` 字体负字重反转与 `LocalAppTypeface` 恒空问题。
+  - 修复 `PlayerLyricView` 字体并发读取竞态与多行歌词行距归一化；补齐底部导航栏（HyperOS / Liquid / M3 / Alive）、播放器时间、Coverflow 计数胶囊与歌词海报对全局字体的继承并放宽过紧行高；限制字体缓存 LRU 上限并修复伪斜体合成。
 
 ### English
 
 - **Ground-up Search page refactor (eliminates tab-click flash)**: Introduced a self-contained `SearchPage` that isolates all search state reads from `AuraRoot`, removes forced offscreen `SoftGlass` shaders over the flat background, and replaces them with a native themed search bar and a continuous draw-phase sliding category indicator (with scrollable narrow-screen fallback and per-tab scroll position memory).
+- **Search page visibility & color palette overhaul**: Switched to `surface` canvas with crisp card/track elevation and added `resolveSearchPagePalette` covering HyperOS light/dark (dynamic color on/off) and Material 3 Expressive with higher contrast, rounded category badges, and proper divider/empty-state hierarchy.
 - **Per-query search caching & smoother list rendering**: Added `SearchPageCache` keyed by query, scope, category, settings signature, and cloud generation (auto-invalidated on local library changes, LRU-bounded); disabled deferred placeholder stagger on search thumbnails and replaced list dimming with a fixed-height loading hairline.
 - **Fixed three-dots song menu blur backdrop on Search**: Wrapped `SearchPage` in its own `LayerBackdrop` so `SongActionsSheet` and downstream dialogs blur the live Search page instead of the hidden Home screen.
-- **Related fixes**: Included `SoftGlassMaterial` lambda memoization, `SoftGlassHeaderTabs` backdrop/item isolation, and smoother search indicator timing in `AuraViewModel`.
+- **Cleaned up obsolete Search settings**: Removed the redundant default search source dropdown (now context-aware by entry tab), renamed/linked remember-category and default-category options to the category tabs toggle, aligned "Online" terminology, and removed stale keywords from Settings Search.
+- **Fixed Color Extraction Mode**: Dispatched all 9 MaterialKolor `Scheme*` palettes in M3 + Monet instead of hardcoding `SchemeExpressive`, removed duplicate 520ms color transitions in HyperOS + Oklab, stopped passing `keyColor` when extraction is Off, hid the palette selector for monochrome preset, and switched reveals to `BlurAnimatedVisibility`.
+- **Comprehensive font & line-spacing fixes**: Normalized all `auraTextStyles` and `auraMaterial3Typography` slots with relative `em` line heights, `includeFontPadding = false`, and `LineHeightStyle(Center, None)`; added the missing `subtitle` slot; mapped CSS weights `100..900` onto `MiSansVF.ttf`'s `150..700` axis; fixed `SYSTEM` negative weight-offset inversion and permanently null `LocalAppTypeface`; normalized multi-line lyric spacing and fixed the `PlayerLyricView` font capture race; wired `LocalAppFontFamily` into bottom bars, player timestamps, Coverflow badge, and lyric share posters with safer badge line heights; bounded font caches with LRU and fixed faux-italic synthesis.
 
 ---
 

@@ -96,6 +96,21 @@ class AppFontTest {
     }
 
     @Test
+    fun mapMiSansWeightMapsCssScaleOntoMiSansAxisMonotonically() {
+        assertEquals(150, mapMiSansWeight(100))
+        assertEquals(200, mapMiSansWeight(200))
+        assertEquals(250, mapMiSansWeight(300))
+        assertEquals(330, mapMiSansWeight(400))
+        assertEquals(380, mapMiSansWeight(500))
+        assertEquals(450, mapMiSansWeight(600))
+        assertEquals(520, mapMiSansWeight(700))
+        assertEquals(630, mapMiSansWeight(800))
+        assertEquals(700, mapMiSansWeight(900))
+        val mapped = (100..900 step 50).map(::mapMiSansWeight)
+        assertTrue(mapped.zipWithNext().all { (a, b) -> a < b })
+    }
+
+    @Test
     fun myShortcutActionNormalizeParseAndSerializeWorkAsExpected() {
         assertEquals(MyShortcutAction.DEFAULT_ORDER, MyShortcutAction.normalize(emptyList()))
         assertEquals(

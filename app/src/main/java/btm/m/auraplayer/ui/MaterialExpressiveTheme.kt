@@ -134,11 +134,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import btm.m.auraplayer.AuraApplication
 import btm.m.auraplayer.data.AppFont
 import btm.m.auraplayer.data.AppFontManager
+import btm.m.auraplayer.data.adjustedFontWeight
 import btm.m.auraplayer.data.shiftFontWeight
 import btm.m.auraplayer.data.Appearance
 import btm.m.auraplayer.data.AppGlassMaterial
@@ -152,7 +154,15 @@ import btm.m.auraplayer.ui.player.PlayerExpressiveColors
 import btm.m.auraplayer.ui.player.rememberSmoothArtworkColorSeed
 import com.materialkolor.dynamiccolor.ColorSpec
 import com.materialkolor.hct.Hct
+import com.materialkolor.scheme.SchemeContent
 import com.materialkolor.scheme.SchemeExpressive
+import com.materialkolor.scheme.SchemeFidelity
+import com.materialkolor.scheme.SchemeFruitSalad
+import com.materialkolor.scheme.SchemeMonochrome
+import com.materialkolor.scheme.SchemeNeutral
+import com.materialkolor.scheme.SchemeRainbow
+import com.materialkolor.scheme.SchemeTonalSpot
+import com.materialkolor.scheme.SchemeVibrant
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.ThemeColorSpec
 import top.yukonga.miuix.kmp.basic.ButtonColors
@@ -338,27 +348,38 @@ internal fun auraMaterial3Typography(
     fontWeightOffset: Int = 0,
 ): M3Typography {
     val base = M3Typography()
-    if (fontFamily == null && fontWeightOffset == 0) return base
-    fun TextStyle.applyFont() = copy(
+    val platformStyle = PlatformTextStyle(includeFontPadding = false)
+    val lineHeightStyle = LineHeightStyle(
+        alignment = LineHeightStyle.Alignment.Center,
+        trim = LineHeightStyle.Trim.None,
+    )
+    fun TextStyle.applyFont(minLineHeightRatio: Float) = copy(
         fontFamily = fontFamily ?: this.fontFamily,
         fontWeight = shiftFontWeight(this.fontWeight, fontWeightOffset),
+        lineHeight = if (lineHeight != TextUnit.Unspecified && fontSize != TextUnit.Unspecified) {
+            maxOf(lineHeight.value, fontSize.value * minLineHeightRatio).sp
+        } else if (fontSize != TextUnit.Unspecified) {
+            (fontSize.value * minLineHeightRatio).sp
+        } else lineHeight,
+        platformStyle = platformStyle,
+        lineHeightStyle = lineHeightStyle,
     )
     return M3Typography(
-        displayLarge = base.displayLarge.applyFont(),
-        displayMedium = base.displayMedium.applyFont(),
-        displaySmall = base.displaySmall.applyFont(),
-        headlineLarge = base.headlineLarge.applyFont(),
-        headlineMedium = base.headlineMedium.applyFont(),
-        headlineSmall = base.headlineSmall.applyFont(),
-        titleLarge = base.titleLarge.applyFont(),
-        titleMedium = base.titleMedium.applyFont(),
-        titleSmall = base.titleSmall.applyFont(),
-        bodyLarge = base.bodyLarge.applyFont(),
-        bodyMedium = base.bodyMedium.applyFont(),
-        bodySmall = base.bodySmall.applyFont(),
-        labelLarge = base.labelLarge.applyFont(),
-        labelMedium = base.labelMedium.applyFont(),
-        labelSmall = base.labelSmall.applyFont(),
+        displayLarge = base.displayLarge.applyFont(1.30f),
+        displayMedium = base.displayMedium.applyFont(1.30f),
+        displaySmall = base.displaySmall.applyFont(1.30f),
+        headlineLarge = base.headlineLarge.applyFont(1.30f),
+        headlineMedium = base.headlineMedium.applyFont(1.30f),
+        headlineSmall = base.headlineSmall.applyFont(1.30f),
+        titleLarge = base.titleLarge.applyFont(1.30f),
+        titleMedium = base.titleMedium.applyFont(1.30f),
+        titleSmall = base.titleSmall.applyFont(1.30f),
+        bodyLarge = base.bodyLarge.applyFont(1.38f),
+        bodyMedium = base.bodyMedium.applyFont(1.38f),
+        bodySmall = base.bodySmall.applyFont(1.38f),
+        labelLarge = base.labelLarge.applyFont(1.38f),
+        labelMedium = base.labelMedium.applyFont(1.38f),
+        labelSmall = base.labelSmall.applyFont(1.38f),
     )
 }
 
@@ -538,10 +559,23 @@ internal fun rememberAnimatedMiuixColors(
 internal fun rememberAuraExpressiveScheme(
     seed: Int,
     isDark: Boolean,
+    paletteIndex: Int = 3,
     durationMillis: Int = THEME_COLOR_TRANSITION_MS,
 ): AuraExpressiveScheme {
-    val target = remember(seed, isDark) {
-        val scheme = SchemeExpressive(Hct.fromInt(seed), isDark, 0.0, ColorSpec.SpecVersion.SPEC_2025)
+    val target = remember(seed, isDark, paletteIndex) {
+        val hct = Hct.fromInt(seed)
+        val spec = ColorSpec.SpecVersion.SPEC_2025
+        val scheme = when (paletteIndex.coerceIn(0, 8)) {
+            0 -> SchemeTonalSpot(hct, isDark, 0.0, spec)
+            1 -> SchemeNeutral(hct, isDark, 0.0, spec)
+            2 -> SchemeVibrant(hct, isDark, 0.0, spec)
+            3 -> SchemeExpressive(hct, isDark, 0.0, spec)
+            4 -> SchemeRainbow(hct, isDark, 0.0, spec)
+            5 -> SchemeFruitSalad(hct, isDark, 0.0, spec)
+            6 -> SchemeMonochrome(hct, isDark, 0.0, spec)
+            7 -> SchemeFidelity(hct, isDark, 0.0, spec)
+            else -> SchemeContent(hct, isDark, 0.0, spec)
+        }
         AuraExpressiveScheme(
             dark = isDark,
             surface = Color(scheme.surface),
@@ -652,16 +686,15 @@ internal fun ProvideAuraAppTheme(
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val app = context.applicationContext as AuraApplication
-    val fontStates by AppFontManager.states.collectAsState()
-    val resolvedFont = fontStates[settings.appFont] ?: remember(context, settings.appFont) {
-        AppFontManager.resolveImmediate(context, settings.appFont)
-    }
     val weightOffset = settings.appFontWeightOffset
     val activeFontFamily = remember(context, settings.appFont, weightOffset) {
         AppFontManager.fontFamilyForWeightOffset(context, settings.appFont, weightOffset)
     }
     val styleWeightOffset = if (activeFontFamily != null) 0 else weightOffset
-    val activeTypeface = resolvedFont.typeface
+    val activeTypeface = remember(context, settings.appFont, weightOffset) {
+        if (settings.appFont == AppFont.SYSTEM) null
+        else AppFontManager.typefaceForWeight(context, settings.appFont, adjustedFontWeight(400, weightOffset), false)
+    }
     val resolvedTextStyles = remember(textStyles, activeFontFamily, styleWeightOffset) {
         textStyles ?: auraTextStyles(activeFontFamily, styleWeightOffset)
     }
@@ -703,7 +736,7 @@ internal fun ProvideAuraAppTheme(
         }
         ThemeController(
             mode,
-            keyColor = seed?.let(::Color),
+            keyColor = if (settings.colorExtractionMode == ColorExtractionMode.OFF) null else seed?.let(::Color),
             paletteStyle = paletteStyles[settings.palette.coerceIn(paletteStyles.indices)],
             colorSpec = if (settings.colorSpec == 0) ThemeColorSpec.Spec2021 else ThemeColorSpec.Spec2025,
         )
@@ -776,13 +809,20 @@ internal fun AuraUiTheme(
     val isOklab = colorExtractionMode == ColorExtractionMode.OKLAB
     val isMonet = colorExtractionMode == ColorExtractionMode.MONET
     val oklabScheme = if (isOklab) {
-        rememberOklabScheme(seed ?: DEFAULT_OKLAB_SEED, isDark, paletteIndex, durationMillis = colorTransitionMs)
+        if (style == AppUiStyle.MATERIAL) {
+            rememberOklabScheme(seed ?: DEFAULT_OKLAB_SEED, isDark, paletteIndex, durationMillis = colorTransitionMs)
+        } else {
+            remember(seed, isDark, paletteIndex) {
+                OklabThemeEngine.generateScheme(seed ?: DEFAULT_OKLAB_SEED, isDark, paletteIndex)
+            }
+        }
     } else null
     val expressiveSeed = if (colorExtractionMode != ColorExtractionMode.OFF && seed != null) seed else DEFAULT_MATERIAL_EXPRESSIVE_SEED
+    val expressivePalette = if (colorExtractionMode == ColorExtractionMode.MONET) paletteIndex else 3
     val expressiveScheme = if (isOklab && oklabScheme != null) {
         oklabScheme.toAuraExpressiveScheme()
     } else {
-        rememberAuraExpressiveScheme(expressiveSeed, isDark, durationMillis = colorTransitionMs)
+        rememberAuraExpressiveScheme(expressiveSeed, isDark, expressivePalette, durationMillis = colorTransitionMs)
     }
     when (style) {
         AppUiStyle.MATERIAL -> {
@@ -1477,8 +1517,9 @@ internal fun MaterialExpressiveNavigationBar(
                                         maxLines = 1,
                                         style = TextStyle(
                                             color = contentColor,
+                                            fontFamily = LocalAppFontFamily.current,
                                             fontSize = MATERIAL_NAV_SELECTED_LABEL_SP.sp,
-                                            lineHeight = MATERIAL_NAV_SELECTED_LABEL_SP.sp,
+                                            lineHeight = (MATERIAL_NAV_SELECTED_LABEL_SP * 1.30f).sp,
                                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                             textAlign = TextAlign.Center,
                                             platformStyle = PlatformTextStyle(includeFontPadding = false),
@@ -1534,6 +1575,7 @@ internal fun MaterialExpressiveNavigationBar(
                                     maxLines = 1,
                                     style = TextStyle(
                                         color = contentColor,
+                                        fontFamily = LocalAppFontFamily.current,
                                         fontSize = 13.5.sp,
                                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                         textAlign = TextAlign.Center,

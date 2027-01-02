@@ -11,7 +11,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
-import java.util.concurrent.ConcurrentHashMap
+import java.util.Collections
+import java.util.LinkedHashMap
 
 enum class AppFont(val prefValue: String, val displayName: String) {
     SYSTEM("system", "跟随系统"),
@@ -49,6 +50,35 @@ fun adjustedFontWeight(baseWeight: Int, offset: Int): Int =
 fun shiftFontWeight(weight: FontWeight?, offset: Int): FontWeight? {
     if (offset == 0) return weight
     return FontWeight(adjustedFontWeight((weight ?: FontWeight.Normal).weight, offset))
+}
+
+private val miSansWeightAnchors = arrayOf(
+    100 to 150,
+    200 to 200,
+    300 to 250,
+    400 to 330,
+    500 to 380,
+    600 to 450,
+    700 to 520,
+    800 to 630,
+    900 to 700,
+)
+
+/**
+ * MiSansVF.ttf exposes a non-CSS `wght` axis in 150..700 (Regular=330, Bold=630, Heavy=700).
+ * Map standard CSS weights 100..900 onto MiSans's actual axis with piecewise-linear interpolation.
+ */
+internal fun mapMiSansWeight(cssWeight: Int): Int {
+    val w = cssWeight.coerceIn(100, 900)
+    for (i in 0 until miSansWeightAnchors.lastIndex) {
+        val (c0, m0) = miSansWeightAnchors[i]
+        val (c1, m1) = miSansWeightAnchors[i + 1]
+        if (w <= c1) {
+            val t = (w - c0).toFloat() / (c1 - c0).toFloat()
+            return (m0 + (m1 - m0) * t).toInt()
+        }
+    }
+    return 700
 }
 
 internal const val MIN_FONT_FILE_BYTES = 32 * 1024L
@@ -108,8 +138,18 @@ object AppFontManager {
     )
     val states: StateFlow<Map<AppFont, AppFontResolved>> = _states.asStateFlow()
 
-    private val fontFamilyCache = ConcurrentHashMap<Pair<AppFont, Int>, FontFamily>()
-    private val typefaceCache = ConcurrentHashMap<Triple<AppFont, Int, Boolean>, Typeface>()
+    private val fontFamilyCache: MutableMap<Pair<AppFont, Int>, FontFamily> = Collections.synchronizedMap(
+        object : LinkedHashMap<Pair<AppFont, Int>, FontFamily>(8, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Pair<AppFont, Int>, FontFamily>?): Boolean =
+                size > 6
+        },
+    )
+    private val typefaceCache: MutableMap<Triple<AppFont, Int, Boolean>, Typeface> = Collections.synchronizedMap(
+        object : LinkedHashMap<Triple<AppFont, Int, Boolean>, Typeface>(28, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Triple<AppFont, Int, Boolean>, Typeface>?): Boolean =
+                size > 24
+        },
+    )
     private val allWeights = listOf(100, 200, 300, 400, 500, 600, 700, 800, 900)
 
     fun fontFamilyForWeightOffset(context: Context, font: AppFont, weightOffset: Int): FontFamily? {
@@ -124,13 +164,15 @@ object AppFontManager {
                     val path = bundledFontAssetPath(font) ?: return null
                     FontFamily(
                         allWeights.map { w ->
+                            val shifted = adjustedFontWeight(w, weightOffset)
+                            val axisWeight = if (font == AppFont.MISANS) mapMiSansWeight(shifted) else shifted
                             Font(
                                 path = path,
                                 assetManager = assets,
                                 weight = FontWeight(w),
                                 style = FontStyle.Normal,
                                 variationSettings = FontVariation.Settings(
-                                    FontVariation.weight(adjustedFontWeight(w, weightOffset)),
+                                    FontVariation.weight(axisWeight),
                                 ),
                             )
                         },
@@ -168,21 +210,23 @@ object AppFontManager {
                 AppFont.SYSTEM -> Typeface.create(Typeface.DEFAULT, clamped, italic)
                 AppFont.MISANS, AppFont.NOTO_SANS_CN -> {
                     val path = bundledFontAssetPath(font) ?: return@runCatching Typeface.create(Typeface.DEFAULT, clamped, italic)
-                    runCatching {
+                    val axisWeight = if (font == AppFont.MISANS) mapMiSansWeight(clamped) else clamped
+                    val upright = runCatching {
                         Typeface.Builder(context.assets, path)
-                            .setFontVariationSettings("'wght' $clamped")
+                            .setFontVariationSettings("'wght' $axisWeight")
                             .setWeight(clamped)
-                            .setItalic(italic)
+                            .setItalic(false)
                             .build()
                     }.getOrNull() ?: Typeface.create(
                         Typeface.createFromAsset(context.assets, path),
                         clamped,
-                        italic,
+                        false,
                     )
+                    if (italic) Typeface.create(upright, clamped, true) else upright
                 }
                 AppFont.HARMONY_SANS -> {
                     val base = Typeface.createFromAsset(context.assets, harmonyWeightAssetPath(clamped))
-                    if (italic) Typeface.create(base, Typeface.ITALIC) else base
+                    if (italic) Typeface.create(base, clamped, true) else base
                 }
             }
         }.getOrElse {

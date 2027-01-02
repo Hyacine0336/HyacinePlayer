@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import btm.m.auraplayer.AuraViewModel
+import btm.m.auraplayer.ui.LocalAppFontFamily
 import btm.m.auraplayer.R
 import btm.m.auraplayer.auramix.AuraMixVisualTransition
 import btm.m.auraplayer.data.Song
@@ -331,10 +332,11 @@ internal fun PlayerQueueCounterBadge(
                 text = "$currentOneBased / $totalCount",
                 color = textColor,
                 fontSize = 12.sp,
-                lineHeight = 14.sp,
+                lineHeight = 16.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 style = androidx.compose.ui.text.TextStyle(
+                    fontFamily = LocalAppFontFamily.current,
                     platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
                     fontFeatureSettings = "tnum",
                 ),

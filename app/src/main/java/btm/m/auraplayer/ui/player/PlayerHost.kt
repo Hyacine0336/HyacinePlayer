@@ -3797,7 +3797,10 @@ internal fun PlayerProgressSection(
                 .heightIn(min = maxOf(footerHeight, 24.dp)),
         ) {
             val timeColor = expressive?.timeInk ?: surfaceStyle.secondaryInk
-            val timeStyle = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
+            val timeStyle = androidx.compose.ui.text.TextStyle(
+                fontFamily = LocalAppFontFamily.current,
+                fontFeatureSettings = "tnum",
+            )
             PlayerProgressStartTimeText(
                 model = model,
                 duration = duration,
@@ -3871,7 +3874,7 @@ internal fun PlayerProgressSection(
                                 modifier = Modifier.weight(1f, fill = false),
                                 color = badgeFg,
                                 fontSize = 11.sp,
-                                lineHeight = 13.sp,
+                                lineHeight = 15.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 fontWeight = FontWeight.SemiBold,
@@ -3905,7 +3908,7 @@ internal fun PlayerProgressSection(
                         usbExclusivePrefix + localAudioText(model),
                         color = timeColor,
                         fontSize = 11.sp,
-                        lineHeight = 13.sp,
+                        lineHeight = 15.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         fontWeight = FontWeight.SemiBold,

@@ -50,6 +50,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -70,7 +71,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -95,6 +98,7 @@ import btm.m.auraplayer.ui.player.SongActionRequest
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.flow.distinctUntilChanged
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
@@ -105,6 +109,158 @@ import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+@Immutable
+internal data class SearchPagePalette(
+    val pageBackground: Color,
+    val cardSurface: Color,
+    val cardBorder: Color,
+    val scopeTrack: Color,
+    val scopeTrackBorder: Color,
+    val scopeIndicator: Color,
+    val scopeIndicatorBorder: Color,
+    val scopeSelectedText: Color,
+    val scopeUnselectedText: Color,
+    val inputSurface: Color,
+    val inputBorderIdle: Color,
+    val inputBorderFocused: Color,
+    val inputIconIdle: Color,
+    val inputIconFocused: Color,
+    val inputPlaceholder: Color,
+    val clearButtonBg: Color,
+    val clearButtonFg: Color,
+    val categoryTrack: Color,
+    val categoryTrackBorder: Color,
+    val categoryIndicator: Color,
+    val categoryIndicatorBorder: Color,
+    val categorySelectedText: Color,
+    val categoryUnselectedText: Color,
+    val categoryBadgeBg: Color,
+    val categoryBadgeFg: Color,
+    val titleText: Color,
+    val subtitleText: Color,
+    val accent: Color,
+    val divider: Color,
+)
+
+internal fun resolveSearchPagePalette(
+    surface: Color,
+    surfaceContainer: Color,
+    surfaceContainerHigh: Color,
+    primary: Color,
+    primaryContainer: Color,
+    onSurface: Color,
+    outline: Color,
+    dark: Boolean,
+    dynamicColorEnabled: Boolean,
+    expressiveScheme: AuraExpressiveScheme?,
+): SearchPagePalette {
+    if (expressiveScheme != null) {
+        return SearchPagePalette(
+            pageBackground = expressiveScheme.surface,
+            cardSurface = if (dark) expressiveScheme.surfaceContainer else expressiveScheme.surfaceContainerLow,
+            cardBorder = expressiveScheme.outlineVariant.copy(alpha = if (dark) 0.40f else 0.36f),
+            scopeTrack = expressiveScheme.surfaceContainerHigh,
+            scopeTrackBorder = expressiveScheme.outlineVariant.copy(alpha = 0.42f),
+            scopeIndicator = expressiveScheme.secondaryContainer,
+            scopeIndicatorBorder = Color.Transparent,
+            scopeSelectedText = expressiveScheme.onSecondaryContainer,
+            scopeUnselectedText = expressiveScheme.onSurfaceVariant,
+            inputSurface = expressiveScheme.surfaceContainerHigh,
+            inputBorderIdle = expressiveScheme.outlineVariant.copy(alpha = 0.50f),
+            inputBorderFocused = expressiveScheme.primary,
+            inputIconIdle = expressiveScheme.onSurfaceVariant,
+            inputIconFocused = expressiveScheme.primary,
+            inputPlaceholder = expressiveScheme.onSurfaceVariant.copy(alpha = 0.80f),
+            clearButtonBg = expressiveScheme.onSurfaceVariant.copy(alpha = 0.14f),
+            clearButtonFg = expressiveScheme.onSurface,
+            categoryTrack = expressiveScheme.surfaceContainerHigh,
+            categoryTrackBorder = expressiveScheme.outlineVariant.copy(alpha = 0.42f),
+            categoryIndicator = expressiveScheme.secondaryContainer,
+            categoryIndicatorBorder = Color.Transparent,
+            categorySelectedText = expressiveScheme.onSecondaryContainer,
+            categoryUnselectedText = expressiveScheme.onSurfaceVariant,
+            categoryBadgeBg = expressiveScheme.secondaryContainer,
+            categoryBadgeFg = expressiveScheme.onSecondaryContainer,
+            titleText = expressiveScheme.onSurface,
+            subtitleText = expressiveScheme.onSurfaceVariant,
+            accent = expressiveScheme.primary,
+            divider = expressiveScheme.outlineVariant.copy(alpha = 0.35f),
+        )
+    }
+    if (!dark) {
+        val track = lerp(surfaceContainerHigh, onSurface, 0.045f)
+        val trackBorder = outline.copy(alpha = 0.18f)
+        return SearchPagePalette(
+            pageBackground = surface,
+            cardSurface = surfaceContainer,
+            cardBorder = outline.copy(alpha = 0.14f),
+            scopeTrack = track,
+            scopeTrackBorder = trackBorder,
+            scopeIndicator = Color.White,
+            scopeIndicatorBorder = outline.copy(alpha = 0.14f),
+            scopeSelectedText = if (dynamicColorEnabled) primary else onSurface,
+            scopeUnselectedText = onSurface.copy(alpha = 0.68f),
+            inputSurface = surfaceContainer,
+            inputBorderIdle = outline.copy(alpha = 0.22f),
+            inputBorderFocused = primary.copy(alpha = 0.80f),
+            inputIconIdle = onSurface.copy(alpha = 0.64f),
+            inputIconFocused = primary,
+            inputPlaceholder = onSurface.copy(alpha = 0.52f),
+            clearButtonBg = onSurface.copy(alpha = 0.10f),
+            clearButtonFg = onSurface.copy(alpha = 0.80f),
+            categoryTrack = track,
+            categoryTrackBorder = trackBorder,
+            categoryIndicator = if (dynamicColorEnabled) lerp(Color.White, primaryContainer, 0.28f) else Color.White,
+            categoryIndicatorBorder = if (dynamicColorEnabled) primary.copy(alpha = 0.24f) else outline.copy(alpha = 0.14f),
+            categorySelectedText = if (dynamicColorEnabled) primary else onSurface,
+            categoryUnselectedText = onSurface.copy(alpha = 0.68f),
+            categoryBadgeBg = primary.copy(alpha = 0.12f),
+            categoryBadgeFg = primary,
+            titleText = onSurface,
+            subtitleText = onSurface.copy(alpha = 0.64f),
+            accent = primary,
+            divider = outline.copy(alpha = 0.11f),
+        )
+    }
+    val darkTrack = lerp(surfaceContainer, Color.White, 0.06f)
+    val darkIndicator = if (dynamicColorEnabled) {
+        lerp(primaryContainer, primary, 0.42f)
+    } else {
+        lerp(surfaceContainerHigh, Color.White, 0.18f)
+    }
+    return SearchPagePalette(
+        pageBackground = surface,
+        cardSurface = lerp(surfaceContainer, Color.White, 0.04f),
+        cardBorder = Color.White.copy(alpha = 0.11f),
+        scopeTrack = darkTrack,
+        scopeTrackBorder = Color.White.copy(alpha = 0.13f),
+        scopeIndicator = darkIndicator,
+        scopeIndicatorBorder = Color.White.copy(alpha = 0.18f),
+        scopeSelectedText = Color.White,
+        scopeUnselectedText = Color.White.copy(alpha = 0.74f),
+        inputSurface = lerp(surfaceContainer, Color.White, 0.08f),
+        inputBorderIdle = Color.White.copy(alpha = 0.16f),
+        inputBorderFocused = primary.copy(alpha = 0.85f),
+        inputIconIdle = Color.White.copy(alpha = 0.74f),
+        inputIconFocused = primary,
+        inputPlaceholder = Color.White.copy(alpha = 0.58f),
+        clearButtonBg = Color.White.copy(alpha = 0.14f),
+        clearButtonFg = Color.White.copy(alpha = 0.90f),
+        categoryTrack = darkTrack,
+        categoryTrackBorder = Color.White.copy(alpha = 0.13f),
+        categoryIndicator = darkIndicator,
+        categoryIndicatorBorder = Color.White.copy(alpha = 0.18f),
+        categorySelectedText = Color.White,
+        categoryUnselectedText = Color.White.copy(alpha = 0.74f),
+        categoryBadgeBg = primary.copy(alpha = 0.24f),
+        categoryBadgeFg = lerp(primary, Color.White, 0.40f),
+        titleText = onSurface,
+        subtitleText = Color.White.copy(alpha = 0.70f),
+        accent = primary,
+        divider = Color.White.copy(alpha = 0.10f),
+    )
+}
 
 @Composable
 internal fun SearchPage(
@@ -177,12 +333,22 @@ internal fun SearchPage(
     val searchTitle = tr("category_search_title", "搜索")
     val materialUi = LocalAppUiStyle.current == AppUiStyle.MATERIAL
     val expressiveScheme = if (materialUi) rememberActiveExpressiveScheme() else null
-    val dark = MiuixTheme.colorScheme.surface.luminance() < .5f
-    val pageBackground = if (materialUi && expressiveScheme != null) {
-        expressiveScheme.surface
-    } else {
-        MiuixTheme.colorScheme.background
-    }
+    val scheme = MiuixTheme.colorScheme
+    val dark = scheme.surface.luminance() < .5f
+    val dynamicColorEnabled = LocalAuraColorStyle.current.isDynamicEnabled
+    val palette = resolveSearchPagePalette(
+        surface = scheme.surface,
+        surfaceContainer = scheme.surfaceContainer,
+        surfaceContainerHigh = scheme.surfaceContainerHigh,
+        primary = scheme.primary,
+        primaryContainer = scheme.primaryContainer,
+        onSurface = scheme.onSurface,
+        outline = scheme.outline,
+        dark = dark,
+        dynamicColorEnabled = dynamicColorEnabled,
+        expressiveScheme = expressiveScheme,
+    )
+    val pageBackground = palette.pageBackground
     val searchContentBackdrop = rememberLayerBackdrop {
         drawRect(pageBackground)
         drawContent()
@@ -259,7 +425,7 @@ internal fun SearchPage(
                                 imageVector = MiuixIcons.Symbol.Back.toImageVector(),
                                 contentDescription = tr("back", "返回"),
                                 modifier = Modifier.size(22.dp),
-                                tint = expressiveScheme?.onSurface ?: MiuixTheme.colorScheme.onSurface,
+                                tint = palette.titleText,
                             )
                         }
                         Box(
@@ -269,8 +435,7 @@ internal fun SearchPage(
                             if (showScopeTabs && !settings.cloudDisabled) {
                                 SearchScopeBar(
                                     searchCloud = searchCloud,
-                                    expressiveScheme = expressiveScheme,
-                                    dark = dark,
+                                    palette = palette,
                                     enabled = interactionEnabled && expanded,
                                     onSelect = model::changeSearchScope,
                                 )
@@ -278,7 +443,7 @@ internal fun SearchPage(
                                 Text(
                                     searchTitle,
                                     style = MiuixTheme.textStyles.title3,
-                                    color = expressiveScheme?.onSurface ?: MiuixTheme.colorScheme.onSurface,
+                                    color = palette.titleText,
                                     maxLines = 1,
                                 )
                             }
@@ -290,8 +455,7 @@ internal fun SearchPage(
                     SearchInputBar(
                         query = query,
                         hint = tr("category_search_placeholder", "搜索歌曲、艺术家或专辑"),
-                        expressiveScheme = expressiveScheme,
-                        dark = dark,
+                        palette = palette,
                         autoFocus = searchConfig.autoFocusKeyboard && !restored && interactionEnabled && expanded,
                         enabled = interactionEnabled && expanded,
                         onQueryChange = { value ->
@@ -315,8 +479,8 @@ internal fun SearchPage(
                             tabs = tabLabels,
                             selectedIndex = selectedCategoryIndex,
                             tabsWidth = tabsWidth,
-                            expressiveScheme = expressiveScheme,
-                            dark = dark,
+                            palette = palette,
+                            isMaterial = expressiveScheme != null,
                             onSelect = { index ->
                                 if (expanded && interactionEnabled) {
                                     types.getOrNull(index)?.let(model::changeSearchCategory)
@@ -332,7 +496,7 @@ internal fun SearchPage(
                     // Subtle fixed-height loading hairline (never dims or shifts results)
                     SearchLoadingHairline(
                         active = searching && query.isNotBlank() && hits.isNotEmpty(),
-                        color = expressiveScheme?.primary ?: MiuixTheme.colorScheme.primary,
+                        color = palette.accent,
                         modifier = Modifier
                             .widthIn(max = maxContentWidth)
                             .fillMaxWidth()
@@ -358,9 +522,10 @@ internal fun SearchPage(
                     ) {
                         if (query.isNotBlank() && suggestions.isNotEmpty()) {
                             item("suggestions") {
-                                SearchCardContainer(expressiveScheme = expressiveScheme, dark = dark) {
+                                SearchCardContainer(palette = palette) {
                                     SearchSuggestionsList(
                                         suggestions = suggestions,
+                                        palette = palette,
                                         enabled = interactionEnabled && expanded,
                                         onSelect = { term ->
                                             model.search(term, immediate = true)
@@ -373,9 +538,10 @@ internal fun SearchPage(
                         when {
                             query.isBlank() && searchHistory.isNotEmpty() -> {
                                 item("history") {
-                                    SearchCardContainer(expressiveScheme = expressiveScheme, dark = dark) {
+                                    SearchCardContainer(palette = palette) {
                                         SearchHistoryList(
                                             history = searchHistory,
+                                            palette = palette,
                                             enabled = interactionEnabled && expanded,
                                             onSelect = { term ->
                                                 model.search(term, immediate = true)
@@ -389,41 +555,17 @@ internal fun SearchPage(
                             }
                             query.isBlank() -> {
                                 item("empty_hint") {
-                                    SearchCardContainer(expressiveScheme = expressiveScheme, dark = dark) {
-                                        Text(
-                                            emptyHint,
-                                            modifier = Modifier.padding(20.dp),
-                                            style = MiuixTheme.textStyles.body2,
-                                            color = expressiveScheme?.onSurfaceVariant
-                                                ?: MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                        )
-                                    }
+                                    SearchStatusCard(palette = palette, text = emptyHint)
                                 }
                             }
                             hits.isEmpty() && searching -> {
                                 item("searching") {
-                                    SearchCardContainer(expressiveScheme = expressiveScheme, dark = dark) {
-                                        Text(
-                                            tr("searching", "正在搜索…"),
-                                            modifier = Modifier.padding(20.dp),
-                                            style = MiuixTheme.textStyles.body2,
-                                            color = expressiveScheme?.onSurfaceVariant
-                                                ?: MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                        )
-                                    }
+                                    SearchStatusCard(palette = palette, text = tr("searching", "正在搜索…"))
                                 }
                             }
                             hits.isEmpty() -> {
                                 item("no_results") {
-                                    SearchCardContainer(expressiveScheme = expressiveScheme, dark = dark) {
-                                        Text(
-                                            tr("category_search_no_results", "没有找到匹配的音乐"),
-                                            modifier = Modifier.padding(20.dp),
-                                            style = MiuixTheme.textStyles.body2,
-                                            color = expressiveScheme?.onSurfaceVariant
-                                                ?: MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                        )
-                                    }
+                                    SearchStatusCard(palette = palette, text = tr("category_search_no_results", "没有找到匹配的音乐"))
                                 }
                             }
                             else -> {
@@ -446,8 +588,7 @@ internal fun SearchPage(
                                                 hit = hit,
                                                 showCategoryTag = searchCategory == SearchCategory.ALL,
                                                 showVipBadge = hit.song?.shouldShowVipBadge(settings) == true,
-                                                expressiveScheme = expressiveScheme,
-                                                dark = dark,
+                                                palette = palette,
                                                 enabled = interactionEnabled && expanded,
                                                 onMore = songForMenu?.let { song ->
                                                     { onOpenSongActions(SongActionRequest(song, searchContentBackdrop)) }
@@ -473,16 +614,13 @@ internal fun SearchPage(
                                             Modifier.fillMaxWidth().padding(vertical = 6.dp),
                                             contentAlignment = Alignment.Center,
                                         ) {
-                                            val moreBg = expressiveScheme?.surfaceContainerHigh
-                                                ?: MiuixTheme.colorScheme.surfaceContainer
-                                            val moreFg = expressiveScheme?.primary
-                                                ?: MiuixTheme.colorScheme.primary
                                             val interaction = remember { MutableInteractionSource() }
                                             Box(
                                                 Modifier
                                                     .pressScaleInDraw(interaction, pressedScale = 0.96f)
                                                     .clip(CircleShape)
-                                                    .background(moreBg, CircleShape)
+                                                    .background(palette.cardSurface, CircleShape)
+                                                    .border(0.8.dp, palette.cardBorder, CircleShape)
                                                     .clickable(
                                                         interactionSource = interaction,
                                                         indication = null,
@@ -494,7 +632,7 @@ internal fun SearchPage(
                                                 Text(
                                                     tr("load_more", "加载更多"),
                                                     style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
-                                                    color = moreFg,
+                                                    color = palette.accent,
                                                 )
                                             }
                                         }
@@ -512,23 +650,10 @@ internal fun SearchPage(
 @Composable
 private fun SearchScopeBar(
     searchCloud: Boolean,
-    expressiveScheme: AuraExpressiveScheme?,
-    dark: Boolean,
+    palette: SearchPagePalette,
     enabled: Boolean,
     onSelect: (Boolean) -> Unit,
 ) {
-    val containerColor = when {
-        expressiveScheme != null -> expressiveScheme.surfaceContainerHigh
-        dark -> Color(0xFF1E1E22)
-        else -> MiuixTheme.colorScheme.surfaceContainerHigh
-    }
-    val indicatorColor = when {
-        expressiveScheme != null -> expressiveScheme.secondaryContainer
-        dark -> Color(0xFF3A3A40)
-        else -> MiuixTheme.colorScheme.surface
-    }
-    val selectedFg = expressiveScheme?.onSecondaryContainer ?: MiuixTheme.colorScheme.onSurface
-    val unselectedFg = expressiveScheme?.onSurfaceVariant ?: MiuixTheme.colorScheme.onSurfaceVariantSummary
     val slideFraction = animateFloatAsState(
         targetValue = if (searchCloud) 1f else 0f,
         animationSpec = spring(dampingRatio = 0.86f, stiffness = 540f),
@@ -538,7 +663,8 @@ private fun SearchScopeBar(
     Box(
         modifier = Modifier
             .clip(CircleShape)
-            .background(containerColor, CircleShape)
+            .background(palette.scopeTrack, CircleShape)
+            .border(0.8.dp, palette.scopeTrackBorder, CircleShape)
             .padding(3.dp),
     ) {
         Row(
@@ -548,12 +674,22 @@ private fun SearchScopeBar(
                 .drawBehind {
                     val slotW = size.width / 2f
                     val left = slideFraction.value * slotW
+                    val radius = CornerRadius(size.height / 2f, size.height / 2f)
                     drawRoundRect(
-                        color = indicatorColor,
+                        color = palette.scopeIndicator,
                         topLeft = Offset(left, 0f),
                         size = Size(slotW, size.height),
-                        cornerRadius = CornerRadius(size.height / 2f, size.height / 2f),
+                        cornerRadius = radius,
                     )
+                    if (palette.scopeIndicatorBorder.alpha > 0f) {
+                        drawRoundRect(
+                            color = palette.scopeIndicatorBorder,
+                            topLeft = Offset(left, 0f),
+                            size = Size(slotW, size.height),
+                            cornerRadius = radius,
+                            style = Stroke(width = 0.75.dp.toPx()),
+                        )
+                    }
                 },
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -561,7 +697,7 @@ private fun SearchScopeBar(
                 val active = searchCloud == isCloud
                 val interaction = remember { MutableInteractionSource() }
                 val textColor by animateColorAsState(
-                    targetValue = if (active) selectedFg else unselectedFg,
+                    targetValue = if (active) palette.scopeSelectedText else palette.scopeUnselectedText,
                     animationSpec = tween(160, easing = AuraMotion.EmphasizedDecelerate),
                     label = "searchScopeFg",
                 )
@@ -598,8 +734,7 @@ private fun SearchScopeBar(
 private fun SearchInputBar(
     query: String,
     hint: String,
-    expressiveScheme: AuraExpressiveScheme?,
-    dark: Boolean,
+    palette: SearchPagePalette,
     autoFocus: Boolean,
     enabled: Boolean,
     onQueryChange: (String) -> Unit,
@@ -618,28 +753,18 @@ private fun SearchInputBar(
         }
     }
 
-    val containerColor = when {
-        expressiveScheme != null -> expressiveScheme.surfaceContainerHigh
-        dark -> Color(0xFF1E1E22)
-        else -> MiuixTheme.colorScheme.surfaceContainerHigh
-    }
-    val primaryColor = expressiveScheme?.primary ?: MiuixTheme.colorScheme.primary
-    val idleBorder = expressiveScheme?.outlineVariant?.copy(alpha = 0.30f)
-        ?: MiuixTheme.colorScheme.outline.copy(alpha = if (dark) 0.16f else 0.14f)
     val borderColor by animateColorAsState(
-        targetValue = if (focused) primaryColor.copy(alpha = 0.45f) else idleBorder,
+        targetValue = if (focused) palette.inputBorderFocused else palette.inputBorderIdle,
         animationSpec = tween(160, easing = AuraMotion.EmphasizedDecelerate),
         label = "searchInputBorder",
     )
-    val textColor = expressiveScheme?.onSurface ?: MiuixTheme.colorScheme.onSurface
-    val mutedColor = expressiveScheme?.onSurfaceVariant ?: MiuixTheme.colorScheme.onSurfaceVariantSummary
 
     Row(
         modifier = modifier
             .height(52.dp)
             .clip(CircleShape)
-            .background(containerColor, CircleShape)
-            .border(0.8.dp, borderColor, CircleShape)
+            .background(palette.inputSurface, CircleShape)
+            .border(if (focused) 1.4.dp else 1.dp, borderColor, CircleShape)
             .clickable(enabled = enabled, interactionSource = null, indication = null) {
                 focusRequester.requestFocus()
                 keyboard?.show()
@@ -651,7 +776,7 @@ private fun SearchInputBar(
             MiuixIcons.Symbol.Search.toImageVector(),
             contentDescription = null,
             modifier = Modifier.size(20.dp),
-            tint = if (focused) primaryColor else mutedColor,
+            tint = if (focused) palette.inputIconFocused else palette.inputIconIdle,
         )
         Spacer(Modifier.width(10.dp))
         BasicTextField(
@@ -665,8 +790,8 @@ private fun SearchInputBar(
                 .semantics { contentDescription = hint },
             singleLine = true,
             enabled = enabled,
-            textStyle = MiuixTheme.textStyles.body1.copy(color = textColor),
-            cursorBrush = SolidColor(primaryColor),
+            textStyle = MiuixTheme.textStyles.body1.copy(color = palette.titleText),
+            cursorBrush = SolidColor(palette.accent),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = {
                 focusManager.clearFocus()
@@ -681,7 +806,7 @@ private fun SearchInputBar(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             style = MiuixTheme.textStyles.body1,
-                            color = mutedColor,
+                            color = palette.inputPlaceholder,
                         )
                     }
                     input()
@@ -693,12 +818,20 @@ private fun SearchInputBar(
                 onClick = { if (enabled) onQueryChange("") },
                 modifier = Modifier.size(40.dp),
             ) {
-                Icon(
-                    MiuixIcons.Symbol.Close1.toImageVector(),
-                    contentDescription = tr("category_search_clear", "清除"),
-                    modifier = Modifier.size(18.dp),
-                    tint = mutedColor,
-                )
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(palette.clearButtonBg, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        MiuixIcons.Symbol.Close1.toImageVector(),
+                        contentDescription = tr("category_search_clear", "清除"),
+                        modifier = Modifier.size(14.dp),
+                        tint = palette.clearButtonFg,
+                    )
+                }
             }
         } else {
             Spacer(Modifier.width(10.dp))
@@ -711,40 +844,16 @@ private fun SearchCategoryBar(
     tabs: List<String>,
     selectedIndex: Int,
     tabsWidth: Dp,
-    expressiveScheme: AuraExpressiveScheme?,
-    dark: Boolean,
+    palette: SearchPagePalette,
+    isMaterial: Boolean,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
-    val scheme = MiuixTheme.colorScheme
-    val dynamicColorEnabled = LocalAuraColorStyle.current.isDynamicEnabled
-    val resolved = resolveSoftGlassHeaderTabsColors(
-        surface = scheme.surface,
-        surfaceContainer = scheme.surfaceContainer,
-        primary = scheme.primary,
-        primaryContainer = scheme.primaryContainer,
-        onSurface = scheme.onSurface,
-        dynamicColorEnabled = dynamicColorEnabled,
-    )
-    val containerColor = when {
-        expressiveScheme != null -> expressiveScheme.surfaceContainerHighest
-        dark -> Color(0xFF1D1D21)
-        else -> resolved.surfaceTint
-    }
-    val indicatorColor = expressiveScheme?.secondaryContainer ?: resolved.selectedContainer
-    val selectedFg = expressiveScheme?.onSecondaryContainer ?: resolved.selectedContent
-    val unselectedFg = expressiveScheme?.onSurfaceVariant ?: resolved.unselectedContent
-    val borderColor = when {
-        expressiveScheme != null -> expressiveScheme.outlineVariant.copy(alpha = 0.25f)
-        dark -> Color.White.copy(alpha = 0.08f)
-        else -> scheme.outline.copy(alpha = 0.14f)
-    }
-
     val safeSelected = selectedIndex.coerceIn(0, (tabs.size - 1).coerceAtLeast(0))
     val useScroll = tabsWidth < (tabs.size * 58).dp
-    val colorSpec: AnimationSpec<Color> = remember(expressiveScheme != null) {
-        if (expressiveScheme != null) m3ExpressiveEffectsSpring()
+    val colorSpec: AnimationSpec<Color> = remember(isMaterial) {
+        if (isMaterial) m3ExpressiveEffectsSpring()
         else tween(160, easing = AuraMotion.EmphasizedDecelerate)
     }
 
@@ -761,18 +870,28 @@ private fun SearchCategoryBar(
                     .width(tabsWidth)
                     .height(42.dp)
                     .clip(CircleShape)
-                    .background(containerColor, CircleShape)
-                    .border(0.75.dp, borderColor, CircleShape)
+                    .background(palette.categoryTrack, CircleShape)
+                    .border(0.8.dp, palette.categoryTrackBorder, CircleShape)
                     .padding(4.dp)
                     .drawBehind {
                         val slotW = size.width / count
                         val left = indicatorFraction.value.coerceIn(0f, (count - 1).toFloat()) * slotW
+                        val radius = CornerRadius(size.height / 2f, size.height / 2f)
                         drawRoundRect(
-                            color = indicatorColor,
+                            color = palette.categoryIndicator,
                             topLeft = Offset(left, 0f),
                             size = Size(slotW, size.height),
-                            cornerRadius = CornerRadius(size.height / 2f, size.height / 2f),
+                            cornerRadius = radius,
                         )
+                        if (palette.categoryIndicatorBorder.alpha > 0f) {
+                            drawRoundRect(
+                                color = palette.categoryIndicatorBorder,
+                                topLeft = Offset(left, 0f),
+                                size = Size(slotW, size.height),
+                                cornerRadius = radius,
+                                style = Stroke(width = 0.75.dp.toPx()),
+                            )
+                        }
                     },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -780,7 +899,7 @@ private fun SearchCategoryBar(
                     val active = index == safeSelected
                     val interaction = remember { MutableInteractionSource() }
                     val textColor by animateColorAsState(
-                        targetValue = if (active) selectedFg else unselectedFg,
+                        targetValue = if (active) palette.categorySelectedText else palette.categoryUnselectedText,
                         animationSpec = colorSpec,
                         label = "searchCatFg",
                     )
@@ -828,8 +947,8 @@ private fun SearchCategoryBar(
                     .width(tabsWidth)
                     .height(42.dp)
                     .clip(CircleShape)
-                    .background(containerColor, CircleShape)
-                    .border(0.75.dp, borderColor, CircleShape)
+                    .background(palette.categoryTrack, CircleShape)
+                    .border(0.8.dp, palette.categoryTrackBorder, CircleShape)
                     .horizontalScroll(scrollState)
                     .padding(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -838,12 +957,12 @@ private fun SearchCategoryBar(
                     val active = index == safeSelected
                     val interaction = remember { MutableInteractionSource() }
                     val bgState = animateColorAsState(
-                        targetValue = if (active) indicatorColor else Color.Transparent,
+                        targetValue = if (active) palette.categoryIndicator else Color.Transparent,
                         animationSpec = colorSpec,
                         label = "searchCatScrollBg",
                     )
                     val textColor by animateColorAsState(
-                        targetValue = if (active) selectedFg else unselectedFg,
+                        targetValue = if (active) palette.categorySelectedText else palette.categoryUnselectedText,
                         animationSpec = colorSpec,
                         label = "searchCatScrollFg",
                     )
@@ -855,7 +974,17 @@ private fun SearchCategoryBar(
                             .clip(CircleShape)
                             .drawBehind {
                                 val c = bgState.value
-                                if (c.alpha > 0f) drawRect(c)
+                                if (c.alpha > 0f) {
+                                    val radius = CornerRadius(size.height / 2f, size.height / 2f)
+                                    drawRoundRect(color = c, cornerRadius = radius)
+                                    if (active && palette.categoryIndicatorBorder.alpha > 0f) {
+                                        drawRoundRect(
+                                            color = palette.categoryIndicatorBorder,
+                                            cornerRadius = radius,
+                                            style = Stroke(width = 0.75.dp.toPx()),
+                                        )
+                                    }
+                                }
                             }
                             .semantics { this.selected = active }
                             .clickable(
@@ -922,62 +1051,102 @@ private fun SearchLoadingHairline(
 
 @Composable
 private fun SearchCardContainer(
-    expressiveScheme: AuraExpressiveScheme?,
-    dark: Boolean,
+    palette: SearchPagePalette,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
     val shape = RoundedCornerShape(18.dp)
-    val bg = expressiveScheme?.surfaceContainerLow ?: MiuixTheme.colorScheme.surfaceContainer
-    val border = expressiveScheme?.outlineVariant?.copy(alpha = 0.28f)
-        ?: MiuixTheme.colorScheme.outline.copy(alpha = if (dark) 0.12f else 0.10f)
     Box(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(bg, shape)
-            .border(0.75.dp, border, shape),
+            .background(palette.cardSurface, shape)
+            .border(0.8.dp, palette.cardBorder, shape),
     ) {
         content()
     }
 }
 
 @Composable
+private fun SearchStatusCard(
+    palette: SearchPagePalette,
+    text: String,
+) {
+    SearchCardContainer(palette = palette) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(palette.accent.copy(alpha = 0.12f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    MiuixIcons.Symbol.Search.toImageVector(),
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                    tint = palette.accent,
+                )
+            }
+            Text(
+                text,
+                style = MiuixTheme.textStyles.body2,
+                color = palette.subtitleText,
+            )
+        }
+    }
+}
+
+@Composable
 private fun SearchSuggestionsList(
     suggestions: List<String>,
+    palette: SearchPagePalette,
     enabled: Boolean,
     onSelect: (String) -> Unit,
 ) {
-    val colors = MiuixTheme.colorScheme
+    val visible = suggestions.take(8)
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         Text(
             tr("search_suggestion_title", "搜索建议"),
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
-            style = MiuixTheme.textStyles.footnote1,
-            color = colors.onSurfaceVariantSummary,
+            style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
+            color = palette.subtitleText,
         )
-        suggestions.take(8).forEach { term ->
+        visible.forEachIndexed { index, term ->
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(enabled = enabled) { onSelect(term) }
-                    .padding(horizontal = 16.dp, vertical = 9.dp),
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
                     MiuixIcons.Symbol.Search.toImageVector(),
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
-                    tint = colors.onSurfaceVariantSummary.copy(alpha = if (enabled) .8f else .38f),
+                    tint = palette.inputIconIdle.copy(alpha = if (enabled) 1f else .38f),
                 )
                 Spacer(Modifier.width(12.dp))
                 Text(
                     term,
                     modifier = Modifier.weight(1f),
                     style = MiuixTheme.textStyles.body2,
-                    color = colors.onSurface.copy(alpha = if (enabled) 1f else .38f),
+                    color = palette.titleText.copy(alpha = if (enabled) 1f else .38f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (index < visible.lastIndex) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    thickness = 0.5.dp,
+                    color = palette.divider,
                 )
             }
         }
@@ -987,12 +1156,12 @@ private fun SearchSuggestionsList(
 @Composable
 private fun SearchHistoryList(
     history: List<String>,
+    palette: SearchPagePalette,
     enabled: Boolean,
     onSelect: (String) -> Unit,
     onRemove: (String) -> Unit,
     onClear: () -> Unit,
 ) {
-    val colors = MiuixTheme.colorScheme
     Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, bottom = 4.dp),
@@ -1001,8 +1170,8 @@ private fun SearchHistoryList(
             Text(
                 tr("search_history_title", "搜索历史"),
                 modifier = Modifier.weight(1f),
-                style = MiuixTheme.textStyles.footnote1,
-                color = colors.onSurfaceVariantSummary,
+                style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
+                color = palette.subtitleText,
             )
             Text(
                 tr("clear", "清空"),
@@ -1010,11 +1179,11 @@ private fun SearchHistoryList(
                     .clip(RoundedCornerShape(10.dp))
                     .clickable(enabled = enabled, onClick = onClear)
                     .padding(horizontal = 8.dp, vertical = 4.dp),
-                style = MiuixTheme.textStyles.footnote1,
-                color = colors.primary.copy(alpha = if (enabled) 1f else .38f),
+                style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
+                color = palette.accent.copy(alpha = if (enabled) 1f else .38f),
             )
         }
-        history.forEach { term ->
+        history.forEachIndexed { index, term ->
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1026,14 +1195,14 @@ private fun SearchHistoryList(
                     MiuixIcons.Symbol.Search.toImageVector(),
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
-                    tint = colors.onSurfaceVariantSummary.copy(alpha = if (enabled) .8f else .38f),
+                    tint = palette.inputIconIdle.copy(alpha = if (enabled) 1f else .38f),
                 )
                 Spacer(Modifier.width(12.dp))
                 Text(
                     term,
                     modifier = Modifier.weight(1f),
                     style = MiuixTheme.textStyles.body2,
-                    color = colors.onSurface.copy(alpha = if (enabled) 1f else .38f),
+                    color = palette.titleText.copy(alpha = if (enabled) 1f else .38f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1045,10 +1214,17 @@ private fun SearchHistoryList(
                     Icon(
                         MiuixIcons.Symbol.Close1.toImageVector(),
                         contentDescription = tr("remove", "移除"),
-                        modifier = Modifier.size(16.dp),
-                        tint = colors.onSurfaceVariantSummary.copy(alpha = if (enabled) .75f else .38f),
+                        modifier = Modifier.size(15.dp),
+                        tint = palette.subtitleText.copy(alpha = if (enabled) .85f else .38f),
                     )
                 }
+            }
+            if (index < history.lastIndex) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    thickness = 0.5.dp,
+                    color = palette.divider,
+                )
             }
         }
     }
@@ -1059,20 +1235,13 @@ private fun SearchResultCard(
     hit: MusicSearchHit,
     showCategoryTag: Boolean,
     showVipBadge: Boolean,
-    expressiveScheme: AuraExpressiveScheme?,
-    dark: Boolean,
+    palette: SearchPagePalette,
     enabled: Boolean,
     onMore: (() -> Unit)?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(18.dp)
-    val bg = expressiveScheme?.surfaceContainerLow ?: MiuixTheme.colorScheme.surfaceContainer
-    val border = expressiveScheme?.outlineVariant?.copy(alpha = 0.25f)
-        ?: MiuixTheme.colorScheme.outline.copy(alpha = if (dark) 0.12f else 0.10f)
-    val onSurface = expressiveScheme?.onSurface ?: MiuixTheme.colorScheme.onSurface
-    val muted = expressiveScheme?.onSurfaceVariant ?: MiuixTheme.colorScheme.onSurfaceVariantSummary
-    val primary = expressiveScheme?.primary ?: MiuixTheme.colorScheme.primary
     val interaction = remember { MutableInteractionSource() }
 
     Row(
@@ -1080,8 +1249,8 @@ private fun SearchResultCard(
             .fillMaxWidth()
             .pressScaleInDraw(interaction, pressedScale = 0.985f)
             .clip(shape)
-            .background(bg, shape)
-            .border(0.75.dp, border, shape)
+            .background(palette.cardSurface, shape)
+            .border(0.8.dp, palette.cardBorder, shape)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -1106,32 +1275,43 @@ private fun SearchResultCard(
             Text(
                 hit.title,
                 style = MiuixTheme.textStyles.body1.copy(fontWeight = FontWeight.Medium),
-                color = onSurface.copy(alpha = if (enabled) 1f else .38f),
+                color = palette.titleText.copy(alpha = if (enabled) 1f else .38f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             if (hit.subtitle.isNotBlank() || showVipBadge || showCategoryTag) {
                 Row(
-                    modifier = Modifier.padding(top = 3.dp),
+                    modifier = Modifier.padding(top = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     if (showVipBadge) {
-                        SongVipBadge(primary.copy(alpha = if (enabled) 1f else .38f))
+                        SongVipBadge(palette.accent.copy(alpha = if (enabled) 1f else .38f))
                     }
                     if (showCategoryTag) {
-                        Text(
-                            searchCategoryLabel(hit.kind),
-                            style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
-                            color = primary.copy(alpha = if (enabled) .85f else .38f),
-                            maxLines = 1,
-                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(palette.categoryBadgeBg.copy(alpha = if (enabled) palette.categoryBadgeBg.alpha else 0.12f))
+                                .padding(horizontal = 6.dp, vertical = 1.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                searchCategoryLabel(hit.kind),
+                                style = MiuixTheme.textStyles.footnote1.copy(
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                ),
+                                color = palette.categoryBadgeFg.copy(alpha = if (enabled) 1f else .38f),
+                                maxLines = 1,
+                            )
+                        }
                     }
                     if (hit.subtitle.isNotBlank()) {
                         Text(
                             hit.subtitle,
                             style = MiuixTheme.textStyles.body2,
-                            color = muted.copy(alpha = if (enabled) 1f else .38f),
+                            color = palette.subtitleText.copy(alpha = if (enabled) 1f else .38f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
@@ -1150,7 +1330,7 @@ private fun SearchResultCard(
                     imageVector = AuraMoreHorizontalIcon,
                     contentDescription = tr("more", "更多"),
                     modifier = Modifier.size(20.dp),
-                    colorFilter = ColorFilter.tint(muted.copy(alpha = if (enabled) 1f else .38f)),
+                    colorFilter = ColorFilter.tint(palette.subtitleText.copy(alpha = if (enabled) 1f else .38f)),
                 )
             }
         } else {
@@ -1158,7 +1338,7 @@ private fun SearchResultCard(
                 imageVector = MiuixIcons.Symbol.ChevronForward.toImageVector(),
                 contentDescription = null,
                 modifier = Modifier.padding(start = 8.dp).size(18.dp),
-                colorFilter = ColorFilter.tint(muted.copy(alpha = if (enabled) .75f else .38f)),
+                colorFilter = ColorFilter.tint(palette.subtitleText.copy(alpha = if (enabled) .75f else .38f)),
             )
         }
     }

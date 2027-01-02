@@ -76,6 +76,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastRoundToInt
 import btm.m.auraplayer.ui.auraTabImageVector
 import btm.m.auraplayer.ui.drawAppGlassBackdrop
+import btm.m.auraplayer.ui.LocalAppFontFamily
 import btm.m.auraplayer.ui.navigation.LabelMode
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.effects.blur
@@ -444,6 +445,7 @@ private fun androidx.compose.foundation.layout.RowScope.AliveNavItem(
                     text = label,
                     style = TextStyle(
                         color = labelTint,
+                        fontFamily = LocalAppFontFamily.current,
                         fontSize = labelSize,
                         fontWeight = FontWeight.Medium,
                         textAlign = TextAlign.Center,

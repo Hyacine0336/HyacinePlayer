@@ -655,17 +655,26 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
     private fun themedTypeface(
         weight: Int,
         italic: Boolean,
+        appFontOverride: btm.m.auraplayer.data.AppFont = appFont,
         typefaceOverride: Typeface? = appTypeface,
         weightOffsetOverride: Int = appFontWeightOffset,
     ): Typeface {
         val resolvedWeight = (weight + weightOffsetOverride).coerceIn(100, 900)
         if (themeSpec.fontFamilyName == "default") {
+            if (appFontOverride != btm.m.auraplayer.data.AppFont.SYSTEM) {
+                return btm.m.auraplayer.data.AppFontManager.typefaceForWeight(
+                    context = context,
+                    font = appFontOverride,
+                    targetWeight = resolvedWeight,
+                    italic = italic,
+                )
+            }
             if (typefaceOverride != null) {
                 return Typeface.create(typefaceOverride, resolvedWeight, italic)
             }
             return btm.m.auraplayer.data.AppFontManager.typefaceForWeight(
                 context = context,
-                font = appFont,
+                font = appFontOverride,
                 targetWeight = resolvedWeight,
                 italic = italic,
             )
@@ -679,18 +688,26 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
         weight: Int,
         italic: Boolean = false,
         spacing: Float = 0f,
+        appFontOverride: btm.m.auraplayer.data.AppFont = appFont,
         typefaceOverride: Typeface? = appTypeface,
         weightOffsetOverride: Int = appFontWeightOffset,
     ) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = size * sd
         color = inkArgb
-        typeface = themedTypeface(weight, italic, typefaceOverride, weightOffsetOverride)
+        typeface = themedTypeface(weight, italic, appFontOverride, typefaceOverride, weightOffsetOverride)
         if (spacing != 0f) letterSpacing = spacing
     }
-    private fun layout(text: String, p: TextPaint, width: Int, opposite: Boolean) =
-        StaticLayout.Builder.obtain(text, 0, text.length, p, width)
-            .setIncludePad(false).setAlignment(if (opposite) Layout.Alignment.ALIGN_OPPOSITE else Layout.Alignment.ALIGN_NORMAL)
-            .setBreakStrategy(LineBreaker.BREAK_STRATEGY_BALANCED).build()
+    private fun layout(text: String, p: TextPaint, width: Int, opposite: Boolean): StaticLayout {
+        val fm = p.fontMetrics
+        val naturalHeight = (fm.descent - fm.ascent).coerceAtLeast(1f)
+        val extra = (p.textSize * 1.32f - naturalHeight).coerceAtLeast(0f)
+        return StaticLayout.Builder.obtain(text, 0, text.length, p, width)
+            .setIncludePad(false)
+            .setLineSpacing(extra, 1f)
+            .setAlignment(if (opposite) Layout.Alignment.ALIGN_OPPOSITE else Layout.Alignment.ALIGN_NORMAL)
+            .setBreakStrategy(LineBreaker.BREAK_STRATEGY_BALANCED)
+            .build()
+    }
 
     private fun layoutOverlapsRect(
         textLayout: StaticLayout,
@@ -776,11 +793,11 @@ class PlayerLyricView(context: Context, uiScale: Float = 1f) : View(context) {
             val (built, prepared) = withContext(Dispatchers.Default) {
                 val built = lines.map { line ->
                     ensureActive()
-                    val p = paint(30f * scale, activeSpec.mainWeight, activeSpec.italicMain, activeSpec.letterSpacing, activeAppTypeface, activeWeightOffset)
-                    val tp = paint(17f * (if (bgScale > 0f) bgScale else .05f), activeSpec.subWeight, activeSpec.italicSub, activeSpec.letterSpacing * 0.5f, activeAppTypeface, activeWeightOffset)
+                    val p = paint(30f * scale, activeSpec.mainWeight, activeSpec.italicMain, activeSpec.letterSpacing, activeAppFont, activeAppTypeface, activeWeightOffset)
+                    val tp = paint(17f * (if (bgScale > 0f) bgScale else .05f), activeSpec.subWeight, activeSpec.italicSub, activeSpec.letterSpacing * 0.5f, activeAppFont, activeAppTypeface, activeWeightOffset)
                     val main = layout(line.text, p, textWidth, line.opposite)
                     val under = if (bgScale > 0f) line.under(mode)?.let { layout(it, tp, textWidth, line.opposite) } else null
-                    val bp = paint(17f * scale, activeSpec.subWeight, activeSpec.italicSub, activeSpec.letterSpacing * 0.5f, activeAppTypeface, activeWeightOffset)
+                    val bp = paint(17f * scale, activeSpec.subWeight, activeSpec.italicSub, activeSpec.letterSpacing * 0.5f, activeAppFont, activeAppTypeface, activeWeightOffset)
                     val bg = line.bg?.let { layout(it.text, bp, textWidth, line.opposite) }
                     val bgXs = line.bg?.let { b -> FloatArray(b.text.length + 1) { bg!!.getPrimaryHorizontal(it) } } ?: FloatArray(0)
                     val bgGlow = line.bg?.takeIf { it.hasWords() }?.let { LyricGlowMask.build(it, bg, bgXs, TextPaint(bp), 5f * d, LyricWordRenderer.GLOW_MIN_MS) }

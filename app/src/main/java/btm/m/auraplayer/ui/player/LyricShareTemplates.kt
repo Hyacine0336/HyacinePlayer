@@ -42,6 +42,7 @@ import btm.m.auraplayer.playback.PlayerWeather
 import btm.m.auraplayer.playback.TokyoSceneLandmark
 import btm.m.auraplayer.playback.TokyoSceneTime
 import btm.m.auraplayer.ui.lyricThemeLabels
+import btm.m.auraplayer.ui.LocalAppFontFamily
 import btm.m.auraplayer.ui.tr
 import com.materialkolor.palettes.CorePalettes
 import top.yukonga.miuix.kmp.basic.Text
@@ -185,13 +186,14 @@ internal fun rememberPosterFontFamily(
     customFontFamily: FontFamily?,
     savedFontFamily: FontFamily? = null,
 ): FontFamily {
+    val appFontFamily = LocalAppFontFamily.current ?: FontFamily.Default
     val roundedFamily = remember { FontFamily(Typeface.create("sans-serif-rounded", Typeface.NORMAL)) }
     return when (font) {
-        LyricShareFont.SYSTEM_DEFAULT -> FontFamily.Default
+        LyricShareFont.SYSTEM_DEFAULT -> appFontFamily
         LyricShareFont.SERIF -> FontFamily.Serif
         LyricShareFont.ROUNDED -> roundedFamily
-        LyricShareFont.PRESET_FOLDER -> savedFontFamily ?: FontFamily.Default
-        LyricShareFont.CUSTOM -> customFontFamily ?: FontFamily.Default
+        LyricShareFont.PRESET_FOLDER -> savedFontFamily ?: appFontFamily
+        LyricShareFont.CUSTOM -> customFontFamily ?: appFontFamily
     }
 }
 

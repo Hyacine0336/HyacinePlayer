@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -16,19 +15,16 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import btm.m.auraplayer.AuraViewModel
 import btm.m.auraplayer.data.LocalSearchField
-import btm.m.auraplayer.data.SEARCH_BACKGROUND_DARKEN_PERCENT_RANGE
-import btm.m.auraplayer.data.SEARCH_BACKGROUND_PERCENT_RANGE
-import btm.m.auraplayer.data.SEARCH_DEBOUNCE_MS_RANGE
 import btm.m.auraplayer.data.SEARCH_HISTORY_LIMITS
+import btm.m.auraplayer.data.SearchCategory
 import btm.m.auraplayer.data.SearchContentScope
 import btm.m.auraplayer.data.SearchSettingsConfig
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Text
-import kotlin.math.roundToInt
 
 internal fun searchContentScopeLabel(scope: SearchContentScope): String = when (scope) {
     SearchContentScope.LOCAL -> tr("local", "本地")
-    SearchContentScope.CLOUD -> tr("cloud", "云端")
+    SearchContentScope.CLOUD -> tr("cloud", "在线")
 }
 
 internal fun formatSearchSourcesSummary(
@@ -131,21 +127,6 @@ internal fun SearchSettingsPage(model: AuraViewModel, padding: PaddingValues) {
                     }
                 }
 
-                BlurAnimatedVisibility(
-                    visible = !cloudDisabled && activeScopes.size > 1,
-                    label = "search-default-scope",
-                ) {
-                    val scopeOptions = SearchContentScope.entries
-                    GlassDropdownPreference(
-                        title = tr("default_search_source", "默认搜索源"),
-                        items = scopeOptions.map { searchContentScopeLabel(it) },
-                        selectedIndex = scopeOptions.indexOf(effectiveDefaultScope).coerceAtLeast(0),
-                        backdrop = backdrop,
-                    ) { index ->
-                        updateSearch { it.copy(defaultScope = scopeOptions[index]) }
-                    }
-                }
-
                 SwitchPreference(
                     title = tr("search_lyrics", "搜索歌词"),
                     summary = tr("search_lyrics_summary", "在综合搜索中匹配歌词，并显示歌词分类"),
@@ -156,17 +137,29 @@ internal fun SearchSettingsPage(model: AuraViewModel, padding: PaddingValues) {
                     title = tr("search_show_category_tabs", "显示分类筛选栏"),
                     summary = tr("search_show_category_tabs_summary", "关闭后隐藏搜索界面中的综合、单曲、专辑等分类标签，结果列表自动上移"),
                     checked = search.showCategoryTabs,
-                    onCheckedChange = { checked -> updateSearch { it.copy(showCategoryTabs = checked) } },
+                    onCheckedChange = { checked ->
+                        updateSearch {
+                            it.copy(
+                                showCategoryTabs = checked,
+                                defaultCategory = if (checked) it.defaultCategory else SearchCategory.ALL,
+                            )
+                        }
+                    },
                 )
 
-                val categoryIndex = defaultCategories.indexOf(search.defaultCategory).takeIf { it >= 0 } ?: 0
-                GlassDropdownPreference(
-                    title = tr("search_default_category", "默认搜索分类"),
-                    items = defaultCategories.map { searchCategoryLabel(it) },
-                    selectedIndex = categoryIndex,
-                    backdrop = backdrop,
-                ) { index ->
-                    updateSearch { it.copy(defaultCategory = defaultCategories[index]) }
+                BlurAnimatedVisibility(
+                    visible = search.showCategoryTabs,
+                    label = "search-default-category",
+                ) {
+                    val categoryIndex = defaultCategories.indexOf(search.defaultCategory).takeIf { it >= 0 } ?: 0
+                    GlassDropdownPreference(
+                        title = tr("search_default_category", "默认搜索分类"),
+                        items = defaultCategories.map { searchCategoryLabel(it) },
+                        selectedIndex = categoryIndex,
+                        backdrop = backdrop,
+                    ) { index ->
+                        updateSearch { it.copy(defaultCategory = defaultCategories[index]) }
+                    }
                 }
             }
         }
@@ -221,12 +214,17 @@ internal fun SearchSettingsPage(model: AuraViewModel, padding: PaddingValues) {
                     checked = search.rememberQuery,
                     onCheckedChange = { checked -> updateSearch { it.copy(rememberQuery = checked) } },
                 )
-                SwitchPreference(
-                    title = tr("search_remember_filters", "记住上次搜索筛选"),
-                    summary = tr("search_remember_filters_summary", "重新打开搜索界面时沿用上次的搜索源与分类，关闭则每次恢复默认项"),
-                    checked = search.rememberFilters,
-                    onCheckedChange = { checked -> updateSearch { it.copy(rememberFilters = checked) } },
-                )
+                BlurAnimatedVisibility(
+                    visible = search.showCategoryTabs,
+                    label = "search-remember-category",
+                ) {
+                    SwitchPreference(
+                        title = tr("search_remember_category", "记住上次搜索分类"),
+                        summary = tr("search_remember_category_summary", "重新打开搜索界面时沿用上次选中的搜索分类，关闭则恢复默认分类"),
+                        checked = search.rememberFilters,
+                        onCheckedChange = { checked -> updateSearch { it.copy(rememberFilters = checked) } },
+                    )
+                }
                 SwitchPreference(
                     title = tr("search_close_on_play", "点击播放后关闭搜索"),
                     summary = tr("search_close_on_play_summary", "点击搜索结果中的歌曲开始播放后自动收起搜索界面"),

@@ -104,6 +104,7 @@ import btm.m.auraplayer.ui.navigation.NavigationScaleSettings
 import btm.m.auraplayer.ui.navigation.NavigationCornerSettings
 import com.kyant.shapes.RoundedRectangularShape
 import btm.m.auraplayer.ui.navigation.AppColorMode
+import btm.m.auraplayer.ui.LocalAppFontFamily
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
@@ -380,6 +381,7 @@ internal fun CustomNavigation(
                                 text = tab.label,
                                 style = TextStyle(
                                     color = LocalLiquidContentColor.current,
+                                    fontFamily = LocalAppFontFamily.current,
                                     fontSize = if (effectiveMode == LabelMode.TEXT_ONLY) 15.75.sp else 10.5.sp,
                                     fontWeight = FontWeight.Medium,
                                     textAlign = TextAlign.Center
@@ -437,6 +439,7 @@ internal fun CustomNavigation(
                                 text = tab.label,
                                 style = TextStyle(
                                     color = LocalLiquidContentColor.current,
+                                    fontFamily = LocalAppFontFamily.current,
                                     fontSize = if (effectiveMode == LabelMode.TEXT_ONLY) 15.75.sp else 10.5.sp,
                                     fontWeight = FontWeight.Medium,
                                     textAlign = TextAlign.Center
@@ -1182,6 +1185,7 @@ private fun HyperFloatingNavigationBar(
                                 tab.label,
                                 style = TextStyle(
                                     color = color,
+                                    fontFamily = LocalAppFontFamily.current,
                                     fontSize = if (showIcons) 15.sp * floatingScale else 17.sp * floatingScale,
                                     fontWeight = FontWeight.Medium,
                                     textAlign = TextAlign.Center,
@@ -1237,7 +1241,7 @@ private fun HyperFloatingNavigationBar(
     ) {
         icon(color)
         if (label.isNotEmpty()) {
-            BasicText(label, style = TextStyle(color = color, fontSize = if (textOnly) 16.5.sp else 11.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal))
+            BasicText(label, style = TextStyle(color = color, fontFamily = LocalAppFontFamily.current, fontSize = if (textOnly) 16.5.sp else 11.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal))
         }
     }
 }

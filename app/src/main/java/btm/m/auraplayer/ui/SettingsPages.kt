@@ -830,20 +830,27 @@ fun ThemePage(model: AuraViewModel, padding: PaddingValues) {
                         model.updateSettings { it.copy(colorExtractionMode = nextMode) }
                     }
                 }
-                AnimatedVisibility(value.dynamicColorEnabled,
-                    enter = fadeIn(tween(180)) + scaleIn(tween(180), initialScale = .96f),
-                    exit = fadeOut(tween(140)) + scaleOut(tween(140), targetScale = .96f)) {
+                BlurAnimatedVisibility(
+                    visible = value.dynamicColorEnabled,
+                    label = "theme-dynamic-options",
+                ) {
                     Column {
                         GlassDropdownPreference(tr("color_theme", "颜色主题"), colorNames, colorIds.indexOf(value.color).coerceAtLeast(0), backdrop = LocalToolbarBackdrop.current) { index ->
                             model.settings.previewColor = null
                             model.updateSettings { it.copy(color = colorIds[index]) }
                         }
-                        GlassDropdownPreference(tr("palette", "调色盘"), listOf(tr("palette_tonal", "柔和彩调"), tr("palette_neutral", "中性"), tr("palette_vibrant", "鲜艳"),
-                            tr("palette_expressive", "丰富表现"), tr("palette_rainbow", "彩虹"), tr("palette_fruit", "水果沙拉"), tr("palette_mono", "单色"), tr("palette_fidelity", "保真"), tr("palette_content", "内容")),
-                            value.palette.coerceIn(0, 8), backdrop = LocalToolbarBackdrop.current) { index -> model.updateSettings { it.copy(palette = index) } }
-                        AnimatedVisibility(value.color == "custom",
-                            enter = fadeIn(tween(180)) + scaleIn(tween(180), initialScale = .96f),
-                            exit = fadeOut(tween(140)) + scaleOut(tween(140), targetScale = .96f)) {
+                        BlurAnimatedVisibility(
+                            visible = value.color != "mono",
+                            label = "theme-palette",
+                        ) {
+                            GlassDropdownPreference(tr("palette", "调色盘"), listOf(tr("palette_tonal", "柔和彩调"), tr("palette_neutral", "中性"), tr("palette_vibrant", "鲜艳"),
+                                tr("palette_expressive", "丰富表现"), tr("palette_rainbow", "彩虹"), tr("palette_fruit", "水果沙拉"), tr("palette_mono", "单色"), tr("palette_fidelity", "保真"), tr("palette_content", "内容")),
+                                value.palette.coerceIn(0, 8), backdrop = LocalToolbarBackdrop.current) { index -> model.updateSettings { it.copy(palette = index) } }
+                        }
+                        BlurAnimatedVisibility(
+                            visible = value.color == "custom",
+                            label = "theme-custom-color",
+                        ) {
                             ThemeSeedColorPreference(tr("choose_color", "选择颜色"), model.settings.previewColor ?: value.customColor,
                                 onPreviewColor = { model.settings.previewColor = it },
                                 onDismissPreview = { model.settings.previewColor = null },
@@ -881,10 +888,9 @@ fun ThemePage(model: AuraViewModel, padding: PaddingValues) {
                     }
                     model.updateSettings { it.copy(pageBackgroundMode = nextMode) }
                 }
-                AnimatedVisibility(
-                    value.pageBackgroundMode == btm.m.auraplayer.data.PageBackgroundMode.CUSTOM,
-                    enter = fadeIn(tween(180)) + scaleIn(tween(180), initialScale = .96f),
-                    exit = fadeOut(tween(140)) + scaleOut(tween(140), targetScale = .96f),
+                BlurAnimatedVisibility(
+                    visible = value.pageBackgroundMode == btm.m.auraplayer.data.PageBackgroundMode.CUSTOM,
+                    label = "theme-custom-page-bg",
                 ) {
                     ThemeSeedColorPreference(
                         tr("choose_color", "选择颜色"),
