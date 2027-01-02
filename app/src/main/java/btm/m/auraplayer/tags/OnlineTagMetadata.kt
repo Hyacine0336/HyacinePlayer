@@ -66,11 +66,9 @@ internal data class OnlineTagCandidate(
 internal object OnlineTagMetadataClient {
     private const val WEB_UA =
         "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36"
-    private const val KUWO_OPEN_SEARCH_URL =
-        "https://www.kuwo.cn/openapi/v1/www/search/searchMusicBykeyWord"
-    private const val KUWO_LEGACY_SEARCH_URL = "https://search.kuwo.cn/r.s"
-    private const val KUWO_MOBILE_INFO_URL = "https://m.kuwo.cn/newh5app/api/mobile/v1/music/info"
-    private const val KUWO_WEB_INFO_URL = "https://www.kuwo.cn/api/www/music/musicInfo"
+    private const val KUWO_SEARCH_URL = "https://search.kuwo.cn/r.s"
+    private const val KUWO_ALBUM_INFO_URL = "https://search.kuwo.cn/r.s"
+    private const val KUWO_RID_PIC_URL = "https://artistpicserver.kuwo.cn/pic.web"
 
     private val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -278,74 +276,20 @@ internal object OnlineTagMetadataClient {
     // ------------------------------------------------------------------ KuWo Music
 
     private fun searchKuwo(query: String): List<OnlineTagCandidate> {
-        val primary = runCatching {
-            val req = Request.Builder()
-                .url("$KUWO_OPEN_SEARCH_URL?key=${encode(query)}&pn=1&rn=20&httpsStatus=1")
-                .header("User-Agent", WEB_UA)
-                .header("Referer", "https://www.kuwo.cn/")
-                .header("Accept-Encoding", "identity")
-                .build()
-            executeText(req)?.let(::parseKuwoOpenApiResults).orEmpty()
-        }.getOrDefault(emptyList())
-        if (primary.isNotEmpty()) return primary
-
-        val legacyUrl = "$KUWO_LEGACY_SEARCH_URL?client=kt&all=${encode(query)}" +
+        val url = "$KUWO_SEARCH_URL?client=kt&all=${encode(query)}" +
             "&pn=0&rn=20&uid=794762570&ver=kwplayer_ar_9.2.2.1&vipver=1&show_copyright_off=1" +
             "&newver=1&ft=music&cluster=0&strategy=2012&encoding=utf8&rformat=json" +
             "&vermerge=1&mobi=1&issubtitle=1"
         val req = Request.Builder()
-            .url(legacyUrl)
+            .url(url)
             .header("User-Agent", "okhttp/3.10.0")
             .header("Accept-Encoding", "identity")
             .build()
         val body = executeText(req) ?: return emptyList()
-        return parseKuwoLegacyResults(body)
+        return parseKuwoSearchResults(body)
     }
 
-    internal fun parseKuwoOpenApiResults(body: String): List<OnlineTagCandidate> {
-        val list = try {
-            JSONObject(body).optJSONObject("data")?.optJSONArray("list")
-        } catch (_: JSONException) {
-            return emptyList()
-        } ?: return emptyList()
-
-        val out = ArrayList<OnlineTagCandidate>(list.length())
-        for (i in 0 until list.length()) {
-            val item = list.optJSONObject(i) ?: continue
-            val rid = item.optLong("rid", 0L).takeIf { it > 0L }?.toString().orEmpty()
-            val title = decodeHtmlEntities(item.optNonNullString("name"))
-            if (rid.isEmpty() || title.isEmpty()) continue
-            val artist = decodeHtmlEntities(item.optNonNullString("artist"))
-            val album = decodeHtmlEntities(item.optNonNullString("album"))
-            val albumId = item.optLong("albumid", 0L).takeIf { it > 0L }?.toString().orEmpty()
-            val rawDate = item.optNonNullString("releaseDate")
-            val releaseDate = normalizeReleaseDate(rawDate)
-            val year = if (releaseDate.length >= 4) releaseDate.substring(0, 4) else ""
-            val rawCover = item.optNonNullString("albumpic")
-                .ifBlank { item.optNonNullString("pic") }
-                .ifBlank { item.optNonNullString("pic120") }
-                .toHttps()
-            val (thumb, highRes) = buildKuwoCoverUrls(rawCover)
-            val durationMs = item.optLong("duration", 0L).coerceAtLeast(0L) * 1000L
-            out += OnlineTagCandidate(
-                source = OnlineMetadataSource.KUWO,
-                id = rid,
-                title = title,
-                artist = artist,
-                album = album,
-                year = year,
-                releaseDate = releaseDate,
-                coverUrl = thumb,
-                highResCoverUrl = highRes,
-                durationMs = durationMs,
-                extraId = albumId,
-                detailsLoaded = highRes.isNotBlank() && releaseDate.isNotBlank(),
-            )
-        }
-        return out
-    }
-
-    internal fun parseKuwoLegacyResults(body: String): List<OnlineTagCandidate> {
+    internal fun parseKuwoSearchResults(body: String): List<OnlineTagCandidate> {
         val list = try {
             JSONObject(body).optJSONArray("abslist")
         } catch (_: JSONException) {
@@ -364,7 +308,7 @@ internal object OnlineTagMetadataClient {
             if (id.isEmpty() || title.isEmpty()) continue
             val artist = decodeHtmlEntities(item.optNonNullString("ARTIST"))
             val album = decodeHtmlEntities(item.optNonNullString("ALBUM"))
-            val albumId = item.optNonNullString("ALBUMID")
+            val albumId = item.optNonNullString("ALBUMID").takeIf { it.isNotEmpty() && it != "0" }.orEmpty()
             val releaseDate = normalizeReleaseDate(item.optNonNullString("RELEASEDATE"))
             val year = if (releaseDate.length >= 4) releaseDate.substring(0, 4) else ""
             val shortPic = item.optNonNullString("web_albumpic_short").removePrefix("/")
@@ -372,10 +316,10 @@ internal object OnlineTagMetadataClient {
                 shortPic.startsWith("http://") || shortPic.startsWith("https://") || shortPic.startsWith("//") ->
                     shortPic.toHttps()
                 shortPic.isNotEmpty() -> "https://img1.kuwo.cn/star/albumcover/$shortPic"
-                else -> ""
+                else -> item.optNonNullString("hts_MVPIC").toHttps()
             }
             val (thumb, highRes) = buildKuwoCoverUrls(rawCover)
-            val durationMs = item.optString("DURATION", "").trim().toLongOrNull()?.coerceAtLeast(0L)?.times(1000L) ?: 0L
+            val durationMs = item.optNonNullString("DURATION").toLongOrNull()?.coerceAtLeast(0L)?.times(1000L) ?: 0L
             out += OnlineTagCandidate(
                 source = OnlineMetadataSource.KUWO,
                 id = id,
@@ -388,7 +332,7 @@ internal object OnlineTagMetadataClient {
                 highResCoverUrl = highRes,
                 durationMs = durationMs,
                 extraId = albumId,
-                detailsLoaded = highRes.isNotBlank() && releaseDate.isNotBlank(),
+                detailsLoaded = albumId.isBlank() && releaseDate.isNotBlank() && highRes.isNotBlank(),
             )
         }
         return out
@@ -396,68 +340,81 @@ internal object OnlineTagMetadataClient {
 
     private fun enrichKuwo(candidate: OnlineTagCandidate): OnlineTagCandidate {
         var updated = candidate
-        if (updated.bestCoverUrl.isBlank() || updated.releaseDate.isBlank()) {
-            val mobileReq = Request.Builder()
-                .url("$KUWO_MOBILE_INFO_URL?mid=${encode(updated.id)}")
-                .header("User-Agent", WEB_UA)
-                .header("Referer", "https://www.kuwo.cn/")
+        if (updated.extraId.isNotBlank()) {
+            val albumReq = Request.Builder()
+                .url("$KUWO_ALBUM_INFO_URL?albumid=${encode(updated.extraId)}&stype=albuminfo&pcjson=1")
+                .header("User-Agent", "okhttp/3.10.0")
                 .header("Accept-Encoding", "identity")
                 .build()
-            runCatching { executeText(mobileReq) }.getOrNull()?.let { text ->
-                updated = mergeKuwoInfo(updated, text)
+            runCatching { executeText(albumReq) }.getOrNull()?.let { text ->
+                updated = mergeKuwoAlbumInfo(updated, text)
             }
         }
-        if (updated.bestCoverUrl.isBlank() || updated.releaseDate.isBlank()) {
-            val webReq = Request.Builder()
-                .url("$KUWO_WEB_INFO_URL?mid=${encode(updated.id)}&httpsStatus=1")
-                .header("User-Agent", WEB_UA)
-                .header("Referer", "https://www.kuwo.cn/")
+        if (updated.bestCoverUrl.isBlank()) {
+            val picReq = Request.Builder()
+                .url("$KUWO_RID_PIC_URL?corp=kuwo&type=rid_pic&pictype=500&size=500&rid=${encode(updated.id)}")
+                .header("User-Agent", "okhttp/3.10.0")
                 .header("Accept-Encoding", "identity")
                 .build()
-            runCatching { executeText(webReq) }.getOrNull()?.let { text ->
-                updated = mergeKuwoInfo(updated, text)
+            runCatching { executeText(picReq) }.getOrNull()?.trim()?.let { rawUrl ->
+                val (thumb, highRes) = buildKuwoCoverUrls(rawUrl)
+                if (highRes.isNotBlank() || thumb.isNotBlank()) {
+                    updated = updated.copy(
+                        coverUrl = updated.coverUrl.ifBlank { thumb },
+                        highResCoverUrl = updated.highResCoverUrl.ifBlank { highRes },
+                    )
+                }
             }
         }
         return updated.copy(detailsLoaded = true)
     }
 
-    private fun mergeKuwoInfo(candidate: OnlineTagCandidate, body: String): OnlineTagCandidate {
+    internal fun mergeKuwoAlbumInfo(candidate: OnlineTagCandidate, body: String): OnlineTagCandidate {
         val data = try {
-            val root = JSONObject(body)
-            root.optJSONObject("data")?.optJSONObject("info") ?: root.optJSONObject("data")
+            JSONObject(body)
         } catch (_: JSONException) {
             return candidate
-        } ?: return candidate
-
-        val rawCover = data.optNonNullString("albumpic")
-            .ifBlank { data.optNonNullString("pic") }
-            .ifBlank { data.optNonNullString("pic120") }
+        }
+        val rawCover = data.optNonNullString("hts_img")
+            .ifBlank { data.optNonNullString("img") }
             .toHttps()
         val (thumb, highRes) = buildKuwoCoverUrls(rawCover)
-        val releaseDate = normalizeReleaseDate(
-            data.optNonNullString("releaseDate").ifBlank { data.optNonNullString("releasedate") },
-        )
+        val releaseDate = normalizeReleaseDate(data.optNonNullString("pub"))
         val year = if (releaseDate.length >= 4) releaseDate.substring(0, 4) else ""
         val albumArtist = decodeHtmlEntities(data.optNonNullString("artist"))
+        val musicList = data.optJSONArray("musiclist")
+        var trackNumber = candidate.trackNumber
+        if (trackNumber.isBlank() && musicList != null) {
+            for (i in 0 until musicList.length()) {
+                val track = musicList.optJSONObject(i) ?: continue
+                if (track.optNonNullString("id") == candidate.id) {
+                    trackNumber = (i + 1).toString()
+                    break
+                }
+            }
+        }
         return candidate.copy(
             year = candidate.year.ifBlank { year },
             releaseDate = candidate.releaseDate.ifBlank { releaseDate },
             albumArtist = candidate.albumArtist.ifBlank { albumArtist },
+            trackNumber = trackNumber,
             coverUrl = candidate.coverUrl.ifBlank { thumb },
             highResCoverUrl = candidate.highResCoverUrl.ifBlank { highRes },
         )
     }
 
+    private val KUWO_CDN_HOST_REGEX = Regex("^https?://img\\d+\\.(?:kwcdn|sycdn)\\.kuwo\\.cn/")
     private val KUWO_SIZE_REGEX = Regex("/(?:70|100|120|150|240|300)/")
     private val DATE_REGEX = Regex("^(\\d{4})(?:-(\\d{1,2})(?:-(\\d{1,2}))?)?")
     private val NUMERIC_ENTITY_REGEX = Regex("&#(\\d+);")
     private val HEX_ENTITY_REGEX = Regex("&#x([0-9a-fA-F]+);")
 
-    private fun buildKuwoCoverUrls(rawUrl: String): Pair<String, String> {
-        val clean = rawUrl.trim().toHttps()
-        if (!clean.startsWith("https://") && !clean.startsWith("http://")) return "" to ""
-        val highRes = clean.replace(KUWO_SIZE_REGEX, "/500/")
-        val thumb = if (clean.contains("/120/")) clean.replace("/120/", "/240/") else clean
+    internal fun buildKuwoCoverUrls(rawUrl: String): Pair<String, String> {
+        val normalized = rawUrl.trim().toHttps()
+            .replace(KUWO_CDN_HOST_REGEX, "https://img1.kuwo.cn/")
+        if (!normalized.startsWith("https://") && !normalized.startsWith("http://")) return "" to ""
+        val highRes = normalized.replace(KUWO_SIZE_REGEX, "/500/")
+        val thumb = if (normalized.contains("/120/")) normalized.replace("/120/", "/240/") else normalized
         return thumb to highRes
     }
 

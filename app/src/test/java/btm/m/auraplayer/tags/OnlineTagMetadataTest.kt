@@ -22,42 +22,7 @@ class OnlineTagMetadataTest {
     }
 
     @Test
-    fun parseKuwoOpenApiResultsParsesValidAndIgnoresHtml() {
-        val json = """
-            {
-              "data": {
-                "list": [
-                  {
-                    "rid": 123456,
-                    "name": "Blue &amp; White",
-                    "artist": "Artist A",
-                    "album": "Album X",
-                    "albumid": 789,
-                    "releaseDate": "2024-05-20 00:00:00",
-                    "duration": 215,
-                    "albumpic": "http://img1.kuwo.cn/star/albumcover/120/12/34/56.jpg"
-                  }
-                ]
-              }
-            }
-        """.trimIndent()
-
-        val parsed = OnlineTagMetadataClient.parseKuwoOpenApiResults(json)
-        assertEquals(1, parsed.size)
-        val item = parsed.single()
-        assertEquals(OnlineMetadataSource.KUWO, item.source)
-        assertEquals("123456", item.id)
-        assertEquals("Blue & White", item.title)
-        assertEquals("2024-05-20", item.releaseDate)
-        assertEquals("2024", item.year)
-        assertEquals(215_000L, item.durationMs)
-        assertEquals("https://img1.kuwo.cn/star/albumcover/500/12/34/56.jpg", item.highResCoverUrl)
-
-        assertTrue(OnlineTagMetadataClient.parseKuwoOpenApiResults("<html>WAF blocked</html>").isEmpty())
-    }
-
-    @Test
-    fun parseKuwoLegacyResultsDecodesEntitiesAndBuildsCoverUrls() {
+    fun parseKuwoSearchResultsDecodesEntitiesAndBuildsCoverUrls() {
         val json = """
             {
               "abslist": [
@@ -79,7 +44,7 @@ class OnlineTagMetadataTest {
             }
         """.trimIndent()
 
-        val parsed = OnlineTagMetadataClient.parseKuwoLegacyResults(json)
+        val parsed = OnlineTagMetadataClient.parseKuwoSearchResults(json)
         assertEquals(1, parsed.size)
         val item = parsed.single()
         assertEquals("654321", item.id)
@@ -91,5 +56,43 @@ class OnlineTagMetadataTest {
         assertEquals(180_000L, item.durationMs)
         assertEquals("https://img1.kuwo.cn/star/albumcover/240/aa/bb/cc.jpg", item.coverUrl)
         assertEquals("https://img1.kuwo.cn/star/albumcover/500/aa/bb/cc.jpg", item.highResCoverUrl)
+        assertTrue(OnlineTagMetadataClient.parseKuwoSearchResults("<html>WAF blocked</html>").isEmpty())
+    }
+
+    @Test
+    fun mergeKuwoAlbumInfoAndBuildCoverUrlsRewriteTlsFailingHosts() {
+        val base = OnlineTagCandidate(
+            source = OnlineMetadataSource.KUWO,
+            id = "228908",
+            title = "晴天",
+            artist = "周杰伦",
+            album = "叶惠美",
+            extraId = "1293",
+        )
+        val albumJson = """
+            {
+              "pub": "2003-07-31",
+              "artist": "周杰伦",
+              "img": "http://img4.sycdn.kuwo.cn/star/albumcover/240/s3s94/93/211513640.jpg",
+              "musiclist": [
+                {"id": "238210", "name": "以父之名"},
+                {"id": "79476", "name": "懦夫"},
+                {"id": "228908", "name": "晴天"}
+              ]
+            }
+        """.trimIndent()
+
+        val enriched = OnlineTagMetadataClient.mergeKuwoAlbumInfo(base, albumJson)
+        assertEquals("2003-07-31", enriched.releaseDate)
+        assertEquals("2003", enriched.year)
+        assertEquals("周杰伦", enriched.albumArtist)
+        assertEquals("3", enriched.trackNumber)
+        assertEquals("https://img1.kuwo.cn/star/albumcover/500/s3s94/93/211513640.jpg", enriched.highResCoverUrl)
+
+        val (thumb, highRes) = OnlineTagMetadataClient.buildKuwoCoverUrls(
+            "http://img1.kwcdn.kuwo.cn/star/albumcover/120/aa/bb/cc.jpg",
+        )
+        assertEquals("https://img1.kuwo.cn/star/albumcover/240/aa/bb/cc.jpg", thumb)
+        assertEquals("https://img1.kuwo.cn/star/albumcover/500/aa/bb/cc.jpg", highRes)
     }
 }
