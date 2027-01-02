@@ -1742,12 +1742,18 @@ class AuraViewModel(application: Application) : AndroidViewModel(application) {
         syncSearchStateToSettings(forceDefaults = true)
         viewModelScope.launch {
             @OptIn(FlowPreview::class)
-            queries.debounce { settings.value.search.debounceMs.toLong() }.collectLatest { request ->
+            queries.debounce { req -> if (req.immediate || req.query.isBlank()) 0L else settings.value.search.debounceMs.toLong() }.collectLatest { request ->
                 searchJob?.cancel()
-                searching = request.query.isNotBlank()
+                var indicatorJob: Job? = null
                 try {
-                    if (request.query.isBlank()) { searchHits = emptyList(); searchResults = emptyList(); searchHasMore = false }
-                    else {
+                    if (request.query.isBlank()) {
+                        searching = false
+                        searchHits = emptyList(); searchResults = emptyList(); searchHasMore = false
+                    } else {
+                        indicatorJob = launch {
+                            delay(if (request.cloud) 160L else 120L)
+                            if (queries.value == request) searching = true
+                        }
                         val page = if (request.cloud) cloudSearch(request.query, request.category, 0) else localSearch(request)
                         ensureActive()
                         if (request != queries.value) return@collectLatest
@@ -1757,7 +1763,10 @@ class AuraViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 } catch (e: CancellationException) { throw e }
                 catch (_: Exception) { error = tr("cloud_search_failed", "云端搜索失败，请重试") }
-                finally { if (queries.value == request) searching = false }
+                finally {
+                    indicatorJob?.cancel()
+                    if (queries.value == request) searching = false
+                }
             }
         }
     }
@@ -3625,7 +3634,17 @@ class AuraViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun search(query: String) { if (query != searchQuery) { searchQuery = query; submitSearch() } }
+    fun search(query: String, immediate: Boolean = false) {
+        if (query != searchQuery) {
+            searchQuery = query
+            submitSearch(immediate = immediate)
+        } else if (immediate && query.isNotBlank()) {
+            submitSearch(immediate = true)
+        }
+    }
+    fun submitCurrentSearch() {
+        if (searchQuery.isNotBlank()) submitSearch(immediate = true)
+    }
     fun onSearchOpened(initialCloud: Boolean? = null) {
         val cfg = settings.value.search
         val queryCleared = !cfg.rememberQuery && searchQuery.isNotEmpty()
@@ -3633,16 +3652,20 @@ class AuraViewModel(application: Application) : AndroidViewModel(application) {
         val allowed = cfg.effectiveSources(settings.value.cloudDisabled)
         val requestedScope = if (initialCloud == true) SearchContentScope.CLOUD else SearchContentScope.LOCAL
         val canApplyInitial = initialCloud != null && requestedScope in allowed && (!initialCloud || cloudEnabled)
-        if (canApplyInitial) {
+        val changed = if (canApplyInitial) {
             val wantedCloud = initialCloud
             val baseCategory = if (!cfg.rememberFilters) cfg.defaultCategory else searchCategory
             val wantedCategory = availableSearchCategory(baseCategory, wantedCloud)
+            val diff = wantedCloud != searchCloud || wantedCategory != searchCategory
             searchCloud = wantedCloud
             searchCategory = wantedCategory
+            diff
         } else {
             syncSearchStateToSettings(forceDefaults = !cfg.rememberFilters)
         }
-        if (queryCleared) submitSearch()
+        if (queryCleared || (changed && searchQuery.isNotBlank())) {
+            submitSearch(immediate = true, clearImmediately = true)
+        }
     }
     private fun syncSearchStateToSettings(forceDefaults: Boolean): Boolean {
         val cfg = settings.value.search
@@ -3685,10 +3708,16 @@ class AuraViewModel(application: Application) : AndroidViewModel(application) {
     }
     fun changeSearchScope(cloud: Boolean) {
         val allowed = settings.value.search.effectiveSources(settings.value.cloudDisabled)
-        val nextCloud = cloud && cloudEnabled && SearchContentScope.CLOUD in allowed
-        searchCloud = if (SearchContentScope.LOCAL !in allowed && cloudEnabled) true else nextCloud
-        searchCategory = availableSearchCategory(searchCategory, searchCloud)
-        submitSearch()
+        val nextCloud = if (SearchContentScope.LOCAL !in allowed && cloudEnabled) {
+            true
+        } else {
+            cloud && cloudEnabled && SearchContentScope.CLOUD in allowed
+        }
+        val nextCategory = availableSearchCategory(searchCategory, nextCloud)
+        if (nextCloud == searchCloud && nextCategory == searchCategory) return
+        searchCloud = nextCloud
+        searchCategory = nextCategory
+        submitSearch(immediate = true, clearImmediately = false)
     }
     private fun availableSearchCategory(category: SearchCategory, cloud: Boolean): SearchCategory {
         val appearance = settings.value
@@ -3696,13 +3725,18 @@ class AuraViewModel(application: Application) : AndroidViewModel(application) {
         return category.takeIf { it in appearance.search.categories(scope, appearance.cloudSearchSource) } ?: SearchCategory.ALL
     }
     fun changeSearchCategory(category: SearchCategory) {
-        searchCategory = availableSearchCategory(category, searchCloud)
-        submitSearch()
+        val nextCategory = availableSearchCategory(category, searchCloud)
+        if (nextCategory == searchCategory) return
+        searchCategory = nextCategory
+        submitSearch(immediate = true, clearImmediately = false)
     }
-    private fun submitSearch() {
-        searchJob?.cancel(); searchHits = emptyList(); searchResults = emptyList(); searchHasMore = false
-        searching = searchQuery.isNotBlank()
-        queries.value = MusicSearchRequest(searchQuery, searchCloud, searchCategory, PROVIDER_KUGOU, ++searchRevision)
+    private fun submitSearch(immediate: Boolean = false, clearImmediately: Boolean = false) {
+        searchJob?.cancel()
+        if (searchQuery.isBlank() || clearImmediately) {
+            searchHits = emptyList(); searchResults = emptyList(); searchHasMore = false
+        }
+        if (searchQuery.isBlank()) searching = false
+        queries.value = MusicSearchRequest(searchQuery, searchCloud, searchCategory, PROVIDER_KUGOU, ++searchRevision, immediate = immediate)
     }
     fun loadMoreSearch() {
         if (searching || !searchHasMore || !searchCloud) return

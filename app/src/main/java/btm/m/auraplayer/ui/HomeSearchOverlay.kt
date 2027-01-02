@@ -149,6 +149,7 @@ internal fun HomeSearchOverlay(
     onClosed: () -> Unit,
     onProgress: (Float) -> Unit,
     railInset: Dp = 0.dp,
+    searchCategoryKey: Any = Unit,
 ) {
     val motion = remember { Animatable(0f) }
     val latestOnClosed by rememberUpdatedState(onClosed)
@@ -296,106 +297,100 @@ internal fun HomeSearchOverlay(
                 }
             }
 
-            // Scrollable results / history / suggestions list
-            AnimatedContent(
-                targetState = resultsState,
-                contentKey = {
-                    when {
-                        it.query.isBlank() -> "idle"
-                        it.searching -> "searching"
-                        it.results.isEmpty() -> "empty"
-                        else -> "results"
+            // Scrollable results / history / suggestions list (persistent LazyColumn to prevent whole-page flash on tag switch)
+            val listState = rememberLazyListState()
+            LaunchedEffect(searchCloud, searchCategoryKey) {
+                listState.scrollToItem(0)
+            }
+            val resultsAlpha by animateFloatAsState(
+                targetValue = if (resultsState.searching && resultsState.results.isNotEmpty()) 0.6f else 1f,
+                animationSpec = tween(150, easing = AuraMotion.EmphasizedDecelerate),
+                label = "searchResultsAlpha",
+            )
+            WheelLazyColumn(
+                Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = maxContentWidth)
+                    .weight(1f)
+                    .graphicsLayer { alpha = resultsAlpha },
+                state = listState,
+                userScrollEnabled = expanded && contentAlpha > .85f,
+                contentPadding = PaddingValues(
+                    start = fieldMargin,
+                    end = fieldMargin,
+                    top = 4.dp,
+                    bottom = bottomInset + 24.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                val snapshot = resultsState
+                if (snapshot.query.isNotBlank() && suggestions.isNotEmpty() && !snapshot.searching) {
+                    item("suggestions") {
+                        SearchGlassCard(base, navigationStyle, material, dark, colorStyle) {
+                            SearchSuggestionSection(
+                                suggestions = suggestions,
+                                enabled = interactionEnabled && expanded && contentAlpha > .95f,
+                                onSelect = onSelectSuggestion,
+                            )
+                        }
                     }
-                },
-                modifier = Modifier.fillMaxWidth().widthIn(max = maxContentWidth).weight(1f),
-                transitionSpec = {
-                    fadeIn(tween(170)) togetherWith fadeOut(tween(120))
-                },
-                label = "searchResults",
-            ) { snapshot ->
-                val state = remember(searchCloud, snapshot.query, showCategoryTabs) {
-                    androidx.compose.foundation.lazy.LazyListState()
                 }
-                WheelLazyColumn(
-                    Modifier.fillMaxSize(),
-                    state = state,
-                    userScrollEnabled = expanded && contentAlpha > .85f,
-                    contentPadding = PaddingValues(
-                        start = fieldMargin,
-                        end = fieldMargin,
-                        top = 4.dp,
-                        bottom = bottomInset + 24.dp,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    if (snapshot.query.isNotBlank() && suggestions.isNotEmpty() && !snapshot.searching) {
-                        item("suggestions") {
+                if (snapshot.searching && snapshot.query.isNotBlank() && snapshot.results.isEmpty()) {
+                    item("searching") {
+                        SearchGlassCard(base, navigationStyle, material, dark, colorStyle) {
+                            Text(tr("searching", "正在搜索…"), modifier = Modifier.padding(20.dp), style = MiuixTheme.textStyles.body2)
+                        }
+                    }
+                } else if (snapshot.query.isBlank() || (!snapshot.searching && snapshot.results.isEmpty())) {
+                    if (snapshot.query.isBlank() && searchHistory.isNotEmpty()) {
+                        item("history") {
                             SearchGlassCard(base, navigationStyle, material, dark, colorStyle) {
-                                SearchSuggestionSection(
-                                    suggestions = suggestions,
+                                SearchHistorySection(
+                                    history = searchHistory,
                                     enabled = interactionEnabled && expanded && contentAlpha > .95f,
-                                    onSelect = onSelectSuggestion,
+                                    onSelect = onSelectHistory,
+                                    onRemove = onRemoveHistory,
+                                    onClear = onClearHistory,
+                                )
+                            }
+                        }
+                    } else {
+                        item("message") {
+                            SearchGlassCard(base, navigationStyle, material, dark, colorStyle) {
+                                Text(
+                                    when {
+                                        snapshot.query.isBlank() -> emptyHint ?: tr("category_search_start", "搜索本地与酷狗歌曲、歌手或专辑")
+                                        else -> tr("category_search_no_results", "没有找到匹配的音乐")
+                                    },
+                                    modifier = Modifier.padding(20.dp),
+                                    style = MiuixTheme.textStyles.body2,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 )
                             }
                         }
                     }
-                    if (snapshot.searching && snapshot.query.isNotBlank()) {
-                        item("searching") {
-                            SearchGlassCard(base, navigationStyle, material, dark, colorStyle) {
-                                Text(tr("searching", "正在搜索…"), modifier = Modifier.padding(20.dp), style = MiuixTheme.textStyles.body2)
-                            }
-                        }
-                    } else if (snapshot.query.isBlank() || (!snapshot.searching && snapshot.results.isEmpty())) {
-                        if (snapshot.query.isBlank() && searchHistory.isNotEmpty()) {
-                            item("history") {
-                                SearchGlassCard(base, navigationStyle, material, dark, colorStyle) {
-                                    SearchHistorySection(
-                                        history = searchHistory,
-                                        enabled = interactionEnabled && expanded && contentAlpha > .95f,
-                                        onSelect = onSelectHistory,
-                                        onRemove = onRemoveHistory,
-                                        onClear = onClearHistory,
-                                    )
-                                }
-                            }
-                        } else {
-                            item("message") {
-                                SearchGlassCard(base, navigationStyle, material, dark, colorStyle) {
-                                    Text(
-                                        when {
-                                            snapshot.query.isBlank() -> emptyHint ?: tr("category_search_start", "搜索本地与酷狗歌曲、歌手或专辑")
-                                            else -> tr("category_search_no_results", "没有找到匹配的音乐")
-                                        },
-                                        modifier = Modifier.padding(20.dp),
-                                        style = MiuixTheme.textStyles.body2,
-                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                    )
-                                }
-                            }
-                        }
-                    } else if (!snapshot.searching) {
-                        val resultRows = snapshot.results.chunked(resultColumns)
-                        itemsIndexed(
-                            resultRows,
-                            key = { _, row -> row.joinToString("|") { it.key } },
-                        ) { _, row ->
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                row.forEach { result ->
-                                    Box(Modifier.weight(1f)) {
-                                        SearchGlassCard(base, navigationStyle, material, dark, colorStyle, plain = true) {
-                                            SearchResultPreference(
-                                                result = result,
-                                                enabled = interactionEnabled && (enabled || !result.requiresService) && expanded && contentAlpha > .95f && snapshot.query == query,
-                                                onClick = result.onClick,
-                                            )
-                                        }
+                } else if (snapshot.results.isNotEmpty()) {
+                    val resultRows = snapshot.results.chunked(resultColumns)
+                    itemsIndexed(
+                        resultRows,
+                        key = { _, row -> row.joinToString("|") { it.key } },
+                    ) { _, row ->
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            row.forEach { result ->
+                                Box(Modifier.weight(1f)) {
+                                    SearchGlassCard(base, navigationStyle, material, dark, colorStyle, plain = true) {
+                                        SearchResultPreference(
+                                            result = result,
+                                            enabled = interactionEnabled && (enabled || !result.requiresService) && expanded && contentAlpha > .95f && snapshot.query == query,
+                                            onClick = result.onClick,
+                                        )
                                     }
                                 }
-                                repeat(resultColumns - row.size) { Spacer(Modifier.weight(1f)) }
                             }
+                            repeat(resultColumns - row.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
                 }

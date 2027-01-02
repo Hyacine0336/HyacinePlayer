@@ -1412,11 +1412,11 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                                 autoFocus = searchConfig.autoFocusKeyboard && !searchRestored,
                                 emptyHint = emptyHint,
                                 searchHistory = if (searchConfig.historyEnabled) model.searchHistory else emptyList(),
-                                onSubmitQuery = { model.recordSearchHistory() },
-                                onSelectHistory = { term -> model.search(term); model.recordSearchHistory(term) },
+                                onSubmitQuery = { model.submitCurrentSearch(); model.recordSearchHistory() },
+                                onSelectHistory = { term -> model.search(term, immediate = true); model.recordSearchHistory(term) },
                                 suggestions = if (settings.kugouOnly || settings.cloudSearchSource == "kugou") model.kugouSuggestions else emptyList(),
                                 onSelectSuggestion = { term ->
-                                    model.search(term)
+                                    model.search(term, immediate = true)
                                     model.recordSearchHistory(term)
                                 },
                                 onRemoveHistory = model::removeSearchHistoryItem,
@@ -1424,10 +1424,15 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                                 filterContent = if (searchConfig.showCategoryTabs) {
                                     {
                                         val scope = if (model.searchCloud) btm.m.auraplayer.data.SearchContentScope.CLOUD else btm.m.auraplayer.data.SearchContentScope.LOCAL
-                                        val types = searchConfig.categories(scope, settings.cloudSearchSource)
+                                        val types = remember(scope, settings.cloudSearchSource, searchConfig) {
+                                            searchConfig.categories(scope, settings.cloudSearchSource)
+                                        }
+                                        val tabLabels = remember(types, I18n.language) {
+                                            types.map { searchCategoryLabel(it) }
+                                        }
                                         val material = rememberModuleNavigationMaterial(searchNavigationStyle)
                                         SoftGlassHeaderTabs(
-                                            types.map { searchCategoryLabel(it) },
+                                            tabLabels,
                                             types.indexOf(model.searchCategory).coerceAtLeast(0),
                                             widthScale = 1f,
                                             scrollable = true,
@@ -1448,6 +1453,7 @@ private fun AuraShell(model: AuraViewModel, onEnterOobe: () -> Unit = {}) {
                                 },
                                 onProgress = { searchProgress = it },
                                 railInset = 0.dp,
+                                searchCategoryKey = model.searchCategory,
                             )
                             }
                         }

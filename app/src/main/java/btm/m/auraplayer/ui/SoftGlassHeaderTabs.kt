@@ -190,6 +190,7 @@ internal fun SoftGlassHeaderTabs(
                 dark = dark,
                 navigationMaterial = material ?: btm.m.auraplayer.ui.LocalSoftGlassNavigationMaterial.current,
                 shadow = if (forceSoft) null else ({ SearchMaterialTokens.shadow(SearchMaterialTokens.Filter, dark) }),
+                opticsFollowLight = false,
             )
         } else Modifier
             .materialSurfaceShadow(
